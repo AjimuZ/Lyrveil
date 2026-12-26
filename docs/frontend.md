@@ -45,7 +45,8 @@ frontend/
         conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen); details/ holds
                               the details (P13.9)
         characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
-                              the import of a character file or picture (character-import.ts, ADR 0073)
+                              the import of a character file or picture (character-import.ts, ADR 0073), the look
+                              read in a picture (look-from-picture.ts, look-reading.ts, look-face.ts, ADR 0116)
         memory-studio/        Memories, events, relationship, summaries, diagnostics
         gallery/              Gallery, photo-viewer.ts (the photo viewer of the gallery and of a chat, P25.14)
         scenarios/
@@ -120,7 +121,14 @@ The server is the source of truth. A store applies events optimistically and rel
 
 ### API errors
 
-`toApiError` maps what a request throws to an `ApiError` with `code`, `status`, the server's `detail`, `fieldErrors` and `textKey`, the catalog key of the Italian message (`translator.t(error.textKey)`). The body's `code` wins when it is one of the REST codes of [APIs](api.md#errors). Without one, the status decides: 404, 409, 413, 415 and 422 map to their code; no response and the proxy's 502, 503 and 504 map to `NETWORK`, "Lyrveil non risponde. Controlla che sia avviato e riprova."; any other 5xx is `INTERNAL`, and the rest is `UNKNOWN`. The server's `detail` is kept for the screen to show, such as the download command of `MODEL_PROFILE_UNAVAILABLE`. For `REAL_PERSON_REFUSED` it is dropped, since the catalog says the same in the language of the interface. The error's `message` never holds server text.
+`toApiError` maps what a request throws to an `ApiError` with `code`, `status`, the server's `detail`, `fieldErrors` and
+`textKey`, the catalog key of the Italian message (`translator.t(error.textKey)`). The body's `code` wins when it is one
+of the REST codes of [APIs](api.md#errors). Without one, the status decides: 404, 409, 413, 415 and 422 map to their
+code; no response and the proxy's 502, 503 and 504 map to `NETWORK`, "Lyrveil non risponde. Controlla che sia avviato e
+riprova."; any other 5xx is `INTERNAL`, and the rest is `UNKNOWN`. The server's `detail` is kept for the screen to show,
+such as the download command of `MODEL_PROFILE_UNAVAILABLE`. For `REAL_PERSON_REFUSED` and the three codes of a picture
+that is read for a look (`LOOK_PICTURE_REFUSED`, `LOOK_MODEL_MISSING`, `LOOK_UNAVAILABLE`) it is dropped, since the
+catalog says the same in the language of the interface. The error's `message` never holds server text.
 
 The error interceptor of `provideApi` also reports every failure's code to `LanPairing` (`core/lan/lan-pairing.ts`, [ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md)). A `FORBIDDEN_ORIGIN` on a name other than `localhost`, `127.0.0.1` or `[::1]` means a device on the home network that is not paired, and the root component then shows only `lyr-lan-pairing-screen` in place of the shell: **Abbina questo dispositivo**, one field for the pairing link or the 64-character key alone, and **Abbina**. The screen sends `GET /api/v1/lan/pair/<key>` to its own origin, so the cookie lands in the browser or Home Screen app that asked, then reloads at `/`; a wrong link stays in the field with the reason under it. The key is never stored.
 
@@ -764,12 +772,13 @@ Since P13.11 the Creator uses the global primitives (`ob-btn`, `ob-input`, `ob-t
   A counter such as **3 esempi su 5 entrano nel prompt** uses the active profile's tokenizer, or 4 characters per token
   while the text runtime is off.
   **Da evitare** takes up to 8 phrases.
-- **Aspetto** starts with **Stile delle immagini** (**Anime** or **Realistico**, P26.3; with **Realistico** a line names
-  the image model and the way to its download while the file is not in place, P26.4), and
-  handles upload, generate, regenerate, crop, variants and primary avatar. It also edits the identity slots:
-  closed choices for hair color, length, eyes and skin, vocabulary chips with Italian search for the other slots, and free
-  extra tags. Below them, the usual outfit and up to 5 named outfits. **Prompt persistente** shows the rendered English
-  identity, read-only, with a warning when it would not fit in the first prompt chunk. Lock icons sit next to each field.
+- **Aspetto** starts with **Ricava l'aspetto da un'immagine** (P29.6) and **Stile delle immagini** (**Anime** or
+  **Realistico**, P26.3; with **Realistico** a line names the image model and the way to its download while the file is
+  not in place, P26.4), and handles upload, generate, regenerate, crop, variants and primary avatar. It also edits the
+  identity slots: closed choices for hair color, length, eyes and skin, vocabulary chips with Italian search for the
+  other slots, and free extra tags. Below them, the usual outfit and up to 5 named outfits. **Prompt persistente** shows
+  the rendered English identity, read-only, with a warning when it would not fit in the first prompt chunk. Lock icons
+  sit next to each field.
 
 Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `/characters/:id/edit` load
 `character-creator-screen.ts`, a Signal Forms editor of the whole card.
@@ -795,12 +804,53 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
 - **Vocabulary.** `GET /characters/vocabulary` supplies the tags; `Vocabulary.search` matches the English tag or an
   Italian alias, ignoring case and accents. The chip control (`tag-picker.ts`) is a Signal Forms custom control.
 - **The opening question** (P28.3, `describe-character.ts`). `/characters/new` opens on **Descrivi il personaggio**: a
-  field of up to 2000 characters, three examples that fill it until the user has written something, the choice **Anime**
-  or **Realistico**, **Crea personaggio** and the quieter **Compila a mano**. `POST /characters/drafts` queues the card,
-  and the screen reads `GET /jobs/{id}` every second and shows the two steps, **Scrivo la scheda** with the place in the
-  queue, then the portrait. **Annulla** stops the job and keeps the description. A refusal shows the server's Italian
-  reason, such as "L'età deve essere almeno 18.". **Parti da una descrizione** leads back from the form, which stays
-  until another card takes its place.
+  field of up to 2000 characters, less those that the look of a picture takes, three examples that fill it until the
+  user has written something, the look from a picture, the choice **Anime** or **Realistico**, **Crea personaggio** and
+  the quieter **Compila a mano**.
+  `POST /characters/drafts` queues the card, and the screen reads `GET /jobs/{id}` every second and shows the two steps,
+  **Scrivo la scheda** with the place in the queue, then the portrait. **Annulla** stops the job and keeps the
+  description. A refusal shows the server's Italian reason, such as "L'età deve essere almeno 18.".
+  **Parti da una descrizione** leads back from the form, which stays until another card takes its place.
+- **The look from a picture** (P29.6, [ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)).
+  `look-from-picture.ts` is the button **Ricava l'aspetto da un'immagine** with its two notes: what is read and what is
+  not, and which pictures may be used (`picture.rights`). It sends a PNG, JPEG or WebP of up to 15 MB to
+  `POST /api/v1/look`, without the name of its file, and gets words and tags back. The picture is shown small while it
+  is read and while the screen speaks of it, from an object URL that is then let go. The last picture chosen wins:
+  another one, **Annulla** and leaving the screen end the request. A picture with nobody, with several people or with
+  nothing to write says so and changes nothing, and so does one that the server refuses. When a reading ends while the
+  focus is on **Annulla**, the focus goes to the button.
+  - **Whether a picture can be read.** The component asks `GET /api/v1/look` when it appears. The button is always
+    there. After an answer other than `ready` a press asks again: `missing` names the size of the model and leads to
+    **Modelli AI**, `unavailable` says that the service does not answer, and `ready` opens the choice of the file. A
+    browser opens it only for a short time after a press, so an answer that comes later asks for another press.
+  - **What it fills.** `withLook` (`look-reading.ts`) puts the text and the tags of each field that was read in place of
+    those in the form: hair, eyes, skin, freckles, beard, distinctive marks, accessories, clothes. Text and tags always
+    come together. A locked field stays, and so do the body, the name, the age, the style and the free tags, which say
+    what no other field can.
+  - **Hair** is replaced whole, with its length and style, so the line asks for a length that the picture does not show.
+    Hair without a colour, as in a drawing in black and white, is written only when the form has none.
+  - **The face** (`look-face.ts`) holds several things in one text. It loses only what it said of the kinds that were
+    read, skin, freckles or facial hair, with the adjectives that go with it. It works on the pieces between commas and
+    conjunctions, so a rare sentence can keep an adjective too many.
+  - **A field that is the picture's already** has both its text and its tags, and is not among the filled ones. When
+    the user rewrote only the text, the picture writes both, and the next save has the text translated again
+    (ADR 0110).
+  - **At the opening question** the words stay under the button until **Togli**, and in the draft of the browser. The
+    request of the card carries them on a line after the description, so that the model writes the rest of the card
+    around them. The description has that much less room, and one that was already longer gets the reason of the server.
+    The words then go over the card, before its portrait is asked for: a field with the tags of the picture keeps the
+    text that the model wrote with them, also with a length of the hair that the picture does not show, and every other
+    field takes the picture's. The fields they fill have no mark **proposto**, except the face, of which a picture tells
+    only a part. With **Compila a mano** they go into the empty form. When a card is written already, the words are said to be for the next one. **Cambia questa scheda** does
+    not bring them back.
+  - **At the top of Aspetto** they go into the form at once. A line says which fields were filled, which were left
+    because they are locked, when the hair was left or has no length, what becomes of the clothes when none were read,
+    and which free tags stay, or that the card is that of the picture already. **Torna alla scheda di prima** puts the
+    form back, with its portrait and the tags of that portrait's job, even when it was still being drawn. Until then the
+    portrait on show is said to be the one of the earlier look. The card is neither changed by the model nor saved while
+    a picture is being read.
+  - **Known limit.** For a card written by hand, the free tags that only the job of its portrait holds are not in the
+    form: the line does not name them, and the next portrait and the save still take them.
 - **The card.** It fills every field and gets its portrait. Nothing is saved: only **Salva personaggio** creates the
   character. A note lists the fields the model wrote (`proposed_fields`), and each has the mark **proposto**.
 - **The portrait** (P28.3, `portrait-draft.ts` and `portrait-panel.ts`, the routes of
@@ -816,7 +866,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   character saved without the picture chosen for it says so, with **Vai all'avatar**. The screen then moves to the
   character's edit address.
 - **Draft and leaving.** The browser keeps one new character in `localStorage` (`lyrveil.character-draft`): the form, the
-  description, the job that writes the card, the ids of the portraits and the one being drawn. Reopening
+  description, the words and tags read in a picture (never the picture), the job that writes the card, the ids of the
+  portraits and the one being drawn. Reopening
   `/characters/new`, also after a reload or a locked phone, goes on from there. A portrait the server no longer has is
   dropped without a word, and a file the user chose is gone. **Scarta la bozza** removes the portraits too. Leaving a form
   with unsaved changes asks for confirmation (`leave-guard.ts`); leaving the question does not. Up to four reads in a row
@@ -825,12 +876,13 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   **Cambia questa scheda** sends the text as a change to the form (`card`), or to the stored character while the form
   shows it unchanged (`character_id`). The server keeps the locked traits and fields. A note lists the fields that
   changed, by their labels; an answer that changed none leaves the form as it is and says so.
-  **Torna alla scheda di prima** puts back what the last card replaced, with its portrait, until the next save.
+  **Torna alla scheda di prima** puts back what the last card or picture replaced, with its portrait, until the next
+  save.
 - **Style of the pictures** (P26.3, [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
   `style-choice.ts` is a Signal Forms custom control with two chips and the line that says what the choice changes, used
-  in the opening question, at the top of **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that changed it, a notice
-  says that the pictures already made stay, and **Vai all'avatar** opens **Aspetto** at the avatar tools. A local draft
-  from before the choice is read as anime.
+  in the opening question, in **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that
+  changed it, a notice says that the pictures already made stay, and **Vai all'avatar** opens **Aspetto** at the avatar
+  tools. A local draft from before the choice is read as anime.
 - **Tags of the look** (P28.1, [ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft fills the tags of
   **Aspetto** too. When its result has a `tags_error`, a note says that they are missing and **Riprova i tag** asks for
   them alone (`POST /characters/drafts/tags`): the answer changes **Aspetto** and leaves the rest of the form, and it is
@@ -848,7 +900,9 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   new-chat dialog and, since P13.10, the characters list link to the Creator.
 - **Tests:** `card-rules.spec.ts`, `card-form.spec.ts`, `character-creator-screen.spec.ts` and `portrait-draft.spec.ts`
   (unit), and `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13, T-CHR-19); see
-  [Testing](testing.md#character-creator).
+  [Testing](testing.md#character-creator). The look from a picture (T-CHR-25) has `look-reading.spec.ts`,
+  `look-face.spec.ts`, `look-from-picture.spec.ts`, cases in `character-creator-screen.spec.ts` and
+  `tests/e2e/specs/look-from-picture.spec.mjs`. Written, not yet run.
 
 Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
 reduced to Lyrveil's own format on 2026-12-17 by

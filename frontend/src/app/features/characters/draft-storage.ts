@@ -1,6 +1,7 @@
 // The local draft of a new character: the Creator's form, its portraits and the job that writes its card, kept in the
 // browser until the character is saved.
 import { CreatorModel } from './card-form';
+import { LookReading } from './look-reading';
 import { DraftPortraits, NO_PORTRAITS } from './portrait-draft';
 
 /** The key holds one draft: a new character. Editing a stored character never writes a draft. */
@@ -16,6 +17,8 @@ export interface LocalDraft {
   readonly opening: boolean;
   /** The description written there. */
   readonly description: string;
+  /** The look read in a picture there, for the card that comes: its words and tags, never the picture. */
+  readonly pictureLook: LookReading | null;
   /** The job that writes the card from the description, while it runs. */
   readonly cardJobId: string | null;
   readonly portraits: DraftPortraits;
@@ -24,7 +27,7 @@ export interface LocalDraft {
 /**
  * Returns the stored draft, or null when there is none, it is unreadable, or another version of the form wrote it. A
  * draft from before the choice of the style has none and is anime, as the stored characters are. One from before the
- * opening question opens on its form.
+ * opening question opens on its form, and one from before the look of a picture has none.
  */
 export function readDraft(): LocalDraft | null {
   try {
@@ -42,6 +45,7 @@ export function readDraft(): LocalDraft | null {
       draftJobId: textOrNull(stored.draftJobId),
       opening: stored.opening === true,
       description: textOrNull(stored.description) ?? '',
+      pictureLook: lookOrNull(stored.pictureLook),
       cardJobId: textOrNull(stored.cardJobId),
       portraits: { ...NO_PORTRAITS, ...(stored.portraits as Partial<DraftPortraits> | undefined) },
     };
@@ -52,6 +56,12 @@ export function readDraft(): LocalDraft | null {
 
 function textOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
+}
+
+function lookOrNull(value: unknown): LookReading | null {
+  const look = value as { readonly fields?: unknown; readonly visual?: unknown } | null | undefined;
+  const whole = Array.isArray(look?.fields) && typeof look.visual === 'object' && look.visual !== null;
+  return whole ? (value as LookReading) : null;
 }
 
 /** Stores the draft. A browser that refuses storage (private mode, full quota) loses the draft, never the form. */

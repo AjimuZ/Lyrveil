@@ -1,12 +1,13 @@
 // Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
-// character's card, create and save, the draft of a card, its tags, its portraits and its job, versions with diff and
-// restore, duplicate, archive and purge, the import and export of a character file, its voice, and the avatar drawings
-// and the translations of a look still running.
+// character's card, create and save, the draft of a card, its tags, its portraits and its job, the look in a picture,
+// versions with diff and restore, duplicate, archive and purge, the import and export of a character file, its voice,
+// and the avatar drawings and the translations of a look still running.
 import { Injectable, inject, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, map } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { DownloadedFile, downloadedFile } from '../../core/files/downloaded-file';
+import { InterfaceLanguage } from '../../core/i18n/language';
 import { Character, CharacterList, Conversation, ConversationList } from '../chats/chats.model';
 import { AssetList, CharacterAsset, CropRect } from './asset.model';
 import {
@@ -20,6 +21,7 @@ import {
   Vocabulary,
   VocabularyList,
 } from './card.model';
+import { LookReading, LookState } from './look-reading';
 import { CharacterVoices, VoiceChoice } from './voice.model';
 
 /**
@@ -204,6 +206,22 @@ export class CharactersStore {
   /** Asks the server to remove a portrait nobody saved, or to stop its drawing. A refusal is ignored: it goes in a day. */
   discardPortrait(jobId: string): void {
     this.api.delete<null>(`/characters/portraits/${encodeURIComponent(jobId)}`).subscribe({ error: () => undefined });
+  }
+
+  /** Asks whether a picture can be read now. The answer comes within a few seconds, also without the service. */
+  lookState(): Observable<LookState> {
+    return this.api.get<{ readonly state: LookState }>('/look').pipe(map(({ state }) => state));
+  }
+
+  /**
+   * Reads the look of the person in `picture`, with its texts in `language` (ADR 0116). The server keeps nothing of it,
+   * so the name of the file stays here. Unsubscribing before the answer ends the request.
+   */
+  readLook(picture: File, language: InterfaceLanguage): Observable<LookReading> {
+    const body = new FormData();
+    body.append('picture', picture, 'picture');
+    body.append('language', language);
+    return this.api.post<LookReading>('/look', body);
   }
 
   /** Remembers that character `id` was saved without the picture chosen for it. */

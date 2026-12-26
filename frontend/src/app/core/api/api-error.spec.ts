@@ -50,6 +50,20 @@ describe('toApiError', () => {
     expect(translator.t(error.textKey)).toContain('Lyrveil only draws invented people');
   });
 
+  it('says in the interface language why the look of a picture was not read (T-CHR-25)', async () => {
+    const said = {
+      LOOK_PICTURE_REFUSED: 'This picture cannot be used for a character. Choose another one.',
+      LOOK_MODEL_MISSING: 'Reading a picture needs a model of 446 MB.',
+      LOOK_UNAVAILABLE: 'The service that reads pictures does not answer. Try again in a moment.',
+    };
+    await translator.use('en');
+    for (const [code, text] of Object.entries(said)) {
+      const error = toApiError(problem(503, { code, detail: 'Un testo del server.' }));
+      expect([error.code, error.detail], code).toEqual([code, null]);
+      expect(translator.t(error.textKey)).toBe(text);
+    }
+  });
+
   it('keeps the code of the body over the status', () => {
     const error = toApiError(problem(503, { code: 'ORCHESTRATOR_UNAVAILABLE', detail: 'x' }));
     expect(error.code).toBe('ORCHESTRATOR_UNAVAILABLE');

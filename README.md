@@ -49,6 +49,9 @@ Each is built and tested against fake runtimes, except where [Limitations](#limi
 - **Optional proactive messages.** Off by default, and switched on in the settings and then in each chat, with quiet hours and limits. No such message from a real model has been read yet.
 - **Anime or realistic.** Each character is drawn as an anime illustration or as a photograph of an invented person, each
   style with its own image model. The likeness of a real person is refused. No realistic picture has been drawn yet.
+- **A look from a picture.** Give the editor a drawing of your character: it proposes hair, eyes, skin, marks,
+  accessories and clothes in words, which you correct. The face is not copied, and the picture stays on your computer
+  and is not saved. Not yet tried with the real model.
 - **Models from the app.** The app says which model file is missing, how large it is and under which license, and
   downloads it with a pause and a resume. Not yet tried with a real download.
 - **Voice notes.** Record one in the chat, on the computer or on the phone: with the optional speech service it is
@@ -70,14 +73,14 @@ flowchart LR
   K --> O["lyrveil-orchestrator<br/>GPU state machine"]
   K --> L["lyrveil-llm<br/>KoboldCpp + text model"]
   K --> I["lyrveil-image<br/>ComfyUI + image model"]
-  S["lyrveil-speech, optional<br/>two speech models on the CPU"]
+  S["lyrveil-speech, optional<br/>three small models on the CPU"]
   O -.->|"start, stop"| L
   O -.->|"start, stop"| I
 ```
 
 Three services are always on. The two AI runtimes never run together. The speech service is optional, runs on the
-processor, transcribes the voice notes and speaks for the characters. Details are in the [architecture
-document](docs/architecture.md).
+processor, transcribes the voice notes, speaks for the characters and reads the look of a character in a picture.
+Details are in the [architecture document](docs/architecture.md).
 
 ## Hardware requirements
 
@@ -205,6 +208,7 @@ Lyrveil's original code and documentation are under the [Apache License 2.0](LIC
 | Juggernaut Moss V1, optional, for realistic images | Apache License 2.0 |
 | Cohere Transcribe 2 Nano, optional, for speech | Apache License 2.0 |
 | Supertonic 3, optional, for speech | BigScience Open RAIL-M, including use restrictions |
+| WD SwinV2 Tagger v3, optional, to read a picture | Apache License 2.0 |
 
 Details and obligations are in [Licensing](docs/licensing.md).
 
@@ -214,4 +218,16 @@ See [CONTRIBUTING](CONTRIBUTING.md) and [SECURITY](SECURITY.md). All documentati
 
 ## Acknowledgements
 
-Lyrveil builds on the work of these projects: [KoboldCpp](https://github.com/LostRuins/koboldcpp) and KoboldAI Lite, [llama.cpp](https://github.com/ggml-org/llama.cpp) and GGML, [ComfyUI](https://github.com/Comfy-Org/ComfyUI), Rocinante-X and [Rocinante](https://huggingface.co/TheDrummer/Rocinante-12B-v1.1) by TheDrummer, the GGUF quantizations by bartowski, [Mistral Nemo](https://huggingface.co/mistralai/Mistral-Nemo-Base-2407) by Mistral AI, [Illustrious XL](https://huggingface.co/OnomaAIResearch) by OnomaAI Research, the base of [NoobAI-XL](https://huggingface.co/Laxhar/noobai-XL-1.1) by Laxhar Dream Lab, [Anima](https://huggingface.co/circlestone-labs/Anima) by CircleStone Labs, [Juggernaut Moss](https://huggingface.co/Kandoo/Juggernaut-Moss) by KandooAI, [MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base) by OpenMOSS, Stable Diffusion XL by Stability AI, [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) by Cohere, [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone, the Inter and JetBrains Mono typefaces, and the [Lucide](https://lucide.dev) icons, which include icons from Feather.
+Lyrveil builds on the work of these projects: [KoboldCpp](https://github.com/LostRuins/koboldcpp) and KoboldAI Lite,
+[llama.cpp](https://github.com/ggml-org/llama.cpp) and GGML, [ComfyUI](https://github.com/Comfy-Org/ComfyUI),
+Rocinante-X and [Rocinante](https://huggingface.co/TheDrummer/Rocinante-12B-v1.1) by TheDrummer, the GGUF quantizations
+by bartowski, [Mistral Nemo](https://huggingface.co/mistralai/Mistral-Nemo-Base-2407) by Mistral AI, [Illustrious
+XL](https://huggingface.co/OnomaAIResearch) by OnomaAI Research, the base of
+[NoobAI-XL](https://huggingface.co/Laxhar/noobai-XL-1.1) by Laxhar Dream Lab,
+[Anima](https://huggingface.co/circlestone-labs/Anima) by CircleStone Labs, [Juggernaut
+Moss](https://huggingface.co/Kandoo/Juggernaut-Moss) by KandooAI,
+[MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base) by OpenMOSS, Stable Diffusion XL by Stability AI,
+[Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) by Cohere, [Supertonic
+3](https://huggingface.co/Supertone/supertonic-3) by Supertone, [WD SwinV2 Tagger
+v3](https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3) by SmilingWolf, the Inter and JetBrains Mono typefaces, and
+the [Lucide](https://lucide.dev) icons, which include icons from Feather.

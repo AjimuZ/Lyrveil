@@ -1,0 +1,46 @@
+:host {
+  display: block;
+  margin: 0 0 var(--ob-sp-4);
+  padding: var(--ob-sp-3);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-3);
+}
+
+.preview {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  background: var(--ob-surface-2);
+  border-radius: var(--ob-r-md);
+}
+
+// The words wrap inside the button on a narrow phone instead of leaving the screen.
+.choose {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-block: var(--ob-sp-1);
+  white-space: normal;
+}
+
+.state {
+  margin: var(--ob-sp-2) 0 0;
+}
+
+.failure {
+  margin: var(--ob-sp-2) 0 0;
+  color: var(--ob-danger);
+}
+
+.note {
+  margin: var(--ob-sp-2) 0 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}

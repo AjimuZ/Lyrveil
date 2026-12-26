@@ -14,6 +14,15 @@ Docker on Windows or the graphics card, and the app with the real models, have s
 
 ### Added
 
+- Take the look of a character from a picture (P29, [ADR
+  0116](docs/decisions/0116-the-look-of-a-character-from-a-picture.md)). **Ricava l'aspetto da un'immagine**, before the
+  card is written or in **Aspetto**, reads a drawing and proposes hair, eyes, skin, distinctive marks, accessories and
+  clothes in words, which you correct. The model that writes a new card is told the same words. Locked fields stay, and
+  **Torna alla scheda di prima** undoes it. The face is not copied, no image model sees the picture, and it is not
+  saved. An explicit picture, or one with a sign of a child, is refused. Written, not yet run.
+- A third optional model of the speech service, **WD SwinV2 Tagger v3** (467 MB, Apache-2.0), reads that picture on the
+  processor (P29.3, P29.4). Download it from **Lettura delle immagini** in **Modelli AI** or with
+  `scripts\lyrveil.cmd models -Vision`. Written, not yet run.
 - Where you upload a picture for a character, the page says which ones may be used: only those you have the right to
   use, and no photo of a real person without consent (P29.2). Written, not yet run.
 - Group chats (P23, [ADR 0090](docs/decisions/0090-group-conversations.md)): in **Nuova conversazione** choose a second

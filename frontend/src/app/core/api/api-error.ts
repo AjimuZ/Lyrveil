@@ -17,6 +17,9 @@ const SERVER_ERROR_TEXT = {
   FORBIDDEN_ORIGIN: 'error.forbiddenOrigin',
   ORCHESTRATOR_UNAVAILABLE: 'error.orchestratorUnavailable',
   MODEL_PROFILE_UNAVAILABLE: 'error.modelProfileUnavailable',
+  LOOK_PICTURE_REFUSED: 'look.refused',
+  LOOK_MODEL_MISSING: 'look.missing',
+  LOOK_UNAVAILABLE: 'look.unavailable',
   INTERNAL: 'error.internal',
 } as const satisfies Record<string, TextKey>;
 
@@ -34,7 +37,12 @@ export const API_ERROR_TEXT: Readonly<Record<ApiErrorCode, TextKey>> = {
 };
 
 /** The refusals that the catalog explains as well as the server does: the user reads them in the interface language. */
-const SAID_BY_THE_CATALOG: ReadonlySet<ServerErrorCode> = new Set(['REAL_PERSON_REFUSED']);
+const SAID_BY_THE_CATALOG: ReadonlySet<ServerErrorCode> = new Set([
+  'REAL_PERSON_REFUSED',
+  'LOOK_PICTURE_REFUSED',
+  'LOOK_MODEL_MISSING',
+  'LOOK_UNAVAILABLE',
+]);
 
 /** One invalid field of a `VALIDATION_ERROR`, as the backend reports it. */
 export interface FieldError {

@@ -1,0 +1,35 @@
+<div class="top">
+  @if (preview(); as url) {
+    @if (reading() || outcome() !== '') {
+      <img class="preview" [src]="url" [alt]="'avatar.preview.alt' | t" />
+    }
+  }
+  <button
+    #button
+    type="button"
+    class="ob-btn ob-btn--secondary choose"
+    aria-describedby="look-note look-rights"
+    [disabled]="disabled()"
+    (click)="open(file)"
+  >
+    <ob-icon name="image" [size]="18" />
+    {{ 'look.choose' | t }}
+  </button>
+  @if (reading()) {
+    <button #cancelButton type="button" class="ob-btn ob-btn--ghost" (click)="cancel()">{{ 'look.cancel' | t }}</button>
+  }
+  <input #file type="file" [accept]="accept" hidden (change)="pick($event)" />
+</div>
+<!-- Always there, so that a screen reader hears what changes in it. -->
+<p class="state" role="status" data-testid="look-state">{{ state() }}</p>
+@if (problem(); as reason) {
+  <p class="failure" role="alert">
+    {{ reason.text }}
+    @if (reason.modelMissing) {
+      <a class="ob-link" routerLink="/settings/models">{{ 'models.open' | t }}</a>
+    }
+  </p>
+}
+<ng-content />
+<p class="note" id="look-note">{{ 'look.note' | t }}</p>
+<p class="note" id="look-rights">{{ 'picture.rights' | t }}</p>

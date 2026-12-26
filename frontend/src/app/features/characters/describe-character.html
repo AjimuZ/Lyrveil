@@ -24,6 +24,26 @@
     </div>
   }
 
+  <lyr-look-from-picture
+    #picture
+    class="look"
+    [outcome]="kept()"
+    [disabled]="waiting()"
+    (lookRead)="pictureLook.set($event)"
+  >
+    @if (pictureLook() !== null) {
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost"
+        [attr.aria-label]="'look.remove.aria' | t"
+        [disabled]="waiting()"
+        (click)="removeLook(picture)"
+      >
+        {{ 'look.remove' | t }}
+      </button>
+    }
+  </lyr-look-from-picture>
+
   <lyr-style-choice class="style" idPrefix="describe-style" [(value)]="renderStyle" />
 
   @if (failure() !== '') {
@@ -45,11 +65,16 @@
     @if (waiting()) {
       <button type="button" class="ob-btn ob-btn--secondary" (click)="cancelAsked.emit()">{{ 'describe.cancel' | t }}</button>
     } @else {
-      <button type="button" class="ob-btn ob-btn--secondary" (click)="formAsked.emit()">
+      <button type="button" class="ob-btn ob-btn--secondary" [disabled]="picture.reading()" (click)="formAsked.emit()">
         {{ (hasCard() ? 'describe.back' : 'describe.byHand') | t }}
       </button>
     }
-    <button type="button" class="ob-btn ob-btn--primary" [disabled]="waiting() || blank()" (click)="createAsked.emit()">
+    <button
+      type="button"
+      class="ob-btn ob-btn--primary"
+      [disabled]="waiting() || blank() || picture.reading()"
+      (click)="createAsked.emit()"
+    >
       {{ 'describe.create' | t }}
     </button>
   </div>

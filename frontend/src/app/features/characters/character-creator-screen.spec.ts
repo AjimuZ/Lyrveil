@@ -9,8 +9,9 @@ import { Translator } from '../../core/i18n/translator';
 import { emptyModel } from './card-form';
 import { CharacterCard } from './card.model';
 import { CharactersStore } from './characters-store';
-import { CharacterCreatorScreen, DRAFT_POLL_MS } from './character-creator-screen';
+import { CharacterCreatorScreen, DRAFT_POLL_MS, MAX_DESCRIPTION_LENGTH } from './character-creator-screen';
 import { DRAFT_KEY, readDraft } from './draft-storage';
+import { LookReading } from './look-reading';
 import { NO_PORTRAITS } from './portrait-draft';
 
 @Component({ selector: 'lyr-edit-stub', template: '' })
@@ -20,6 +21,7 @@ const VOCABULARY = {
   items: [
     { tag: 'red hair', category: 'hair_color', aliases_it: ['capelli rossi', 'rosso'] },
     { tag: 'pink hair', category: 'hair_color', aliases_it: ['capelli rosa'] },
+    { tag: 'long hair', category: 'hair_length', aliases_it: ['capelli lunghi'] },
     { tag: 'green eyes', category: 'eye_color', aliases_it: ['occhi verdi'] },
     { tag: 'purple eyes', category: 'eye_color', aliases_it: ['occhi viola'] },
     { tag: 'freckles', category: 'face', aliases_it: ['lentiggini'] },
@@ -109,6 +111,35 @@ function stored(id: string, name: string, versionNo = 1, visual: Partial<Charact
   };
 }
 
+/** The look of a picture, as `POST /look` answers it. */
+const LOOK: LookReading = {
+  people: 'one',
+  fields: ['hair', 'eyes', 'clothing'],
+  visual: {
+    hair: 'Capelli rossi, lunghi.',
+    eyes: 'Occhi verdi.',
+    face: '',
+    distinctive_marks: '',
+    accessories: '',
+    clothing: 'Camicia bianca.',
+    identity_en: {
+      hair_color: 'red hair',
+      hair_length: 'long hair',
+      hairstyle: [],
+      eye_color: 'green eyes',
+      skin: null,
+      face: [],
+      marks: [],
+      accessories: [],
+    },
+    usual_outfit_en: ['white shirt'],
+  },
+};
+const LOOK_WORDS = 'Capelli rossi, lunghi. Occhi verdi. Camicia bianca.';
+const KEPT = `Nella scheda metterò: ${LOOK_WORDS}`;
+const FILLED = 'Ho compilato: capelli, occhi, vestiti. Controlla che vada bene.';
+const RESTORE = 'Torna alla scheda di prima';
+
 const RED_HAIR = { hair: 'Capelli rossi.', identity_en: { ...DRAFT_CARD.visual.identity_en, hair_color: 'red hair' } };
 
 /** A job as the request that queued it answers. */
@@ -149,7 +180,32 @@ describe('CharacterCreatorScreen', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     }
+    answerLookModel();
   }
+
+  /** The button that reads the look of a picture asks whether it can whenever it appears. */
+  function answerLookModel(): void {
+    backend
+      .match((r) => r.method === 'GET' && r.url === '/api/v1/look')
+      .forEach((request) => request.flush({ state: 'ready' }));
+  }
+
+  /** Picks a picture to read the look from. Returns the request, still without an answer. */
+  async function pickPicture(): Promise<TestRequest> {
+    const chooser = input('lyr-look-from-picture input[type="file"]');
+    const file = new File(['x'], 'disegno.png', { type: 'image/png' });
+    Object.defineProperty(chooser, 'files', { configurable: true, value: { length: 1, item: () => file } });
+    chooser.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    return backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/look');
+  }
+
+  async function readPicture(): Promise<void> {
+    (await pickPicture()).flush(LOOK);
+    await settle();
+  }
+
+  const lookState = (): string => root.querySelector('[data-testid="look-state"]')?.textContent?.trim() ?? '';
 
   function input(selector: string): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
     const found = root.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector);
@@ -213,12 +269,12 @@ describe('CharacterCreatorScreen', () => {
   }
 
   /** Answers the opening question with `text`, whose card the job `id` writes. */
-  async function describeWith(text: string, id: string): Promise<void> {
+  async function describeWith(text: string, id: string, told = text): Promise<void> {
     await type('#describe-text', text);
     press('Crea personaggio');
     await settle();
     const start = backend.expectOne('/api/v1/characters/drafts');
-    expect(start.request.body).toEqual({ description: text });
+    expect(start.request.body).toEqual({ description: told });
     start.flush(queued(id, 'character_draft', 2));
     await arrive();
   }
@@ -271,6 +327,8 @@ describe('CharacterCreatorScreen', () => {
   }
 
   beforeEach(async () => {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:test') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
     localStorage.removeItem(DRAFT_KEY);
     TestBed.configureTestingModule({
       providers: [
@@ -293,6 +351,7 @@ describe('CharacterCreatorScreen', () => {
 
   afterEach(() => {
     localStorage.removeItem(DRAFT_KEY);
+    answerLookModel();
     backend.verify();
   });
 
@@ -835,6 +894,244 @@ describe('CharacterCreatorScreen', () => {
     backend.match((request) => request.url.endsWith('/assets')).forEach((request) => request.flush({ items: [] }));
   });
 
+  it('keeps the look of a picture for the next card, and puts it there before the portrait (T-CHR-25)', async () => {
+    await openNew();
+    const read = await pickPicture();
+    expect(lookState()).toBe("Guardo l'immagine…");
+    expect(button('Compila a mano').disabled).toBe(true);
+    read.flush(LOOK);
+    await settle();
+    expect(lookState()).toBe(KEPT);
+    expect(button('Compila a mano').disabled).toBe(false);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+
+    // A reload keeps the words. The model is told them after the description, which leaves them their room.
+    await openNew();
+    expect(lookState()).toBe(KEPT);
+    const told = `\n\nIl suo aspetto: ${LOOK_WORDS}`;
+    expect(input('#describe-text').getAttribute('maxlength')).toBe(String(MAX_DESCRIPTION_LENGTH - told.length));
+    const words = 'Un barista di 34 anni, calmo.';
+    await describeWith(words, 'j1', words + told);
+    expect(readDraft()?.description).toBe(words);
+    const tags = { hair_color: 'pink hair', eye_color: 'green eyes', extra: ['pointy ears'] };
+    const identity_en = { ...DRAFT_CARD.visual.identity_en, ...tags };
+    const own = { face: 'Viso ovale, orecchie a punta.', hair: 'Capelli rosa.', eyes: 'Occhi verdi, attenti.' };
+    const visual = { ...DRAFT_CARD.visual, ...own, identity_en };
+    const ofHair = ['visual.hair', 'visual.identity_en.hair_color'];
+    const proposed_fields = ['identity.first_name', 'visual.face', 'visual.eyes', ...ofHair];
+    const result = written({ card: { ...DRAFT_CARD, visual }, proposed_fields });
+    await endJob('j1', ended('j1', 'character_draft', 'completed', result));
+
+    const portrait = portraitAsked();
+    expect(portrait.request.body).toMatchObject({
+      card: {
+        visual: {
+          face: 'Viso ovale, orecchie a punta.',
+          hair: 'Capelli rossi, lunghi.',
+          // The model wrote the eyes of the picture in its own words.
+          eyes: 'Occhi verdi, attenti.',
+          clothing: 'Camicia bianca.',
+          identity_en: { hair_color: 'red hair', eye_color: 'green eyes', extra: ['pointy ears'] },
+          usual_outfit_en: ['white shirt'],
+        },
+      },
+      draft_job_id: 'j1',
+    });
+    portrait.flush({ code: 'CONFLICT', detail: 'Troppe richieste.' }, { status: 409, statusText: 'Conflict' });
+    await arrive();
+    expect(input('#creator-hair').value).toBe('Capelli rossi, lunghi.');
+    expect(root.textContent).toContain('Campi scritti dal modello: Nome, Viso, Occhi.');
+    expect(lookState()).toBe(
+      'Ho compilato: capelli, vestiti. Controlla che vada bene. ' +
+        'Restano i tag liberi: pointy ears. Controlla che vadano ancora bene.',
+    );
+
+    // A change to the card on show is about the words of the user: the picture does not come back.
+    await type('#creator-assist', 'Falla bionda.');
+    press('Cambia questa scheda');
+    await settle();
+    backend.expectOne('/api/v1/characters/drafts').flush(queued('j2', 'character_draft'));
+    const blond = { ...DRAFT_CARD, visual: { ...visual, hair: 'Capelli biondi.' } };
+    const changed = written({ card: blond, proposed_fields: ['visual.hair'] });
+    await endJob('j2', ended('j2', 'character_draft', 'completed', changed));
+    expect(input('#creator-hair').value).toBe('Capelli biondi.');
+    expect(lookState()).toBe('');
+  });
+
+  it('says why the server refuses a description that is too long with the words of the look (T-CHR-25)', async () => {
+    await openNew();
+    await type('#describe-text', 'a'.repeat(MAX_DESCRIPTION_LENGTH));
+    await readPicture();
+    press('Crea personaggio');
+    await settle();
+    const start = backend.expectOne('/api/v1/characters/drafts');
+    const { description } = start.request.body as { description: string };
+    expect(description.length).toBeGreaterThan(MAX_DESCRIPTION_LENGTH);
+    const detail = 'La descrizione può avere al massimo 2000 caratteri.';
+    start.flush({ code: 'VALIDATION_ERROR', detail }, { status: 422, statusText: 'Unprocessable Content' });
+    await settle();
+    expect(root.querySelector('lyr-describe-character [role="alert"]')?.textContent).toBe(detail);
+    expect(input('#describe-text').value).toHaveLength(MAX_DESCRIPTION_LENGTH);
+    expect(lookState()).toBe(KEPT);
+  });
+
+  it('takes the kept look off, or starts from it a card that is written by hand (T-CHR-25)', async () => {
+    await openNew();
+    await readPicture();
+    press('Togli');
+    await settle();
+    expect(lookState()).toBe('');
+    expect(document.activeElement).toBe(button("Ricava l'aspetto da un'immagine"));
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+
+    await readPicture();
+    press('Compila a mano');
+    await settle();
+    expect(input('#creator-first-name').value).toBe('');
+    expect(input('#creator-hair').value).toBe('Capelli rossi, lunghi.');
+    expect(input('#creator-hair-color').value).toBe('red hair');
+    expect(lookState()).toBe(FILLED);
+
+    await type('#creator-first-name', 'Alba');
+    await type('#creator-age', '27');
+    await save();
+    const create = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+    expect(create.request.body).toMatchObject({
+      visual: {
+        hair: 'Capelli rossi, lunghi.',
+        identity_en: { hair_color: 'red hair', hair_length: 'long hair' },
+        usual_outfit_en: ['white shirt'],
+      },
+    });
+    create.flush({ id: 'c1' });
+    await settle();
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it('keeps a look for the next card when one is written already, and says so (T-CHR-25)', async () => {
+    await type('#creator-first-name', 'Alba');
+    press('Parti da una descrizione');
+    await settle();
+    await readPicture();
+    expect(lookState()).toBe(`Nella prossima scheda metterò: ${LOOK_WORDS}`);
+    press('Torna alla scheda');
+    await settle();
+    expect(input('#creator-first-name').value).toBe('Alba');
+    expect(input('#creator-hair').value).toBe('');
+    expect(lookState()).toBe('');
+  });
+
+  it('fills the look of a stored character from a picture, without what is locked (T-CHR-25)', async () => {
+    const before = { hair: 'Capelli neri.', eyes: 'Occhi neri.', body: 'Alta.' };
+    await openCharacter(stored('c1', 'Alba', 1, { ...before, locked_fields: ['eyes'] }));
+    await type('#creator-assist', 'Falla ridere di più.');
+    const read = await pickPicture();
+    // The answer goes into the form, so nothing else may replace or store the form meanwhile.
+    expect(button('Cambia questa scheda').disabled).toBe(true);
+    expect(button('Salva personaggio').disabled).toBe(true);
+    read.flush(LOOK);
+    await settle();
+    expect(button('Cambia questa scheda').disabled).toBe(false);
+    expect(button('Salva personaggio').disabled).toBe(false);
+    expect(lookState()).toBe(
+      'Ho compilato: capelli, vestiti. Controlla che vada bene. Bloccati, quindi lasciati come sono: occhi.',
+    );
+    expect(input('#creator-hair').value).toBe('Capelli rossi, lunghi.');
+    expect(input('#creator-eyes').value).toBe('Occhi neri.');
+
+    press(RESTORE);
+    await settle();
+    expect(input('#creator-hair').value).toBe('Capelli neri.');
+    expect(lookState()).toBe('');
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+
+    await readPicture();
+    await save();
+    const update = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
+    // The tags go with their text, so the server has nothing to translate.
+    expect(update.request.body).toMatchObject({
+      visual: {
+        hair: 'Capelli rossi, lunghi.',
+        eyes: 'Occhi neri.',
+        body: 'Alta.',
+        clothing: 'Camicia bianca.',
+        identity_en: { hair_color: 'red hair', eye_color: null },
+        usual_outfit_en: ['white shirt'],
+      },
+    });
+    const { visual } = update.request.body as CharacterCard;
+    update.flush({ ...stored('c1', 'Alba', 2, visual), tags_job: null });
+    await arrive();
+    expect(root.textContent).toContain('Modifiche salvate. Versione 2.');
+    expect(lookState()).toBe('');
+    expect(root.textContent).not.toContain(RESTORE);
+  });
+
+  it('names the free tags that stay, and says when the card is that of the picture already (T-CHR-25)', async () => {
+    const extra = ['blue hair streak', 'moon earring'];
+    const identity_en = { ...DRAFT_CARD.visual.identity_en, extra };
+    await openCharacter(stored('c1', 'Alba', 1, { hair: 'Capelli neri, con una ciocca blu.', identity_en }));
+    await readPicture();
+    const stay = 'Restano i tag liberi: blue hair streak, moon earring. Controlla che vadano ancora bene.';
+    expect(lookState()).toBe(`${FILLED} ${stay}`);
+
+    // A text that the user rewrote is not the picture's, whatever its tags.
+    await type('#creator-hair', 'Capelli biondi, cortissimi.');
+    await readPicture();
+    expect(lookState()).toBe(`Ho compilato: capelli. Controlla che vada bene. ${stay}`);
+    expect(input('#creator-hair').value).toBe('Capelli rossi, lunghi.');
+    press(RESTORE);
+    await settle();
+    expect(input('#creator-hair').value).toBe('Capelli biondi, cortissimi.');
+
+    await readPicture();
+    await save();
+    const update = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
+    const { visual } = update.request.body as CharacterCard;
+    update.flush({ ...stored('c1', 'Alba', 2, visual), tags_job: null });
+    await arrive();
+    await readPicture();
+    expect(lookState()).toBe("L'aspetto della scheda è già quello dell'immagine.");
+    expect(root.textContent).not.toContain(RESTORE);
+  });
+
+  it('puts back the portrait that was being drawn while a picture was read (T-CHR-25)', async () => {
+    const shown = (): string | null | undefined => root.querySelector('[data-testid="portrait"]')?.getAttribute('src');
+    await type('#creator-first-name', 'Alba');
+    await type('#creator-age', '27');
+    press('Disegna il ritratto');
+    await settle();
+    portraitAsked().flush(queued('p1', 'image_request'));
+    await arrive();
+    await readPicture();
+    await endJob('p1', ended('p1', 'image_request', 'completed', { width: 1024, height: 1024, seed: 7 }));
+    expect(root.textContent).toContain('questo ritratto mostra quello di prima');
+
+    press(RESTORE);
+    await settle();
+    expect(input('#creator-hair').value).toBe('');
+    expect(shown()).toBe('/media/portraits/p1/original');
+    expect(root.textContent).not.toContain('questo ritratto mostra quello di prima');
+    await save();
+    const created = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+    expect(created.request.params.get('portrait_job_id')).toBe('p1');
+    // The job of that portrait holds the tags of this look, so the server does not write them again.
+    expect(created.request.params.get('draft_job_id')).toBe('p1');
+    created.flush({ id: 'c1', avatar_url: '/media/assets/a1/thumbnail', tags_job: null });
+    await arrive();
+  });
+
+  it('says that the portrait shows the look from before the picture (T-CHR-25)', async () => {
+    await type('#creator-first-name', 'Alba');
+    await type('#creator-age', '27');
+    press('Disegna il ritratto');
+    await settle();
+    await drawPortrait('p1');
+    expect(root.textContent).not.toContain('questo ritratto mostra quello di prima');
+    await readPicture();
+    expect(root.textContent).toContain('questo ritratto mostra quello di prima');
+  });
+
   it('keeps a local draft of a new character until it is saved', async () => {
     await type('#creator-first-name', 'Alba');
     expect(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')).toMatchObject({
@@ -852,8 +1149,20 @@ describe('CharacterCreatorScreen', () => {
       draftJobId: null,
       opening: false,
       description: '',
+      pictureLook: null,
       cardJobId: null,
       portraits: NO_PORTRAITS,
     });
+  });
+
+  it('reads the look kept in a draft, and none from a value that is not one (T-CHR-25)', () => {
+    const keep = (pictureLook: unknown): void =>
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, model: emptyModel(), pictureLook }));
+    keep(LOOK);
+    expect(readDraft()?.pictureLook).toEqual(LOOK);
+    for (const broken of ['Capelli rossi.', {}, { ...LOOK, fields: 'hair' }, { ...LOOK, visual: null }]) {
+      keep(broken);
+      expect(readDraft()?.pictureLook, JSON.stringify(broken)).toBeNull();
+    }
   });
 });

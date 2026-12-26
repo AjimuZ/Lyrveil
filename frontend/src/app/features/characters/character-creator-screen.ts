@@ -57,6 +57,8 @@ import { DescribeCharacter } from './describe-character';
 import { LocalDraft, clearDraft, readDraft, writeDraft } from './draft-storage';
 import { FieldMark, FieldShell } from './field-shell';
 import { HasUnsavedChanges } from './leave-guard';
+import { LookFromPicture } from './look-from-picture';
+import { LookReading, appliedText, lookWords, stillProposed, withLook } from './look-reading';
 import { MAX_LOST_READS, PortraitDraft, RunningPortrait, portraitLook } from './portrait-draft';
 import { PortraitPanel } from './portrait-panel';
 import { StyleChoice } from './style-choice';
@@ -72,7 +74,7 @@ type Phase = 'loading' | 'ready' | 'failed';
 type AssistState = 'idle' | 'waiting' | 'ready' | 'failed';
 /** What the last assist job writes: a card from a description, a change to the card on show, or its tags alone. */
 type AssistTask = 'draft' | 'change' | 'tags';
-/** The form as it was before a draft replaced it, with what goes with its fields. */
+/** The form as it was before a draft or the look of a picture changed it, with what goes with its fields. */
 interface PreviousForm {
   readonly model: CreatorModel;
   readonly draftJobId: string | null;
@@ -92,7 +94,7 @@ type ShowResult = (result: DraftResult, jobId: string) => void;
 
 /** How often the screen reads a job it waits for: the card, and the tags of a saved look. */
 export const DRAFT_POLL_MS = 1000;
-/** The longest description the server accepts (`POST /characters/drafts`). */
+/** The longest description the server accepts (`POST /characters/drafts`), with the words of a look in it. */
 export const MAX_DESCRIPTION_LENGTH = 2000;
 /** The colours of the vocabulary that a photograph shows as dyed hair or as contact lenses (ADR 0105). */
 const DYED_HAIR: ReadonlySet<string> = new Set(['blue hair', 'green hair', 'pink hair', 'purple hair']);
@@ -110,6 +112,11 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
  * by hand. Nothing here is the saved state: the form stays unsaved, the fields the model filled are listed, and only
  * **Salva personaggio** stores the character, with the portrait on show. The draft in the browser also keeps the
  * description, the portraits and a job that still runs, so a page that is left or reloaded goes on from there.
+ *
+ * The look can come from a picture (`LookFromPicture`, ADR 0116), whose words and tags `withLook` lays over the form.
+ * At the opening question the screen keeps them for the card that comes: the model that writes it is told the words, so
+ * that the rest of the card agrees with them, and they go over it before its portrait is asked for. At the top of
+ * **Aspetto** they go in at once, and one button puts the previous form back.
  *
  * With a card on show a description can also be a change to it: the server keeps what the card locks, the fields that
  * changed are listed, and one button puts the previous form back, since a model can rewrite a field that nobody
@@ -143,6 +150,7 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
     AvatarTools,
     CardActions,
     DescribeCharacter,
+    LookFromPicture,
     PortraitPanel,
   ],
   templateUrl: './character-creator-screen.html',
@@ -218,6 +226,10 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected readonly opening = signal(false);
   /** The description of a new character. */
   protected readonly description = signal('');
+  /** The look read in a picture there, which goes into every card written from a description until the save. */
+  protected readonly pictureLook = signal<LookReading | null>(null);
+  /** The longest description that leaves room for that look. */
+  protected readonly descriptionLimit = computed(() => MAX_DESCRIPTION_LENGTH - this.withKeptLook('').length);
   /** The job that writes the card of a new character, from its queueing until the screen has seen it end. */
   private readonly cardJobId = signal<string | null>(null);
   /** What the opening question says went wrong; empty when nothing did. */
@@ -246,8 +258,13 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected readonly assistTask = signal<AssistTask>('draft');
   /** Whether the form holds a card that a description can change. */
   protected readonly canChange = computed(() => this.id() !== undefined || this.written());
-  /** What **Torna alla scheda di prima** puts back; null when no draft replaced a written form since the last save. */
+  /**
+   * What **Torna alla scheda di prima** puts back; null when no draft replaced a written form and no picture changed
+   * the look since the last save.
+   */
   protected readonly previous = signal<PreviousForm | null>(null);
+  /** What **Aspetto** says of the look that came from a picture; empty once it is no longer about the form on show. */
+  protected readonly lookOutcome = signal('');
   /**
    * The job that wrote the tags of the look in the form, a draft or a portrait, so that the server knows which text each
    * of them was written for: a text the user rewrites afterwards gets new ones. Null for a form that no job filled.
@@ -344,13 +361,15 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         draftJobId: this.draftJobId(),
         opening: this.opening(),
         description: this.description(),
+        pictureLook: this.pictureLook(),
         cardJobId: this.cardJobId(),
         portraits: this.portraits.state(),
       };
       if (this.phase() !== 'ready' || this.id() !== undefined) {
         return;
       }
-      if (this.dirty() || draft.description.trim() !== '' || draft.cardJobId !== null) {
+      const asked = draft.description.trim() !== '' || draft.pictureLook !== null || draft.cardJobId !== null;
+      if (this.dirty() || asked) {
         writeDraft(draft);
       } else {
         clearDraft();
@@ -404,6 +423,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.draftJobId.set(draft.draftJobId);
     this.model.set(draft.model);
     this.description.set(draft.description);
+    this.pictureLook.set(draft.pictureLook);
     this.opening.set(draft.opening);
     this.notice.set(draft.opening ? null : 'draft');
     await this.portraits.restore(draft.portraits);
@@ -619,9 +639,17 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     }
     this.assistTask.set('draft');
     await this.ask(
-      () => this.store.startDraft(description, {}),
+      () => this.store.startDraft(this.withKeptLook(description), {}),
       (result, jobId) => this.showDraft(result, jobId),
     );
+  }
+
+  /** `description` as the model reads it: with the look of the picture, if any, on a line of its own. */
+  private withKeptLook(description: string): string {
+    const kept = this.pictureLook();
+    return kept === null
+      ? description
+      : `${description}\n\n${this.translator.t('look.forCard', { words: lookWords(kept) })}`;
   }
 
   /** Follows the job that was writing the card when the page was left. */
@@ -647,9 +675,13 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     }
   }
 
-  /** Leaves the opening question for the form, to fill by hand or as it was. */
+  /** Leaves the opening question for the form, to fill by hand from the look of the picture, if any, or as it was. */
   protected showForm(): void {
     const byHand = !this.written();
+    const kept = this.pictureLook();
+    if (byHand && kept !== null) {
+      this.layLook(kept);
+    }
     this.assistState.set('idle');
     this.opening.set(false);
     this.tab.set('identity');
@@ -671,6 +703,35 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   /** The style chosen in the opening question, which is the one of the form. */
   protected setStyle(renderStyle: RenderStyle): void {
     this.model.update((m) => ({ ...m, visual: { ...m.visual, renderStyle } }));
+  }
+
+  /** Fills the look of the card on show with what was read in a picture. The rest of the form stays. */
+  protected applyLook(reading: LookReading): void {
+    const present = this.present();
+    if (this.layLook(reading)) {
+      this.previous.set(present);
+    }
+  }
+
+  /** Lays `reading` over the form, or the draft in it, and says what it did. Returns whether the form changed. */
+  private layLook(reading: LookReading, over: 'form' | 'draft' = 'form'): boolean {
+    const applied = withLook(this.model(), reading, over);
+    this.model.set(applied.form);
+    this.lookOutcome.set(appliedText(applied, reading, this.translator));
+    return applied.filled.length > 0;
+  }
+
+  /** The form as it is now, for **Torna alla scheda di prima**. */
+  private present(): PreviousForm {
+    return {
+      model: this.model(),
+      draftJobId: this.draftJobId(),
+      proposed: this.proposed(),
+      tagsMissing: this.tagsMissing(),
+      portrait: this.portraits.state().chosen,
+      followGender: this.followGender,
+      followRegister: this.followRegister,
+    };
   }
 
   /** Asks for a portrait of the card in the form. */
@@ -802,7 +863,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
    * Fills the form with a card without taking it as the saved state, so it stays unsaved until the user saves. The form
    * it replaces is kept for `restorePrevious`. A change that changed nothing leaves the form as it is. The style of the
    * pictures is not the model's to change, so the one in the form stays, saved or not. A card written from a description
-   * is another character: its own portrait is drawn, and the earlier ones stay only to go back to.
+   * is another character: its look is the one of the picture, if one was read for it, its own portrait is drawn, and
+   * the earlier ones stay only to go back to.
    */
   private showDraft(result: DraftResult, jobId: string): void {
     this.assistState.set('ready');
@@ -811,19 +873,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       this.proposed.set([]);
       return;
     }
-    this.previous.set(
-      this.canChange()
-        ? {
-            model: this.model(),
-            draftJobId: this.draftJobId(),
-            proposed: this.proposed(),
-            tagsMissing: this.tagsMissing(),
-            portrait: this.portraits.state().chosen,
-            followGender: this.followGender,
-            followRegister: this.followRegister,
-          }
-        : null,
-    );
+    this.previous.set(this.canChange() ? this.present() : null);
+    this.lookOutcome.set('');
     this.draftJobId.set(jobId);
     const drafted = toModel(result.card);
     this.model.update((m) => ({ ...drafted, visual: { ...drafted.visual, renderStyle: m.visual.renderStyle } }));
@@ -833,6 +884,12 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.tagsMissing.set(result.tags_error !== null);
     if (this.assistTask() === 'draft') {
       this.cardJobId.set(null);
+      const kept = this.pictureLook();
+      if (kept !== null) {
+        const written = this.model();
+        this.layLook(kept, 'draft');
+        this.proposed.update((paths) => stillProposed(paths, written, this.model()));
+      }
       this.opening.set(false);
       this.tab.set('identity');
       this.portraits.cancel();
@@ -843,7 +900,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   }
 
   /**
-   * Puts back the form that the last card replaced, with its portrait. What was written after that card is lost with it,
+   * Puts back the form that the last card or picture changed, with its portrait: the one that was chosen, or the one of
+   * its look that was still being drawn then, whose job holds the tags of that look. What was written after it is lost,
    * and a portrait of it that is still being drawn stops.
    */
   protected restorePrevious(): void {
@@ -851,10 +909,13 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     if (previous === null) {
       return;
     }
-    this.draftJobId.set(previous.draftJobId);
     this.model.set(previous.model);
-    this.portraits.choose(previous.portrait);
-    if (this.portraits.state().running?.look !== portraitLook(previous.model)) {
+    const look = portraitLook(previous.model);
+    const { drawn, running } = this.portraits.state();
+    const ofLook = drawn.filter((portrait) => portrait.look === look).at(-1)?.jobId;
+    this.portraits.choose(previous.portrait ?? ofLook ?? null);
+    this.draftJobId.set(previous.portrait === null && ofLook !== undefined ? ofLook : previous.draftJobId);
+    if (running?.look !== look) {
       this.portraits.cancel();
     }
     this.proposed.set(previous.proposed);
@@ -862,6 +923,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.followGender = previous.followGender;
     this.followRegister = previous.followRegister;
     this.previous.set(null);
+    this.lookOutcome.set('');
     this.assistState.set('idle');
   }
 
@@ -970,6 +1032,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.proposed.set([]);
     this.portraits.discardAll();
     this.description.set('');
+    this.pictureLook.set(null);
     this.followGender = true;
     this.followRegister = true;
     this.adopt(emptyModel(this.translator.language()));
@@ -1002,6 +1065,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         const created = await this.store.create(body, this.draftJobId(), this.portraits.chosenJob());
         this.baseline.set(this.model());
         this.description.set('');
+        this.pictureLook.set(null);
         clearDraft();
         await this.portraits.handOver(created);
         await this.router.navigate(['/characters', created.id, 'edit']);
@@ -1031,5 +1095,6 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.attempted.set(false);
     this.tagsMissing.set(false);
     this.previous.set(null);
+    this.lookOutcome.set('');
   }
 }

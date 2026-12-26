@@ -25,9 +25,10 @@
   } @else if (opening()) {
     <lyr-describe-character
       [(description)]="description"
+      [(pictureLook)]="pictureLook"
       [renderStyle]="model().visual.renderStyle"
       (renderStyleChange)="setStyle($event)"
-      [limit]="assistLimit"
+      [limit]="descriptionLimit()"
       [waiting]="assistState() === 'waiting'"
       [job]="assistJob()"
       [failure]="openingError()"
@@ -111,7 +112,7 @@
           <button
             type="button"
             class="ob-btn ob-btn--secondary"
-            [disabled]="assistState() === 'waiting' || assistText().trim() === ''"
+            [disabled]="assistState() === 'waiting' || assistText().trim() === '' || picture.reading()"
             (click)="requestChange()"
           >
             {{ 'creator.assist.change' | t }}
@@ -154,7 +155,7 @@
             <button
               type="button"
               class="ob-btn ob-btn--secondary"
-              [disabled]="assistState() === 'waiting'"
+              [disabled]="assistState() === 'waiting' || picture.reading()"
               (click)="requestTags()"
             >
               {{ 'creator.assist.retryTags' | t }}
@@ -576,6 +577,13 @@
 
       <!-- Aspetto -->
       <div class="panel" id="creator-panel-appearance" [hidden]="tab() !== 'appearance'">
+        <lyr-look-from-picture
+          #picture
+          [outcome]="lookOutcome()"
+          [disabled]="assistState() === 'waiting' || busy()"
+          (picked)="lookOutcome.set('')"
+          (lookRead)="applyLook($event)"
+        />
         <lyr-style-choice idPrefix="creator-render-style" [formField]="f.visual.renderStyle" />
         <h2 class="section">{{ 'creator.appearance.description' | t }}</h2>
         <p class="note">{{ 'creator.appearance.descriptionNote' | t }}</p>
@@ -813,7 +821,9 @@
         @if (dirty()) {
           <span class="note" role="status">{{ 'creator.unsaved' | t }}</span>
         }
-        <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'character.save' | t }}</button>
+        <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy() || picture.reading()">
+          {{ 'character.save' | t }}
+        </button>
       </div>
     </form>
   }

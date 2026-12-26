@@ -1,4 +1,5 @@
-// The question that opens the making of a character: a description in the user's own words and the style of the pictures.
+// The question that opens the making of a character: a description in the user's own words, the look read in a picture,
+// and the style of the pictures.
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,6 +16,8 @@ import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { RenderStyle } from '../chats/chats.model';
 import { QueuedJob } from './card.model';
+import { LookFromPicture } from './look-from-picture';
+import { LookReading, lookWords } from './look-reading';
 import { StyleChoice } from './style-choice';
 
 /** Descriptions to start from: the words on the chip and the text it writes. */
@@ -25,13 +28,17 @@ const EXAMPLES: readonly { readonly label: TextKey; readonly text: TextKey }[] =
 ];
 
 /**
- * Asks for the description and says what happens next. The Creator owns the text, the style and the job: this only shows
- * them and tells what the user asked. The examples go away once the user has written something of their own, so that a
- * tap never replaces it.
+ * Asks for the description and says what happens next. The Creator owns the text, the look, the style and the job: this
+ * only shows them and tells what the user asked. The examples go away once the user has written something of their own,
+ * so that a tap never replaces it.
+ *
+ * A look read in a picture is shown in words, to keep or to take off. The last one read counts, and a picture that
+ * gives nothing leaves it. It is for the card that a description gives: one that is already written stays as it is, and
+ * the words say so. The buttons that leave the question wait while a picture is being read.
  */
 @Component({
   selector: 'lyr-describe-character',
-  imports: [StyleChoice, TranslatePipe],
+  imports: [LookFromPicture, StyleChoice, TranslatePipe],
   templateUrl: './describe-character.html',
   styleUrl: './describe-character.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,7 +49,9 @@ export class DescribeCharacter {
 
   readonly description = model.required<string>();
   readonly renderStyle = model.required<RenderStyle>();
-  /** The longest description the server accepts. */
+  /** The look read in a picture, which goes over the card that comes; null without one. */
+  readonly pictureLook = model.required<LookReading | null>();
+  /** The longest description that leaves room for the words of the look, which the server counts too. */
   readonly limit = input.required<number>();
   /** True while the card is being written. */
   readonly waiting = input.required<boolean>();
@@ -65,6 +74,12 @@ export class DescribeCharacter {
       (this.blank() || this.examples.some(({ text }) => this.translator.t(text) === this.description())),
   );
 
+  protected readonly kept = computed(() => {
+    const look = this.pictureLook();
+    const lead = this.hasCard() ? 'look.keptNext' : 'look.kept';
+    return look === null ? '' : this.translator.t(lead, { words: lookWords(look) });
+  });
+
   /** Moves the focus to the description. */
   focusField(): void {
     this.field().nativeElement.focus();
@@ -76,5 +91,11 @@ export class DescribeCharacter {
 
   protected use(example: TextKey): void {
     this.description.set(this.translator.t(example));
+  }
+
+  protected removeLook(picture: LookFromPicture): void {
+    this.pictureLook.set(null);
+    // The button that was pressed goes away with the look.
+    picture.focusButton();
   }
 }
