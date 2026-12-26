@@ -3,10 +3,12 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from lyrveil.domain.voice import ChatVoiceReplies
 
+# Who answers a message of a group that calls nobody by name (ADR 0120): all of them, or two at a time.
+GroupReplyMode = Literal["all", "some"]
 # The most characters of one chat. The code works with three: the limit goes up only after a run with three passes the
 # measurement of ADR 0090.
 MAX_MEMBERS = 2
@@ -44,13 +46,23 @@ class MemberKey:
 
 @dataclass(frozen=True)
 class Member:
-    """One character of a chat. `name` is its display name, and `first_name` what the others call it by and what tells
-    who wrote a message of a group (ADR 0090). `avatar_asset_id` is its picture, None without one."""
+    """One character of a chat, or one that was in it. `name` is its display name, and `first_name` what the others call
+    it by and what tells who wrote a message of a group (ADR 0090). `avatar_asset_id` is its picture, None without one.
+
+    `position` is its place in the chat, which nobody else ever takes. It was there from the message after `joined_seq`,
+    0 for one that is there from the start, to `left_seq`, None while it is in the chat (ADR 0120)."""
 
     character_id: str
     first_name: str
     name: str
     avatar_asset_id: str | None = None
+    position: int = 0
+    joined_seq: int = 0
+    left_seq: int | None = None
+
+    def was_there(self, first_seq: int, last_seq: int) -> bool:
+        """Tells whether the member was in the chat for one at least of the messages from `first_seq` to `last_seq`."""
+        return self.joined_seq < last_seq and (self.left_seq is None or first_seq <= self.left_seq)
 
 
 def names_as_title(members: Sequence[CharacterRef | Member]) -> str:
@@ -106,8 +118,10 @@ class Conversation:
     do not tell. The service fills it in for one open chat, never for the list.
     `image_proposal` is the photo that the character has offered and that waits for the user's answer (ADR 0117), as the
     API shows it, else None; it is filled in like `written_language`.
-    `members` are the characters of the chat in their order; the first one is `character_id`. A chat with more than one
-    is a group (ADR 0090).
+    `members` are the characters that are in the chat now, in their order; the first one is `character_id`. A chat with
+    more than one is a group (ADR 0090). `past_members` are those that left it, whose messages and memories stay.
+    `group_reply_mode` and `group_cross_replies` are what the user chose for the group, None while the rule follows how
+    many characters it has; `reply_mode` and `cross_replies` are what is in force (ADR 0120).
     """
 
     id: str
@@ -140,6 +154,9 @@ class Conversation:
     written_language: str | None = None
     image_proposal: Mapping[str, Any] | None = None
     members: tuple[Member, ...] = ()
+    past_members: tuple[Member, ...] = ()
+    group_reply_mode: GroupReplyMode | None = None
+    group_cross_replies: bool | None = None
 
     @property
     def pinned(self) -> bool:
@@ -163,3 +180,23 @@ class Conversation:
     def member_keys(self) -> tuple[MemberKey, ...]:
         """The owners of what each character of the chat remembers, in their order."""
         return tuple(MemberKey(self.id, character_id) for character_id in self.member_ids)
+
+    @property
+    def everyone(self) -> tuple[Member, ...]:
+        """Who is in the chat and who was, in the order in which they came: whoever can have written its messages."""
+        return tuple(sorted((*self.members, *self.past_members), key=lambda member: member.position))
+
+    @property
+    def reader_keys(self) -> tuple[MemberKey, ...]:
+        """The owners of what anybody remembers of the chat, those that left included."""
+        return tuple(MemberKey(self.id, member.character_id) for member in self.everyone)
+
+    @property
+    def reply_mode(self) -> GroupReplyMode:
+        """Who answers a message that calls nobody by name: the choice of the user, else all of two and two of more."""
+        return self.group_reply_mode or ("all" if len(self.members) <= 2 else "some")
+
+    @property
+    def cross_replies(self) -> bool:
+        """Whether a member answers another one that asks it something: the choice of the user, else from three on."""
+        return len(self.members) > 2 if self.group_cross_replies is None else self.group_cross_replies

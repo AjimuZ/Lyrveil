@@ -387,7 +387,7 @@ def set_status(connection: Connection, *, character_id: str, status: str, now: s
 
 
 def count_purge(connection: Connection, character_id: str) -> PurgeCounts:
-    """Counts what deleting the character removes, with the groups it is in."""
+    """Counts what deleting the character removes, with the groups it is in or was in."""
     params = {"id": character_id}
 
     def count(sql: str) -> int:

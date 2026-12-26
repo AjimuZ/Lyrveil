@@ -275,8 +275,11 @@ class ConversationService:
         character_id: str | None = None,
         q: str | None = None,
         world_id: str | None = None,
+        *,
+        include_past: bool = False,
     ) -> list[Conversation]:
-        """Returns the conversations in `status`, pinned first and then by latest activity.
+        """Returns the conversations in `status`, pinned first and then by latest activity. With a `character_id` they
+        are those that the character is in and, with `include_past`, those that it left (ADR 0120).
 
         A non-blank `q` keeps those whose title or message text contains every word of it, with accents ignored. `q`
         is plain text: it never acts as search syntax. A `q` with no letter or digit matches nothing. A `world_id`
@@ -285,9 +288,11 @@ class ConversationService:
         match = None if q is None or not q.strip() else match_query(q)
         if q is not None and q.strip() and match is None:
             return []
-        return read(
-            self._engine, lambda connection: repository.list_all(connection, status, character_id, match, world_id)
-        )
+
+        def work(connection: Connection) -> list[Conversation]:
+            return repository.list_all(connection, status, character_id, match, world_id, include_past=include_past)
+
+        return read(self._engine, work)
 
     def get(self, conversation_id: str) -> Conversation:
         """Returns the conversation unless it is deleted; raises NotFoundError otherwise."""

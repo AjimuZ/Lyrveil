@@ -165,7 +165,7 @@ def member_books(connection: Connection, conversation_id: str) -> list[LoreBook]
         connection.execute(
             text(
                 f"{_BOOK_SELECT} JOIN conversation_members AS cm ON cm.character_id = b.character_id "
-                "WHERE b.kind = 'character' AND cm.conversation_id = :id ORDER BY cm.position"
+                "WHERE b.kind = 'character' AND cm.conversation_id = :id AND cm.left_seq IS NULL ORDER BY cm.position"
             ),
             {"id": conversation_id},
         )
@@ -339,7 +339,7 @@ def conversation_world_links(connection: Connection, conversation_id: str) -> li
             text(
                 "SELECT l.id, l.book_id, l.character_id, l.scenario_id, l.conversation_id, l.created_at "
                 "FROM lore_links AS l LEFT JOIN conversation_members AS cm "
-                "ON cm.conversation_id = :id AND cm.character_id = l.character_id "
+                "ON cm.conversation_id = :id AND cm.character_id = l.character_id AND cm.left_seq IS NULL "
                 "WHERE l.conversation_id = :id OR cm.conversation_id IS NOT NULL "
                 "ORDER BY l.conversation_id IS NULL, cm.position, l.created_at, l.id"
             ),

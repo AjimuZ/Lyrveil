@@ -29,10 +29,11 @@ _FINISHED = (
 )
 # Of the replies that wait: the newest one being produced, else the first that will be.
 _NOW_WRITING = "m.status != 'streaming', CASE m.status WHEN 'streaming' THEN -m.seq ELSE m.seq END"
-# The characters of the chat with their primary pictures, in no order: `_members` sorts them by position.
+# The characters of the chat and those that left it, with their primary pictures, in no order: `_members` sorts them.
 _MEMBERS = """
 (SELECT json_group_array(json_object('position', cm.position, 'id', cm.character_id, 'first_name', mc.first_name,
-        'last_name', mc.last_name, 'avatar', (SELECT a.id FROM character_assets AS a
+        'last_name', mc.last_name, 'joined', cm.joined_seq, 'left', cm.left_seq,
+        'avatar', (SELECT a.id FROM character_assets AS a
          WHERE a.character_id = cm.character_id AND a.kind = 'avatar' AND a.is_primary = 1 AND a.deleted_at IS NULL
          LIMIT 1)))
  FROM conversation_members AS cm JOIN characters AS mc ON mc.id = cm.character_id WHERE cm.conversation_id = c.id)
@@ -41,7 +42,7 @@ _SELECT = f"""
 SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, ch.primary_language, c.status,
        c.pinned_at, c.shares_memory, c.next_seq, c.last_read_seq, c.last_message_at, c.created_at, c.updated_at,
        c.deleted_at, c.scenario_id, json_extract(c.scenario_snapshot_json, '$.title') AS scenario_title,
-       c.persona_id, c.persona_note, c.debug_mode, c.voice_replies,
+       c.persona_id, c.persona_note, c.debug_mode, c.voice_replies, c.group_reply_mode, c.group_cross_replies,
        json_extract(c.proactive_json, '$.enabled') IS 1 AS proactive_enabled,
        (SELECT p.name FROM user_personas AS p WHERE p.id = c.persona_id) AS persona_name,
        {_MEMBERS} AS members_json,
@@ -70,6 +71,7 @@ def _display_name(first_name: str, last_name: str | None) -> str:
 
 
 def _members(raw: str) -> tuple[Member, ...]:
+    """Returns who is in the chat and who was, by position."""
     rows = sorted(json.loads(raw), key=lambda row: int(row["position"]))
     return tuple(
         Member(
@@ -77,6 +79,9 @@ def _members(raw: str) -> tuple[Member, ...]:
             first_name=row["first_name"],
             name=_display_name(row["first_name"], row["last_name"]),
             avatar_asset_id=row["avatar"],
+            position=row["position"],
+            joined_seq=row["joined"],
+            left_seq=row["left"],
         )
         for row in rows
     )
@@ -123,6 +128,8 @@ def _recording(raw: str | None) -> bool:
 
 
 def _conversation(row: RowMapping) -> Conversation:
+    everyone = _members(row["members_json"])
+    cross_replies = row["group_cross_replies"]
     return Conversation(
         id=row["id"],
         character_id=row["character_id"],
@@ -151,7 +158,10 @@ def _conversation(row: RowMapping) -> Conversation:
         debug_mode=bool(row["debug_mode"]),
         proactive_enabled=bool(row["proactive_enabled"]),
         voice_replies=row["voice_replies"],
-        members=_members(row["members_json"]),
+        members=tuple(member for member in everyone if member.left_seq is None),
+        past_members=tuple(member for member in everyone if member.left_seq is not None),
+        group_reply_mode=row["group_reply_mode"],
+        group_cross_replies=None if cross_replies is None else bool(cross_replies),
     )
 
 
@@ -248,13 +258,43 @@ def insert(
 
 
 def add_members(connection: Connection, conversation_id: str, character_ids: Sequence[str]) -> None:
-    """Puts the characters in the conversation after its first one, which `insert` adds, in this order (ADR 0090). They
-    never change afterwards."""
+    """Puts the characters in a new conversation after its first one, which `insert` adds, in this order (ADR 0090)."""
     for position, character_id in enumerate(character_ids, start=1):
         connection.execute(
             text("INSERT INTO conversation_members (conversation_id, character_id, position) VALUES (:id, :who, :at)"),
             {"id": conversation_id, "who": character_id, "at": position},
         )
+
+
+def add_member(connection: Connection, conversation_id: str, character_id: str) -> bool:
+    """Puts the character in the running conversation, in the next free place, and returns True. It comes after the last
+    message, and its extraction cursor with it: it never remembers what was written before (ADR 0120).
+
+    One that left comes back only while nothing was written since: its removal is then undone and its row is as before.
+    Returns False, changing nothing, when something was, and for a character that is there."""
+    row = connection.execute(
+        text(
+            "INSERT INTO conversation_members (conversation_id, character_id, position, last_extracted_seq, "
+            "joined_seq) SELECT c.id, :who, (SELECT max(cm.position) + 1 FROM conversation_members AS cm "
+            "WHERE cm.conversation_id = c.id), c.next_seq - 1, c.next_seq - 1 FROM conversations AS c WHERE c.id = :id "
+            "ON CONFLICT (conversation_id, character_id) DO UPDATE SET left_seq = NULL "
+            "WHERE conversation_members.left_seq = excluded.joined_seq RETURNING position"
+        ),
+        {"id": conversation_id, "who": character_id},
+    ).first()
+    return row is not None
+
+
+def remove_member(connection: Connection, conversation_id: str, character_id: str) -> None:
+    """Takes the character out of the conversation after its last message (ADR 0120). Its row stays, and with it its
+    messages, its memories and its place."""
+    connection.execute(
+        text(
+            "UPDATE conversation_members SET left_seq = (SELECT c.next_seq - 1 FROM conversations AS c "
+            "WHERE c.id = :id) WHERE conversation_id = :id AND character_id = :who AND left_seq IS NULL"
+        ),
+        {"id": conversation_id, "who": character_id},
+    )
 
 
 def get(connection: Connection, conversation_id: str) -> Conversation | None:
@@ -269,11 +309,14 @@ def list_all(
     character_id: str | None,
     match: str | None = None,
     world_id: str | None = None,
+    *,
+    include_past: bool = False,
 ) -> list[Conversation]:
     """Returns the conversations in `status`, optionally those with one character among their members, in list order:
     pinned first, then by activity. Without a `character_id` the conversations with an archived member are left out,
     because archiving a character hides them with it, groups included; asking for one character's conversations lists
-    them whatever its status.
+    them whatever its status. A character that left a group is no member of it, and `include_past` lists its groups all
+    the same: it keeps what it remembers of them.
 
     A `match` (from lyrveil.persistence.search.match_query) keeps the conversations whose title matches or that hold a
     message, not deleted, that matches. A `world_id` keeps those of one world (ADR 0118): it is linked to the
@@ -281,9 +324,10 @@ def list_all(
     """
     clause = "WHERE c.status = :status" + (
         " AND NOT EXISTS (SELECT 1 FROM conversation_members AS cm JOIN characters AS mc ON mc.id = cm.character_id"
-        " WHERE cm.conversation_id = c.id AND mc.status <> 'active')"
+        " WHERE cm.conversation_id = c.id AND cm.left_seq IS NULL AND mc.status <> 'active')"
         if character_id is None
-        else " AND c.id IN (SELECT conversation_id FROM conversation_members WHERE character_id = :character_id)"
+        else " AND c.id IN (SELECT conversation_id FROM conversation_members WHERE character_id = :character_id"
+        f"{'' if include_past else ' AND left_seq IS NULL'})"
     )
     if match is not None:
         clause += (
@@ -297,7 +341,8 @@ def list_all(
             " AND (c.id IN (SELECT conversation_id FROM lore_links"
             " WHERE book_id = :world_id AND conversation_id IS NOT NULL)"
             " OR c.id IN (SELECT wm.conversation_id FROM lore_links AS wl"
-            " JOIN conversation_members AS wm ON wm.character_id = wl.character_id WHERE wl.book_id = :world_id))"
+            " JOIN conversation_members AS wm ON wm.character_id = wl.character_id AND wm.left_seq IS NULL"
+            " WHERE wl.book_id = :world_id))"
         )
     params = {"status": status.value, "character_id": character_id, "match": match, "world_id": world_id}
     rows = connection.execute(text(f"{_SELECT} {clause} {_ORDER}"), params).mappings().all()
@@ -318,7 +363,8 @@ def ids_by_character(connection: Connection) -> list[str]:
 
 
 def groups_of(connection: Connection, character_id: str) -> list[str]:
-    """Returns the groups the character is in, the oldest first, whatever their status."""
+    """Returns the groups the character is in or was in, the oldest first, whatever their status: its messages stay in
+    those that it left."""
     rows = connection.execute(
         text(
             "SELECT c.id FROM conversations AS c JOIN conversation_members AS cm ON cm.conversation_id = c.id "

@@ -196,6 +196,8 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | `shares_memory` | BOOLEAN | Default 0. When 1, this conversation and the others of the same character and persona that have 1 read each other's memories ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Nothing is written to the shared scope automatically |
 | `debug_mode` | INTEGER | Default 0, `CHECK` 0 or 1. Since revision `0024`: the character goes along with everything the user asks ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)) |
 | `voice_replies` | TEXT | Since revision `0031`: `default`, `never`, `mirror` or `sometimes`. `default` follows the setting `voice.replies`. `PATCH /conversations/{id}` writes it since P24.7 |
+| `group_reply_mode` | TEXT | Since revision `0033`: `all` or `some`, who answers a message of a group that calls nobody by name. NULL follows the size of the group: `all` with two characters, `some`, two at a time, from three ([ADR 0120](decisions/0120-larger-groups.md)) |
+| `group_cross_replies` | INTEGER | Since revision `0033`: 1 when a character of a group answers another one that asks it something, 0 when not. NULL follows the size: no with two, yes from three |
 | `next_seq` | INTEGER | NOT NULL, next message number |
 | `last_message_at` | TEXT | |
 | `last_read_seq` | INTEGER | Unread count basis |
@@ -215,18 +217,24 @@ and nothing restores it; see [ADR 0063](decisions/0063-definitive-deletion-and-d
 
 ### `conversation_members`
 
-The characters of a chat, one row each, one-to-one chats included ([ADR 0090](decisions/0090-group-conversations.md)).
-Revision `0032` (P23.3).
+The characters of a chat and those that left it, one row each, one-to-one chats included
+([ADR 0090](decisions/0090-group-conversations.md), [ADR 0120](decisions/0120-larger-groups.md)). Revision `0032`
+(P23.3), with `joined_seq` and `left_seq` since `0033` (P33.1).
 
 | Column | Type | Rules |
 | --- | --- | --- |
 | `conversation_id` | TEXT | PK, FK, CASCADE |
 | `character_id` | TEXT | PK, FK, RESTRICT |
-| `position` | INTEGER | 0 to 2, unique in the chat. 0 is `conversations.character_id` |
+| `position` | INTEGER | From 0, unique in the chat. 0 is `conversations.character_id`. Nobody else takes the place of one that left. How many characters a group can have is a rule of the application, `MAX_MEMBERS` |
 | `last_extracted_seq` | INTEGER | Up to which message extraction has read the chat for this member. Default 0 |
+| `joined_seq` | INTEGER | Number of the last message written before the member came. 0, the default, for one that is there from the start |
+| `left_seq` | INTEGER | Number of the last message written before the member left, not below `joined_seq`. NULL while it is in the chat |
 
 Index: `(character_id)`. The trigger `conversations_first_member` writes the row at position 0 with the chat, so no chat
-is ever without it. Members are written when the chat starts and never change.
+is ever without it. A row is never deleted while the chat exists: the messages and the memories of a member that left are
+still its own. It is a member again only while nothing was written since it left, and `left_seq` is then NULL again.
+Whoever asks who is in a chat reads the rows without `left_seq`; the deletion of a character counts and deletes the
+groups that it left too, because its messages are in them.
 
 ### `messages`
 
@@ -1261,5 +1269,9 @@ delivered.
   `messages.character_id`, moves the extraction cursor to each member and gives the runs, the relationship state and the
   uniqueness of an episode their member. Every stored chat gets its character as its only member. The downgrade is
   refused while a chat has more than one: delete the groups first.
+- Revision `0033` ([ADR 0120](decisions/0120-larger-groups.md)) adds `joined_seq` and `left_seq` to
+  `conversation_members`, `group_reply_mode` and `group_cross_replies` to `conversations`, and lets `position` go over 2.
+  No stored row changes. The downgrade is refused while a group has more than three characters, or one that came later or
+  left.
 - A test applies all migrations on an empty database and compares the result with the
   models.

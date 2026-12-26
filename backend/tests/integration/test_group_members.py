@@ -1,7 +1,8 @@
 """The members of a group apart from one another (T-GRP-02, T-GRP-03; ADR 0090): each reads the same messages with its
 own cursor and keeps its own memories, episodes and relationship, a changed message is weighed for each of them, the
 Memory Studio names the member it asks about, and a group follows the characters it is made of in the list and in a
-deletion. On a real database, with a scripted in-process text runtime.
+deletion. Then who comes later and who leaves (T-GRP-20; ADR 0120). On a real database, with a scripted in-process text
+runtime.
 """
 
 from typing import Any
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from integration.chats import SECOND, add_second_member
+from integration.test_conversations import add_character
 from integration.test_memory_invalidation import (
     CAT,
     CAT_EPISODE,
@@ -30,12 +32,15 @@ from integration.test_memory_invalidation import (
     values,
 )
 from lyrveil.consistency.state import INITIAL_VALUES
+from lyrveil.domain.conversations import Conversation
 from lyrveil.domain.identifiers import to_utc_text
+from lyrveil.domain.messages import Author
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue
-from lyrveil.jobs.scheduler import write
+from lyrveil.jobs.scheduler import read, write
 from lyrveil.main import create_app
 from lyrveil.memory.window import ExtractionSettings
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.services.memory_extraction import MemoryExtractionService, queue_extraction_if_due
 from lyrveil.services.messages import MessageService
@@ -247,3 +252,67 @@ async def test_a_deleted_character_takes_its_groups_and_leaves_the_other_chats(
     assert values(migrated, "SELECT id FROM characters") == [(group.first,)]
     for table in ("messages", "memories", "relationship_states", "character_state_history", "memory_extraction_runs"):
         assert values(migrated, f"SELECT count(*) FROM {table}") == [(0,)], table
+
+
+def test_who_comes_later_and_who_leaves_keep_their_place(migrated: Engine, clock: Clock, settings: Settings) -> None:
+    group = Group(migrated, clock)
+    client = TestClient(create_app(settings, migrated), base_url="http://localhost:4200")
+    tessa, nerea = add_character(migrated, "Tessa"), add_character(migrated, "Nerea")
+    last = len(CHAT)
+
+    def chat() -> Conversation:
+        found = read(migrated, lambda connection: conversation_repository.get(connection, group.conversation_id))
+        assert found is not None
+        return found
+
+    def add(character_id: str) -> bool:
+        return write(
+            migrated,
+            lambda connection: conversation_repository.add_member(connection, group.conversation_id, character_id),
+        )
+
+    def remove(character_id: str) -> None:
+        write(
+            migrated,
+            lambda connection: conversation_repository.remove_member(connection, group.conversation_id, character_id),
+        )
+
+    def listed(**query: str) -> list[str]:
+        return [item["id"] for item in client.get(f"{API}/conversations", params=query).json()["items"]]
+
+    assert chat().past_members == ()
+    assert [add(tessa), add(tessa), add(SECOND)] == [True, False, False]
+    assert chat().member_ids == (group.first, SECOND, tessa)
+    assert [(m.position, m.joined_seq, m.left_seq) for m in chat().members] == [
+        (0, 0, None),
+        (1, 0, None),
+        (2, last, None),
+    ]
+    # What was written before she came is not hers to remember.
+    assert group.cursors() == [(group.first, 0), (SECOND, 0), (tessa, last)]
+
+    remove(tessa)
+    assert chat().member_ids == (group.first, SECOND)
+    assert [(m.character_id, m.position, m.left_seq) for m in chat().past_members] == [(tessa, 2, last)]
+    assert listed(character_id=tessa) == []
+    assert listed(character_id=tessa, include_past="true") == [group.conversation_id]
+    archive = text("UPDATE characters SET status = 'archived' WHERE id = :id")
+    write(migrated, lambda connection: connection.execute(archive, {"id": tessa}))
+    assert listed() == [group.conversation_id], "who left hides the chat no more"
+
+    # Nobody has written since, so the removal is undone. After a message it is final.
+    assert add(tessa) is True
+    assert (chat().past_members, group.cursors()[2]) == ((), (tessa, last))
+    remove(tessa)
+    add_messages(migrated, group.conversation_id, [(Author.USER, "Ci siete?")])
+    assert add(tessa) is False
+    assert [member.left_seq for member in chat().past_members] == [last]
+    # Her place stays hers.
+    assert add(nerea) is True
+    assert [(m.character_id, m.position, m.joined_seq) for m in chat().members][2:] == [(nerea, 3, last + 1)]
+
+    # Her messages would be in the group, so it goes with her.
+    preview = client.get(f"{API}/characters/{tessa}/purge-preview").json()
+    assert (preview["conversations"], preview["messages"]) == (1, last + 1)
+    assert client.post(f"{API}/characters/{tessa}/purge").status_code == 204
+    assert values(migrated, "SELECT id FROM conversations") == []

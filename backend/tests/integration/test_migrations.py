@@ -1,5 +1,5 @@
 """Checks that `alembic upgrade head` builds the schema on an empty database, and that the code can do the same. The
-revision of the group chats is T-GRP-01."""
+revision of the group chats is T-GRP-01, that of the larger ones T-GRP-20."""
 
 import json
 import sqlite3
@@ -47,7 +47,8 @@ DEFINITIVE_DELETION = "0024"
 CARDS_DROPPED = "0025"
 RENDER_STYLE = "0030"
 VOICE = "0031"
-HEAD = "0032"
+GROUPS = "0032"
+HEAD = "0033"
 CONVERSATION_TABLES = {"alembic_version", "application_settings", "generation_jobs", "characters", "conversations"}
 MESSAGE_TABLES = {*CONVERSATION_TABLES, "messages", "message_variants"}
 
@@ -140,6 +141,7 @@ def test_the_revisions_follow_one_another() -> None:
         CARDS_DROPPED,
         RENDER_STYLE,
         VOICE,
+        GROUPS,
         HEAD,
     }
 
@@ -1304,7 +1306,7 @@ def test_the_group_revision_gives_every_chat_its_first_member_and_goes_back_only
         )
         assert connection.execute(f"{members} WHERE conversation_id = 'v2'").fetchall() == [("v2", "c2", 0, 0)]
         join = "INSERT INTO conversation_members (conversation_id, character_id, position) VALUES ('v', ?, ?)"
-        for character, position, broken in (("c", 1, "UNIQUE"), ("c2", 0, "UNIQUE"), ("c2", 3, "CHECK")):
+        for character, position, broken in (("c", 1, "UNIQUE"), ("c2", 0, "UNIQUE"), ("c2", -1, "CHECK")):
             with pytest.raises(sqlite3.IntegrityError, match=broken):
                 connection.execute(join, (character, position))
         connection.execute(join, ("c2", 1))
@@ -1335,5 +1337,94 @@ def test_the_group_revision_gives_every_chat_its_first_member_and_goes_back_only
         ]
         assert connection.execute("SELECT trust, narrative FROM relationship_states").fetchall() == [(42, "Si fida.")]
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        connection.close()
+
+
+def test_the_revision_of_larger_groups_changes_no_row_and_goes_back_only_without_one(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Revision 0033 on a chat and on a group of before: their members were there from the start and nobody left, and
+    how the group answers follows its size. Any place is then free. The downgrade refuses a fourth character, one that
+    came later and one that left, and gives the three places back."""
+    assert alembic(database_path, "upgrade", GROUPS, cwd=tmp_path).returncode == 0
+    members = "SELECT conversation_id, character_id, position, last_extracted_seq FROM conversation_members"
+    before = [("g", "c", 0, 0), ("g", "c2", 1, 7), ("v", "c", 0, 0)]
+    connection = open_database(database_path)
+    try:
+        seed_chat(connection)
+        for number in (2, 3, 4):
+            connection.execute(
+                "INSERT INTO characters (id, first_name, age, created_at, updated_at) VALUES (?, 'Chiara', 31, ?, ?)",
+                (f"c{number}", NOW, NOW),
+            )
+        connection.execute(
+            "INSERT INTO conversations (id, character_id, title, created_at, updated_at) "
+            "VALUES ('g', 'c', 'Molo', ?, ?)",
+            (NOW, NOW),
+        )
+        connection.execute("INSERT INTO conversation_members VALUES ('g', 'c2', 1, 7)")
+        [(rules,)] = connection.execute("SELECT sql FROM sqlite_master WHERE name = 'conversation_members'")
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute("INSERT INTO conversation_members VALUES ('g', 'c3', 3, 0)")
+    finally:
+        connection.close()
+
+    result = alembic(database_path, "upgrade", "head", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert user_tables(database_path) == TABLES
+    join = "INSERT INTO conversation_members VALUES ('g', ?, ?, 0, ?, ?)"
+    connection = open_database(database_path)
+    try:
+        assert connection.execute(f"{members} ORDER BY 1, 3").fetchall() == before
+        presence = connection.execute("SELECT DISTINCT joined_seq, left_seq FROM conversation_members")
+        assert presence.fetchall() == [(0, None)]
+        settings = connection.execute("SELECT DISTINCT group_reply_mode, group_cross_replies FROM conversations")
+        assert settings.fetchall() == [(None, None)]
+        for row in (("c3", -1, 0, None), ("c3", 2, -1, None), ("c3", 2, 5, 4)):
+            with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+                connection.execute(join, row)
+        for broken in ("group_reply_mode = 'called'", "group_cross_replies = 2"):
+            with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+                connection.execute(f"UPDATE conversations SET {broken}")
+        connection.execute("UPDATE conversations SET group_reply_mode = 'some', group_cross_replies = 0")
+        # The trigger still gives a new chat its first member.
+        connection.execute(
+            "INSERT INTO conversations (id, character_id, title, created_at, updated_at) "
+            "VALUES ('w', 'c4', 'Bosco', ?, ?)",
+            (NOW, NOW),
+        )
+        assert connection.execute(f"{members} WHERE conversation_id = 'w'").fetchall() == [("w", "c4", 0, 0)]
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        connection.close()
+
+    for larger in (("c3", 3, 0, None), ("c3", 2, 4, None), ("c3", 2, 0, 9)):
+        connection = open_database(database_path)
+        try:
+            connection.execute("DELETE FROM conversation_members WHERE character_id = 'c3'")
+            connection.execute(join, larger)
+        finally:
+            connection.close()
+        refused = alembic(database_path, "downgrade", GROUPS, cwd=tmp_path)
+        assert refused.returncode != 0
+        assert "delete the groups with more than three characters" in refused.stderr
+
+    connection = open_database(database_path)
+    try:
+        connection.execute("DELETE FROM conversation_members WHERE character_id = 'c3'")
+    finally:
+        connection.close()
+    result = alembic(database_path, "downgrade", GROUPS, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    connection = open_database(database_path)
+    try:
+        assert connection.execute(f"{members} ORDER BY 1, 3").fetchall() == [*before, ("w", "c4", 0, 0)]
+        [(restored,)] = connection.execute("SELECT sql FROM sqlite_master WHERE name = 'conversation_members'")
+        assert restored == rules
+        columns = [row[1] for row in connection.execute("PRAGMA table_info(conversations)")]
+        assert not {"group_reply_mode", "group_cross_replies"}.intersection(columns)
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
     finally:
         connection.close()

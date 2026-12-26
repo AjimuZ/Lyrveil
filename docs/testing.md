@@ -1805,7 +1805,7 @@ is [T-QLT-11](#the-quality-level).
 | T-GRP-17 | Nobody remembers what was written before it came or after it left, also after an older message is edited; the names of who left stay in the prompt, the summaries and the download | Unit, integration | P33 |
 | T-GRP-18 | Characters added and removed: every refusal, the undo of a removal, the title made of names, the event for the other devices | Integration | P33 |
 | T-GRP-19 | A group from a scenario: who writes the opening message, the name in the scenario's text, and who answers first | Integration | P33 |
-| T-GRP-20 | Revision `0033` changes no row, goes back while no larger group exists, and the prompts of one character and of two keep their bytes | Unit, integration | P33 |
+| T-GRP-20 | Revision `0033` changes no row, goes back while no larger group exists (`test_migrations.py`), and the prompts of one character and of two keep their bytes (`test_unchanged_prompts.py`). Who is in a chat, who was, and how a group answers until the user chooses (`test_group_domain.py`, `test_group_members.py`) | Unit, integration | P33 |
 | T-GRP-21 | A larger group in the app: the choice of the characters, their colours and faces, **Chi risponde**, **Fai parlare**, who came and who left, and the same in the browser with three characters | Unit, E2E | P33 |
 
 ### Proactive messages

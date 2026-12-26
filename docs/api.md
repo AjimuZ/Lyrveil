@@ -489,7 +489,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /conversations?q=&status=&character_id=&world_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. With `world_id` only the chats of one world (see below). |
+| `GET /conversations?q=&status=&character_id=&include_past=&world_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. With `world_id` only the chats of one world (see below). |
 | `POST /conversations` | Body `{"character_id": "...", "other_character_ids": [], "scenario_id": null, "world_ids": [], "title": null, "language": null, "shares_memory": false}`. With `world_ids` the chat reads those worlds from its first message (see below). With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
 | `GET /conversations/{id}` | Details and current state summary. |
 | `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`. |
@@ -509,9 +509,11 @@ scenario, takes its language when the body gives none, and a non-empty opening m
 written by the character. Since P31.2 that message holds the first name of the character for `{{char}}` and the name of
 the chat's persona for `{{user}}`; the copy keeps the text as written. A row also holds `scenario_id` (null once the
 scenario is deleted) and `scenario_title` (from the copy). A character can have any number of conversations; `GET
-/conversations?character_id=` lists them all. A row holds `avatar_url`, the thumbnail route of the character's primary
-avatar (null while it has none), and lacked the last message and the activity flag until P07.6. These routes are not in
-`backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
+/conversations?character_id=` lists them all, the groups that it is in included. Since P33.1 `include_past=true` adds
+the groups that it left, of which it still has its memories ([ADR 0120](decisions/0120-larger-groups.md)). A row holds
+`avatar_url`, the thumbnail route of the character's primary avatar (null while it has none), and lacked the last
+message and the activity flag until P07.6. These routes are not in `backend/openapi.json`
+([The OpenAPI document](#the-openapi-document)).
 
 Since P31.3 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) `GET /conversations?world_id=` returns the
 chats of one world: the world is linked to the chat, by hand or because its scenario had it, or to one of its
