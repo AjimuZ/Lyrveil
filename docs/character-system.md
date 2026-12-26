@@ -640,8 +640,8 @@ listed oldest first, with their bytes when `include_assets` is true. A character
 
 [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md), phase P32. A Character Card V1, V2 or V3 of
 SillyTavern and similar applications is no import: it is the text that a new character is written from. So far the file
-is read and judged (P32.1) and the text model writes a character from it (P32.2); the screen follows. In the code such a
-card is `ai_card`, because `card` is Lyrveil's own.
+is read and judged (P32.1), the text model writes a character from it (P32.2), and a route adds its lore to a saved
+character (P32.4); the screen follows. In the code such a card is `ai_card`, because `card` is Lyrveil's own.
 
 - **Files** (`lyrveil.media.ai_card_file`). A JSON file, or a PNG with the card in a text chunk `ccv3` or `chara`, the
   first before the second; a broken chunk does not spoil a good one. No address in a card is opened, and a `.charx` file
@@ -688,6 +688,21 @@ did not change by a byte.
   with the advice to choose another model.
 - **What the user wants different** can be typed beside the card. It counts more than the card, and changes no rule.
 
+The lore of a card (P32.4) is asked for after the save, with the same file: `POST /characters/{id}/lore/import` puts its
+entries in the character's [own book](#lorebooks). They stay in the language of the card, and so do their keywords.
+
+- **Never over the user's entries.** An own book with entries is refused and stays as it is. One that was only opened
+  keeps its name and its settings; those of the card's book are not read.
+- **Never always active.** An entry comes in as a keyword entry, also when the card has it `constant` or with an
+  `@@activate` line. A card is written for contexts of another size, and what every reply repeats takes room from all
+  the rest. An entry without keywords would never be read, so it is left out.
+- **Left out, and counted:** the entries without keywords, without a text, over 8,000 characters, about a minor, and
+  those past the 500 of a book. One that says that the character itself is a minor refuses the whole card.
+- **Texts.** They are cleaned as those of the card. `{{char}}` and `{{user}}` stay in the title and in the content,
+  where every reply renders them. In a keyword the character has its name, since nothing renders one.
+- The rest is that of every [lorebook](#lorebooks): the other decorators, `selective`, and an entry with regular
+  expressions or without a usable keyword, which comes in disabled.
+
 What refuses a card is in [Security](security.md#cards-of-other-applications), and the routes in the
 [API](api.md#a-card-of-another-application).
 
@@ -717,8 +732,9 @@ What stays from P10:
 Delivered in P12.4 (backend only, `lyrveil.services.lorebook`, [ADR 0049](decisions/0049-worlds-and-lore-entries.md)).
 A standalone `lorebook_v3` file is read and written by a pure converter. Until
 [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) the same converter also read the
-`character_book` of a Character Card and wrote it into a card export; since then no book comes with a character or
-goes out with one.
+`character_book` of a Character Card and wrote it into a card export. Since then no book goes out with a character, and
+one comes in only when the user asks for the lore of a [card of another application](#a-card-of-another-application),
+after the character is saved.
 
 - **Where books go.** `POST /lore/worlds/import` makes a world, with Italian stems. A world or an own book exports as
   `lorebook_v3` (`GET /lore/books/{id}/export`, [API](api.md#lore-planned)).

@@ -1,7 +1,8 @@
 """Lore routes of docs/api.md (Lore): worlds, books, entries and links, and a character's own book.
 
-The match route runs the keyword matcher with no model. The import and export routes read and write `lorebook_v3`
-files (lyrveil.services.lorebook). Not in the committed OpenAPI document yet, like the persona routes:
+The match route runs the keyword matcher with no model. The import and export routes of a book read and write
+`lorebook_v3` files (lyrveil.services.lorebook); an own book also takes the lore of a card of another application
+(lyrveil.services.ai_card). Not in the committed OpenAPI document yet, like the persona routes:
 `include_in_schema` is off until `backend/openapi.json` is regenerated with Docker.
 
 Every route that changes a book or a link publishes `lore.updated` once the change is stored; the entry routes do not.
@@ -15,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
 
+from lyrveil.api.ai_card import card_file
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES
 from lyrveil.domain.lore import BookKind, BookStatus, ChatBookReasonKind, LoreBook, LoreEntry, LoreLink
 from lyrveil.ports.events import LORE_UPDATED
@@ -55,6 +57,21 @@ class WorldImportOut(BaseModel):
 
     book: BookOut
     report: dict[str, Any]
+
+
+class CardLoreReport(BaseModel):
+    """How many `entries` of a card came in, how many of them are `disabled`, and how many were `left_out`."""
+
+    entries: int
+    disabled: int
+    left_out: int
+
+
+class CardLoreOut(BaseModel):
+    """The own book that took the lore of a card, and what became of its entries."""
+
+    book: BookOut
+    report: CardLoreReport
 
 
 class BookIn(BaseModel):
@@ -402,6 +419,18 @@ def get_conversation_lore(conversation_id: str, service: LoreService = Service) 
             for item in service.books_of_conversation(conversation_id)
         ]
     )
+
+
+@router.post("/characters/{character_id}/lore/import", response_model=CardLoreOut, status_code=201)
+async def import_card_lore(character_id: str, request: Request, service: LoreService = Service) -> CardLoreOut:
+    """Fills the character's own book with the lore of a Character Card of another application (multipart `file`, a PNG
+    or JSON file) and answers `201` with the book and how many entries came in. Answers 404 for an unknown character,
+    409 `CONFLICT` when the own book has entries, 422 `IMPORT_INVALID` for a card without an entry that can be used,
+    and the refusals of `POST /characters/ai-card` for the file and its card. Nothing is written in those cases."""
+    data = await card_file(request)
+    book, report = await run_in_threadpool(service.import_card_lore, character_id, data)
+    request.app.state.events.publish(LORE_UPDATED, {"book_id": book.id})
+    return CardLoreOut(book=_book_out(book), report=CardLoreReport.model_validate(report))
 
 
 @router.get("/lore/books/{book_id}/entries", response_model=EntryList)

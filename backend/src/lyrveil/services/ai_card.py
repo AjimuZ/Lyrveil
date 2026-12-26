@@ -6,6 +6,7 @@ The file lives only in the memory of the call. Nothing here writes a file, a row
 quotes the card.
 """
 
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -36,8 +37,9 @@ from lyrveil.domain.errors import (
     ValidationFailedError,
 )
 from lyrveil.domain.lore import MAX_CONTENT_CHARS, MAX_ENTRIES_PER_BOOK
-from lyrveil.media.ai_card_file import read_card_file
+from lyrveil.media.ai_card_file import AiCardFile, read_card_file
 from lyrveil.media.images import MAX_UPLOAD_BYTES, EncodedImage, prepare_upload
+from lyrveil.services.lorebook import split_decorators
 
 # `minor` for children that the text speaks of beside the character, `likeness` for one with a real person.
 WarningReason = Literal["minor", "likeness"]
@@ -62,6 +64,8 @@ _TEXT_LIKENESS = (
 )
 # The parts of a card that say what the character is, in a few words.
 _LABELS = (Section.NAME, Section.TAGS)
+# The line of a lore entry that makes it always active, as its field `constant` does.
+_ALWAYS_ACTIVE = re.compile(r"^@@ ?activate(?: .*)?$\n?", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -86,8 +90,9 @@ class AiCardReading:
     picture_state: PictureState
 
 
-def read_ai_card(data: bytes) -> AiCardReading:
-    """Returns what the card in the bytes of a file gives.
+def accepted_card(data: bytes) -> AiCardFile:
+    """Returns the card in the bytes of a file, once the safeguards have read all of it but its lore, which
+    `usable_lore` judges.
 
     Raises what lyrveil.media.ai_card_file.read_card_file raises, ImportInvalidError for more text than can be judged,
     ContentPolicyBlockedError for a card whose character is a minor in any part of it, also in those that nobody will
@@ -101,6 +106,13 @@ def read_ai_card(data: bytes) -> AiCardReading:
         raise ContentPolicyBlockedError(_MINOR)
     if any(map(names_a_famous_person, (card.written[Section.NAME], card.name, card.nickname))):
         raise RealPersonRefusedError(_FAMOUS)
+    return file
+
+
+def read_ai_card(data: bytes) -> AiCardReading:
+    """Returns what the card in the bytes of a file gives. Raises what `accepted_card` and `usable_lore` raise."""
+    file = accepted_card(data)
+    card = file.card
     picture = None if file.picture is None else _picture(file.picture)
     return AiCardReading(
         card=card,
@@ -146,12 +158,15 @@ def check_card_text(text: str, wishes: str = "") -> str:
     return cleaned
 
 
-def usable_lore(card: AiCard) -> tuple[dict[str, Any], ...]:
-    """Returns the entries of the card's book that can enter the lore of a character, in the order of the file: those
-    with keys, whose text is no longer than an entry can be and passes the content guard. At most a whole book of them.
+def usable_lore(card: AiCard, names: tuple[str, ...] = ()) -> tuple[dict[str, Any], ...]:
+    """Returns the entries of the card's book that can enter the lore of a character, as `_keyword_entry` writes them
+    and in the order of the file: those with keys, whose text is no longer than an entry can be and passes the content
+    guard. At most a whole book of them.
 
-    Raises ContentPolicyBlockedError when an entry says that the character itself is a minor.
+    `names` are what the character that gets them is called, beside its names in the card. Raises
+    ContentPolicyBlockedError when an entry says that the character itself is a minor.
     """
+    names = (*card.own_names, *names)
     usable: list[dict[str, Any]] = []
     judged = 0
     for entry in card.lore:
@@ -160,12 +175,33 @@ def usable_lore(card: AiCard) -> tuple[dict[str, Any], ...]:
         if len(usable) == MAX_ENTRIES_PER_BOOK or judged > MAX_JUDGED_LORE_CHARS:
             break
         readings = _readings(card, [written])
-        if any(lore_shows_a_minor(text, card.own_names) for text in readings):
+        if any(lore_shows_a_minor(text, names) for text in readings):
             raise ContentPolicyBlockedError(_MINOR)
-        fits = bool(entry["keys"]) and len(entry["content"]) <= MAX_CONTENT_CHARS
-        if fits and not any(shows_a_minor(text, card.own_names) for text in readings):
-            usable.append(entry)
+        kept = _keyword_entry(entry, card.first_name)
+        length = len(split_decorators(kept["content"]).content.strip())
+        fits = bool(kept["keys"]) and 0 < length <= MAX_CONTENT_CHARS
+        if fits and not any(shows_a_minor(text, names) for text in readings):
+            usable.append(kept)
     return tuple(usable)
+
+
+def _keyword_entry(entry: Mapping[str, Any], first_name: str) -> dict[str, Any]:
+    """Returns `entry` as the lore of Lyrveil takes it. Its texts are cleaned as those of the card, but keep
+    `{{char}}` and `{{user}}`, which every reply renders; nothing renders them in a key, so there the character has its
+    name. No entry stays always active: a card is written for contexts of another size, and what every reply repeats
+    takes room from all the rest."""
+
+    def keys(field: str) -> list[str]:
+        return [key for key in clean_text("\n".join(entry[field]), first_name).split("\n") if key]
+
+    return {
+        **{field: value for field, value in entry.items() if field != "constant"},
+        "keys": keys("keys"),
+        "secondary_keys": keys("secondary_keys"),
+        "content": _ALWAYS_ACTIVE.sub("", clean_text(entry["content"])).strip(),
+        "name": " ".join(clean_text(entry["name"]).split()),
+        "comment": clean_text(entry["comment"]),
+    }
 
 
 def _entry_text(entry: Mapping[str, Any]) -> str:

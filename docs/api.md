@@ -475,7 +475,8 @@ yet. What is read of a card is in [Character system](character-system.md#a-card-
 - `left_out` says what the card has and nobody gets: instructions for the model, notes of its author, and how many other
   greetings.
 - `lore_entries` counts the entries of the card's book that can enter the lore of a character: those with keys, at most
-  8,000 characters and no word of a minor, up to 500.
+  8,000 characters and no word of a minor, up to 500. `POST /characters/{id}/lore/import` ([Lore](#lore-planned)) adds
+  as many.
 - `picture` is the picture of the card, decoded with the limits of an [upload](#assets) and written again without any
   metadata, the card included. `picture_state` is `none`, `ready` or `unusable`; the last is a picture that is there and
   cannot be an avatar, and `picture` is null then.
@@ -1273,7 +1274,8 @@ the context panel use these routes (P11.4, [Frontend](frontend.md#12-personas)).
 
 Planned for version 1.1, phase P12 ([ADR 0049](decisions/0049-worlds-and-lore-entries.md)). The first seven rows are
 delivered (P12.1b), and so are the match route (P12.2a), `lore_refs` (P12.3), the import and export routes (P12.4) and
-the list of worlds linked to one target (P12.5b).
+the list of worlds linked to one target (P12.5b). The import of a card's lore is of P32.4: it is written, and its tests
+have not run yet.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -1282,6 +1284,7 @@ the list of worlds linked to one target (P12.5b).
 | `POST /lore/books/{id}/archive`, `/unarchive` | Moves a world out of or back into the active list (P12.5a). No reply reads an archived world; its entries and links stay (P31.1). An own book is `409`. |
 | `POST /lore/books/{id}/duplicate` | Copies a world with its entries and without its links (P31.6, see below). An own book is `409`. |
 | `GET /characters/{id}/lore` | The character's own book, created empty on first use. |
+| `POST /characters/{id}/lore/import` | Fills an own book without entries with the lore of a [card of another application](#a-card-of-another-application) (P32.4). |
 | `GET`, `POST /lore/books/{id}/entries` | List (`q`, `enabled`) and create entries. |
 | `GET`, `PUT`, `DELETE /lore/entries/{id}` | Read, replace, delete an entry. |
 | `GET`, `POST /lore/books/{id}/links`, `DELETE /lore/links/{id}` | The characters, scenarios and conversations a world is linked to. |
@@ -1348,9 +1351,20 @@ the list of worlds linked to one target (P12.5b).
   minor. Nothing is stored then.
 - `GET /lore/books/{id}/export` (P12.4) answers a world or an own book as `application/json`, a `lorebook_v3` file named
   `<name>.lorebook.json` in ASCII, with the fields kept from an import written back. An unknown book is `404`.
+- `POST /characters/{id}/lore/import` (P32.4) takes the file of the card as multipart field `file`, as `POST
+  /characters/ai-card` does, and answers `201` with the own book and
+  `{"report": {"entries": 12, "disabled": 1, "left_out": 3}}`: how many entries came in, how many of them are disabled,
+  and how many of the card did not come in.
+  - No entry comes in as `constant`. Which ones are left out is in [Character
+    system](character-system.md#a-card-of-another-application). The keys are stemmed in the character's primary
+    language.
+  - `404` for an unknown character, and `409 CONFLICT` when its own book has entries: nothing is replaced or mixed. A
+    book without entries keeps its name and its settings.
+  - `422 IMPORT_INVALID` for a card without an entry that can be used. What refuses the reading of a card refuses its
+    lore too, with the same codes: a file that is no card, among them a `lorebook_v3` file, a character or an entry that
+    makes it a minor, the name of somebody famous, a file over 64 MB. Nothing is stored then. The file is never kept.
 - Until [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), saving a card import also wrote
-  the card's `character_book` as the character's own book. The own books it wrote stay; no route reads or writes a
-  card's book any more.
+  the card's `character_book` as the character's own book. The own books it wrote stay.
 - `POST /conversations` with a `scenario_id` copies the scenario's links into the new conversation (one link to each
   world); a later change to the scenario's links does not reach it. `world_ids` adds links of the chat's own
   ([Conversations](#conversations), P31.4).
@@ -1622,7 +1636,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `image.proposal_closed` | `proposal_id`, `conversation_id`, `status` | The user answered the offer, `accepted` or `rejected`, maybe on another device. Since P30. |
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
-| `lore.updated` | `book_id` | A world was created, copied, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry, and not for the links that a new chat or a new scenario, copied ones included, is created with. Since P31.3. |
+| `lore.updated` | `book_id` | A world was created, copied, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed or filled from a character card; not for an entry, and not for the links that a new chat or a new scenario, copied ones included, is created with. Since P31.3. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |
 | `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). |
 | `resync.required` | None | Reload through REST. |

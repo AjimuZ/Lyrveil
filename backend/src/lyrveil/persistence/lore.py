@@ -205,6 +205,14 @@ def character_first_name(connection: Connection, character_id: str) -> str | Non
     return None if value is None else str(value)
 
 
+def character_name_and_language(connection: Connection, character_id: str) -> tuple[str, str] | None:
+    """Returns the whole name and the primary language of the character, or None when no character has that id."""
+    row = connection.execute(
+        text("SELECT first_name, last_name, primary_language FROM characters WHERE id = :id"), {"id": character_id}
+    ).first()
+    return None if row is None else (f"{row.first_name} {row.last_name or ''}".strip(), str(row.primary_language))
+
+
 def count_entries(connection: Connection, book_id: str) -> int:
     """Returns the number of entries in the book."""
     count = connection.execute(text("SELECT count(*) FROM lore_entries WHERE book_id = :id"), {"id": book_id})

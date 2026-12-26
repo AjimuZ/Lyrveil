@@ -409,6 +409,8 @@ the rule on real people judge it unchanged; around them:
 - **Others.** In the five texts that are used, `kids`, `children`, `bambini` and `bambine` alone are a warning, not a
   refusal: `since they were kids`. A greeting that only shows a child, and an entry of the lore that the guard refuses,
   are left out. When a greeting or an entry says that the character itself is a minor, the card is refused.
+- **Its lore**, asked for after the save, comes with the file, so the whole card is judged again. The entries are judged
+  with the names of the card and with that of the character that gets them, which the user can have changed.
 - **Real people.** The name or the nickname of somebody famous refuses the card. The character's own name is nobody's
   likeness (`Luna Moretti's eyes` in the card of Luna Moretti); `looks like Anna Rossi` is a warning.
 - **When the text comes back** for a draft, it is judged again as a whole, by the route and by the job, and what was a
@@ -419,8 +421,8 @@ the rule on real people judge it unchanged; around them:
 - **Known limits.** `She has a child`, or a note such as `never write about children`, refuses a card. A card that never
   says that its character is a minor of an existing work passes. On one line, words of different fields count as one
   sentence.
-- **Not configurable**, like the content guard. The cases are in `backend/tests/unit/test_ai_card_guard.py` and
-  `test_ai_card_draft.py`.
+- **Not configurable**, like the content guard. The cases are in `backend/tests/unit/test_ai_card_guard.py`,
+  `test_ai_card_draft.py` and `test_ai_card_lore.py`.
 
 ### Real people
 
@@ -478,7 +480,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | Card text in prompts | Card text is data: block 1 precedes it and it cannot replace it. No card text runs at prompt time except `{{char}}` and `{{user}}`, which the prompt builder renders with the first name and the user's display name. |
 | Character export, P20 | The JSON file and the character picture hold the card and the character's images, the picture's own image being the primary avatar. Never conversations, memories, personas, lore or the user's name. Replaces the Character Card export of P10. |
 | Persona, P11 ([ADR 0048](decisions/0048-user-personas.md)) | Age NULL or 18 to 120 in schema and database. Name, appearance, about and the conversation note pass the content guard. |
-| Lore entries and books, P12 ([ADR 0049](decisions/0049-worlds-and-lore-entries.md)) | Titles, contents and names pass the content guard with the card rules. Keys are plain words: regular expressions are not supported, so an imported pattern cannot stall the worker. A book holds at most 500 entries. A `lorebook_v3` import (P12.4) is limited to 64 MB and 64 nesting levels, and every string of the file passes the guard before anything is stored. |
+| Lore entries and books, P12 ([ADR 0049](decisions/0049-worlds-and-lore-entries.md)) | Titles, contents and names pass the content guard with the card rules. Keys are plain words: regular expressions are not supported, so an imported pattern cannot stall the worker. A book holds at most 500 entries. A `lorebook_v3` import (P12.4) is limited to 64 MB and 64 nesting levels, and every string of the file passes the guard before anything is stored. The lore of a card of another application (P32.4) is read by the reader of such cards and judged entry by entry ([Cards of other applications](#cards-of-other-applications)); only the fields that Lyrveil uses are stored. |
 
 ## Secrets
 
@@ -509,7 +511,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | `memory_extraction_runs.raw_output` | 30 days. Written since P04.2a; the removal, a `maintenance` job, is not delivered yet |
 | `prompt_assemblies` | Newest 200 per conversation, trimmed on every insert (since P04.9b). `prompt_text` only while diagnostic mode is on |
 | Portraits of characters not saved yet | 24 hours after they ended, the picture and the job with its look and prompts (P28.2, [ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)) |
-| A Character Card of another application (P32) | The file is not kept. Its text, as the user sent it for a draft, stays in the payload of that job, as a typed description does; no route shows it |
+| A Character Card of another application (P32) | The file is not kept. Its text, as the user sent it for a draft, stays in the payload of that job, as a typed description does; no route shows it. The lore that the user asks for becomes entries of the character's own book and goes with them |
 | A picture given for a look (P29.5) | Not kept: no file in the data volume, no row, no job, no log line. While it is read, a part over 1 MB waits in an unnamed temporary file in `/tmp`, which is memory in the container and closes with the request |
 | `model_lifecycle_events` | Newest 50,000 rows, trimmed on every insert (since P06.5) |
 | Backups | Newest 7 in the data volume, the ones before a migration included; newest 14 in the Windows folder (`LYRVEIL_BACKUP_KEEP`, P25.18) |

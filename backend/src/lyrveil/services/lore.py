@@ -16,8 +16,9 @@ from typing import Any
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
+from lyrveil.domain.ai_card import own_names
 from lyrveil.domain.copies import copy_name
-from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
+from lyrveil.domain.errors import ConflictError, ImportInvalidError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.lore import (
     DEFAULT_SCAN_DEPTH,
@@ -35,6 +36,7 @@ from lyrveil.domain.lore import (
 )
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import lore as repository
+from lyrveil.services.ai_card import accepted_card, usable_lore
 from lyrveil.services.character_exchange import file_stem
 from lyrveil.services.lore_matcher import EntryMatch, match_entries
 from lyrveil.services.lore_rules import checked_book, checked_entry, guard_text
@@ -51,6 +53,9 @@ NO_BOOK = "Libro di lore non trovato."
 NO_ENTRY = "Voce di lore non trovata."
 NO_CHARACTER = "Personaggio non trovato."
 NO_LINK = "Collegamento non trovato."
+_HAS_ENTRIES = "Il personaggio ha già delle voci di lore: aggiungi le nuove a mano."
+_NO_LORE = "In questa card non ci sono voci di lore."
+_NO_USABLE_LORE = "Nessuna voce di lore di questa card si può usare."
 _NO_TARGETS = {
     "character_id": NO_CHARACTER,
     "scenario_id": "Scenario non trovato.",
@@ -119,20 +124,59 @@ class LoreService:
         the default scan depth. A character has at most one, so a second call returns the same book. Raises
         NotFoundError for an unknown character."""
         now = to_utc_text(self._clock())
+        return write(self._engine, lambda connection: self._own_book_in(connection, character_id, now))
+
+    def _own_book_in(self, connection: Any, character_id: str, now: str) -> LoreBook:
+        existing = repository.get_character_book(connection, character_id)
+        if existing is not None:
+            return existing
+        name = repository.character_first_name(connection, character_id)
+        if name is None:
+            raise NotFoundError(NO_CHARACTER)
+        book_id = new_id()
+        fields = {"name": name, "description": "", "scan_depth": DEFAULT_SCAN_DEPTH, "token_budget": None}
+        repository.insert_book(connection, book_id, BookKind.CHARACTER, character_id, fields, now)
+        return self._book(connection, book_id)
+
+    def import_card_lore(self, character_id: str, content: bytes) -> tuple[LoreBook, dict[str, int]]:
+        """Fills the character's own book with the lore of the Character Card of another application in the bytes of a
+        file (ADR 0119), and returns it with how many `entries` it got, how many of them are `disabled` and how many
+        of the card's were `left_out`. The entries are those of lyrveil.services.ai_card.usable_lore, with their keys
+        stemmed in the character's language. A book that was opened before keeps its name and its settings.
+
+        Raises NotFoundError for an unknown character, ConflictError when its own book has entries, which are never
+        mixed with those of a file, ImportInvalidError for a card without an entry that can be used, and what
+        `accepted_card` and `usable_lore` raise; nothing is written then."""
+
+        def character(connection: Any) -> tuple[str, str]:
+            found = repository.character_name_and_language(connection, character_id)
+            if found is None:
+                raise NotFoundError(NO_CHARACTER)
+            book = repository.get_character_book(connection, character_id)
+            if book is not None and book.entry_count > 0:
+                raise ConflictError(_HAS_ENTRIES)
+            return found
+
+        name, language = read(self._engine, character)
+        card = accepted_card(content).card
+        if not card.lore:
+            raise ImportInvalidError(_NO_LORE)
+        imported = convert_book({"entries": list(usable_lore(card, own_names(name)))}, language, name)
+        if not imported.entries:
+            raise ImportInvalidError(_NO_USABLE_LORE)
+        now = to_utc_text(self._clock())
 
         def work(connection: Any) -> LoreBook:
-            existing = repository.get_character_book(connection, character_id)
-            if existing is not None:
-                return existing
-            name = repository.character_first_name(connection, character_id)
-            if name is None:
-                raise NotFoundError(NO_CHARACTER)
-            book_id = new_id()
-            fields = {"name": name, "description": "", "scan_depth": DEFAULT_SCAN_DEPTH, "token_budget": None}
-            repository.insert_book(connection, book_id, BookKind.CHARACTER, character_id, fields, now)
-            return self._book(connection, book_id)
+            book = self._own_book_in(connection, character_id, now)
+            if book.entry_count > 0:  # Somebody wrote one while the card was read.
+                raise ConflictError(_HAS_ENTRIES)
+            _insert_entries(connection, book.id, imported, now)
+            return self._book(connection, book.id)
 
-        return write(self._engine, work)
+        book = write(self._engine, work)
+        report = imported.report_json()
+        left_out = len(card.lore) - report["entries"]
+        return book, {"entries": report["entries"], "disabled": report["disabled"], "left_out": left_out}
 
     def import_world(self, content: bytes) -> tuple[LoreBook, dict[str, Any]]:
         """Returns the new active world made from the bytes of a `lorebook_v3` file, with its import report

@@ -43,7 +43,8 @@ a card made for another application can start a character. The rest of it stays.
   in the same answer as the card. The user chooses whether to save it. One that cannot be used never costs the character.
 - **The picture of the card and its lore** are added only when the user ticks them. Neither is offered when the model
   had to give the character another name, because they would describe somebody else. The lore goes into the character's
-  own book after the save, entry by entry.
+  own book after the save, entry by entry. An entry is read when one of its keywords is said, never in every reply: a
+  card is written for contexts of another size.
 - **Importa un personaggio**, given such a card, opens the Creator with it.
 
 ## Alternatives

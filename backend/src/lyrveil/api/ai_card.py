@@ -65,17 +65,23 @@ class AiCardOut(BaseModel):
     picture: CardPictureOut | None
 
 
+async def card_file(request: Request) -> bytes:
+    """Returns the bytes of `file` in the multipart body of `request`. Raises PayloadTooLargeError for a body past the
+    limit of a card and ValidationFailedError for an incomplete form."""
+    async with upload_form(request, MAX_CARD_BODY_BYTES, too_large=TOO_LARGE, incomplete=_BAD_FORM) as form:
+        file = form.get("file")
+        if not isinstance(file, UploadFile):
+            raise ValidationFailedError(_BAD_FORM)
+        return await file.read()
+
+
 @router.post("/characters/ai-card", response_model=AiCardOut)
 async def read_character_card(request: Request, response: Response) -> AiCardOut:
     """Returns what the Character Card of a multipart body (`file`, a PNG or JSON file) gives. Saves nothing. 413 over
     64 MB, 422 `VALIDATION_ERROR` for an incomplete form, 422 `IMPORT_INVALID`, with an Italian detail that says what to
     do, for a file without a card that can be read, 422 `CONTENT_POLICY_BLOCKED` for a card whose character is a minor,
     and 422 `REAL_PERSON_REFUSED` for one with the name of somebody famous."""
-    async with upload_form(request, MAX_CARD_BODY_BYTES, too_large=TOO_LARGE, incomplete=_BAD_FORM) as form:
-        file = form.get("file")
-        if not isinstance(file, UploadFile):
-            raise ValidationFailedError(_BAD_FORM)
-        data = await file.read()
+    data = await card_file(request)
     answer = await run_in_threadpool(lambda: _out(read_ai_card(data)))
     response.headers["Cache-Control"] = "no-store"
     return answer
