@@ -575,16 +575,18 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 - A row holds `last_message`, `{"author", "kind", "text", "voice", "character_id"}` of the newest finished message that
   is not deleted (the text cut to 140 characters with `…`), or null while there is none, and `activity`: `queued` while
   a reply of the character waits, `typing` while a text reply is produced, `drawing` while an image is, else null.
-- Since P23.9 `other_character_ids` starts a group: the characters after `character_id`, in their order, at most one for
-  now (`MAX_MEMBERS` is 2, [ADR 0090](decisions/0090-group-conversations.md)). `404 NOT_FOUND` for an unknown character,
-  `409 CONFLICT` for an archived one, and `422 VALIDATION_ERROR` for too many, for somebody twice, for a group with a
-  `scenario_id`, and when two in the chat have the same first name, the user's persona included. The characters of a
-  chat never change.
+- Since P23.9 `other_character_ids` starts a group: the characters after `character_id`, in their order, since P33.2 up
+  to five, so six in all (`MAX_MEMBERS`, [ADR 0120](decisions/0120-larger-groups.md)). `404 NOT_FOUND` for an unknown
+  character, `409 CONFLICT` for an archived one, and `422 VALIDATION_ERROR` for too many, for somebody twice, for a
+  group with a `scenario_id`, and when two in the chat have the same first name, the user's persona included. No route
+  changes the characters of a chat yet.
 - Since P23.9 a conversation holds `members`, the characters in it in their order, each `{"character_id", "first_name",
   "name", "avatar_url"}`: one, or more in a group, where the first is also `character_id`. `last_message.character_id`
   is the member that wrote it, null for the user, and `activity_character_id` the one that `activity` is about: who
   writes or draws now, else the next one that will, null with no activity. A group without a title has the first names
-  of its members, as "Dario, Chiara".
+  of its members, as "Dario, Chiara". Since P33.2 each of `members` has `place`, its number in the chat from 0, which
+  nobody else ever takes, `joined_seq`, the number of the last message before it came, 0 from the start, and `left_seq`,
+  null while it is there. `past_members` holds in the same form the characters that left, whose messages stay.
 - Since P33.2 a group holds two choices of the user ([ADR 0120](decisions/0120-larger-groups.md)), which `PATCH` takes.
   `group_reply_mode` says who answers a message that calls nobody by name: `all`, or `some`, two at a time
   ([Groups](prompting.md#groups)). `group_cross_replies` says whether a character answers another one that asks it

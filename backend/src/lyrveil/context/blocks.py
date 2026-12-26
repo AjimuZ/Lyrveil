@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from lyrveil.consistency.state import DIMENSIONS, RelationshipState, band
 from lyrveil.context.chat_words import anyone, everyone, full_name, members_section, words_for
-from lyrveil.context.minimal import LANGUAGE_NAMES, NO_GENDER
+from lyrveil.context.minimal import LANGUAGE_NAMES, NO_GENDER, ended, first_sentence
 from lyrveil.domain.card import CharacterCard, EmojiUse, MessageLength, Narration, TraitCategory, VisualProfile
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.profile import ProfileFact, shown_order
@@ -139,9 +139,6 @@ STATE_BANDS: dict[str, tuple[str, str, str, str]] = {
 GOALS_SHOWN = 3
 CHANGES_SHOWN = 2
 
-_SENTENCE_END = (".", "!", "?", "…")
-_FIRST_SENTENCE = re.compile(r".*?[.!?…](?=\s|$)", re.DOTALL)
-
 
 def reply_length(band: MessageLength, llm_max_length: int) -> int:
     """Returns the reply's `max_length`, which is also its reserve in the window: the band's value, capped by
@@ -158,18 +155,6 @@ def proactive_band(band: MessageLength) -> MessageLength:
 def words(value: str) -> str:
     """The `words` filter of docs/prompting.md: an enum value with `_` read as a space."""
     return value.replace("_", " ")
-
-
-def _ended(text: str) -> str:
-    # Template lines end with a period; a value that already ends a sentence does not get a second one.
-    return text if text.endswith(_SENTENCE_END) else f"{text}."
-
-
-def first_sentence(text: str) -> str:
-    """Returns the first sentence of `text` with its spacing collapsed, ending with sentence punctuation."""
-    flat = " ".join(text.split())
-    match = _FIRST_SENTENCE.match(flat)
-    return _ended(match.group(0) if match else flat)
 
 
 def global_instructions(
@@ -236,7 +221,7 @@ def _named(word: str, text: str) -> str:
 
 
 def _one_line(texts: Sequence[str]) -> str:
-    return " ".join(_ended(" ".join(text.split())) for text in texts if text)
+    return " ".join(ended(" ".join(text.split())) for text in texts if text)
 
 
 def _looks(visual: VisualProfile) -> str:
@@ -265,11 +250,11 @@ def canonical_identity(card: CharacterCard, dropped: frozenset[str] = frozenset(
         "Chi sei:",
         f"{full_name(card)}, {identity.age} anni. {identity.narrative_identity}".rstrip(),
         f"Parli di te al {identity.grammatical_gender}." if identity.grammatical_gender != NO_GENDER else "",
-        f"Lavoro: {_ended(identity.occupation)}" if identity.occupation and "occupation" not in dropped else "",
-        f"Dove vivi: {_ended(identity.setting)}" if identity.setting and "setting" not in dropped else "",
+        f"Lavoro: {ended(identity.occupation)}" if identity.occupation and "occupation" not in dropped else "",
+        f"Dove vivi: {ended(identity.setting)}" if identity.setting and "setting" not in dropped else "",
         f"Storia: {identity.biography}" if identity.biography and "biography" not in dropped else "",
         f"Dal tuo passato: {identity.background}" if identity.background and "background" not in dropped else "",
-        f"Interessi: {_ended(', '.join(identity.interests))}"
+        f"Interessi: {ended(', '.join(identity.interests))}"
         if identity.interests and "interests" not in dropped
         else "",
         f"Aspetto: {looks}" if looks and "looks" not in dropped else "",
@@ -293,8 +278,8 @@ def communication_profile(card: CharacterCard, persona: ChatPersona, examples: i
     the user's example lines naming `persona`. With 0 it is the core style description, which is never reduced."""
     comm = card.communication
     style = [
-        f"Punteggiatura: {_ended(comm.punctuation)}" if comm.punctuation else "",
-        f"Stile: {_ended(comm.colloquial_style)}" if comm.colloquial_style else "",
+        f"Punteggiatura: {ended(comm.punctuation)}" if comm.punctuation else "",
+        f"Stile: {ended(comm.colloquial_style)}" if comm.colloquial_style else "",
         f"Espressività: {words(comm.expressiveness)}.",
     ]
     lines = [
@@ -351,7 +336,7 @@ def lore_block(header: str, lines: Sequence[str]) -> str:
 
 def _listed(header: str, items: Sequence[str]) -> str:
     joined = "; ".join(text for item in items if (text := item.rstrip(" .;")))
-    return f"{header}: {_ended(joined)}" if joined else ""
+    return f"{header}: {ended(joined)}" if joined else ""
 
 
 def state_lines(
@@ -371,9 +356,9 @@ def state_lines(
     bands = ", ".join(STATE_BANDS[dimension][band(state.value(dimension))] for dimension in DIMENSIONS)
     relationship = state.narrative or bands.replace("{user}", persona.name)
     lines = (
-        f"{texts.relationship.format(user=persona.name)}: {_ended(relationship)}",
-        f"Come ti senti ora: {_ended(state.emotional_state)}" if state.emotional_state else "",
-        f"Limiti da rispettare: {_ended(state.boundaries)}" if state.boundaries else "",
+        f"{texts.relationship.format(user=persona.name)}: {ended(relationship)}",
+        f"Come ti senti ora: {ended(state.emotional_state)}" if state.emotional_state else "",
+        f"Limiti da rispettare: {ended(state.boundaries)}" if state.boundaries else "",
     )
     open_texts = {fingerprint(thread, language) for thread in state.open_threads}
     goals = [goal for goal in state.goals if fingerprint(goal, language) not in open_texts]

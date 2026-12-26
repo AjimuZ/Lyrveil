@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
-from lyrveil.domain.conversations import Activity, Conversation, ConversationStatus, GroupReplyMode
+from lyrveil.domain.conversations import Activity, Conversation, ConversationStatus, GroupReplyMode, Member
 from lyrveil.domain.errors import ConflictError
 from lyrveil.domain.voice import ChatVoiceReplies
 from lyrveil.scheduling.rules import ProactiveSettingsDocument
@@ -41,13 +41,18 @@ class LastMessageOut(BaseModel):
 
 
 class MemberOut(BaseModel):
-    """One character of a chat: `first_name` is what the others call it by, `name` its whole name, and `avatar_url` the
-    thumbnail route of its primary avatar, null while it has none."""
+    """One character of a chat, or one that was in it: `first_name` is what the others call it by, `name` its whole
+    name, and `avatar_url` the thumbnail route of its primary avatar, null while it has none. `place` counts from 0 and
+    stays its own: nobody else takes it. It came after the message number `joined_seq`, 0 for one that is there from the
+    start, and left after `left_seq`, null while it is in the chat (ADR 0120)."""
 
     character_id: str
     first_name: str
     name: str
     avatar_url: str | None = None
+    place: int
+    joined_seq: int
+    left_seq: int | None
 
 
 class ImageProposalOut(BaseModel):
@@ -75,7 +80,7 @@ class ConversationOut(BaseModel):
     `activity_character_id` says which character. `recording` is true while the reply that it calls `typing` is a voice
     message (ADR 0095).
     `members` are the characters of the chat in their order, `character_id` first. More than one make a group (ADR
-    0090).
+    0090). `past_members` are those that left it, whose messages stay (ADR 0120).
     `debug_mode` is true while the character agrees to everything the user asks in this chat (ADR 0063).
     `shares_memory` is true while this chat and the others of the same character and persona that have it true read each
     other's memories (ADR 0079).
@@ -122,6 +127,7 @@ class ConversationOut(BaseModel):
     written_language: str | None = None
     image_proposal: ImageProposalOut | None = None
     members: list[MemberOut] = []
+    past_members: list[MemberOut] = []
     group_reply_mode: GroupReplyMode | None = None
     group_cross_replies: bool | None = None
 
@@ -184,6 +190,18 @@ def _avatar_url(asset_id: str | None) -> str | None:
     return None if asset_id is None else f"/media/assets/{asset_id}/thumbnail"
 
 
+def _member(member: Member) -> MemberOut:
+    return MemberOut(
+        character_id=member.character_id,
+        first_name=member.first_name,
+        name=member.name,
+        avatar_url=_avatar_url(member.avatar_asset_id),
+        place=member.position,
+        joined_seq=member.joined_seq,
+        left_seq=member.left_seq,
+    )
+
+
 def _out(conversation: Conversation) -> ConversationOut:
     return ConversationOut(
         id=conversation.id,
@@ -227,15 +245,8 @@ def _out(conversation: Conversation) -> ConversationOut:
         image_proposal=(
             None if conversation.image_proposal is None else ImageProposalOut(**conversation.image_proposal)
         ),
-        members=[
-            MemberOut(
-                character_id=member.character_id,
-                first_name=member.first_name,
-                name=member.name,
-                avatar_url=_avatar_url(member.avatar_asset_id),
-            )
-            for member in conversation.members
-        ],
+        members=[_member(member) for member in conversation.members],
+        past_members=[_member(member) for member in conversation.past_members],
         group_reply_mode=conversation.reply_mode if conversation.is_group else None,
         group_cross_replies=conversation.cross_replies if conversation.is_group else None,
     )

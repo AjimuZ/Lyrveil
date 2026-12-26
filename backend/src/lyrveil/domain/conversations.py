@@ -9,9 +9,9 @@ from lyrveil.domain.voice import ChatVoiceReplies
 
 # Who answers a message of a group that calls nobody by name (ADR 0120): all of them, or two at a time.
 GroupReplyMode = Literal["all", "some"]
-# The most characters of one chat. The code works with three: the limit goes up only after a run with three passes the
-# measurement of ADR 0090.
-MAX_MEMBERS = 2
+# The most characters of one chat, the user aside (ADR 0120). What limits it is the time of a round, one memory job for
+# each of them, and how many names and colours can be told apart.
+MAX_MEMBERS = 6
 
 
 class ConversationStatus(StrEnum):

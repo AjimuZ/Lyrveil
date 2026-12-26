@@ -1,5 +1,6 @@
 """A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: how it starts, who is in it, who wrote last
-and who writes now, and what nobody does in it without being asked."""
+and who writes now, and what nobody does in it without being asked. Then up to six characters, and who answers in the
+group by the choice of the user (T-GRP-13; ADR 0120)."""
 
 from pathlib import Path
 from typing import Any
@@ -17,12 +18,14 @@ from lyrveil.domain.messages import MessageStatus
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
 from lyrveil.media.store import MediaStore
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.settings import Settings
 
 NOW = "2026-11-07T10:00:00.000Z"
+SIX = ("Alba", "Bruno", "Carla", "Dora", "Elio", "Fulvia")
 
 
 @pytest.fixture
@@ -50,11 +53,32 @@ def test_a_group_starts_with_its_characters_in_order(client: TestClient, engine:
     assert client.post(f"{API}/conversations", json={"character_id": alba, "title": "Noi"}).json()["title"] == "Noi"
 
 
+def test_six_characters_start_a_group_where_two_answer_at_a_time(client: TestClient, engine: Engine) -> None:
+    ids = [add_character(engine, name) for name in SIX]
+    answer = client.post(f"{API}/conversations", json={"character_id": ids[0], "other_character_ids": ids[1:]})
+    assert answer.status_code == 201, answer.text
+    group = answer.json()
+    assert group["title"] == ", ".join(SIX)
+    assert [(member["character_id"], member["place"]) for member in group["members"]] == [
+        (character_id, place) for place, character_id in enumerate(ids)
+    ]
+    assert (group["group_reply_mode"], group["group_cross_replies"], group["past_members"]) == ("some", True, [])
+
+    def answered(content: str) -> list[str]:
+        sent = client.post(f"{API}/conversations/{group['id']}/messages", json={"content": content}).json()
+        return [reply["character_id"] for reply in (sent["reply"], *sent["others"])]
+
+    assert answered("Come va?") == ids[:2]
+    assert answered("Ragazzi, ci siete?") == ids
+
+
 @pytest.mark.parametrize(
     ("others", "extra", "refusal"),
     [
         (["alba"], {}, (422, "VALIDATION_ERROR")),
-        (["bruno", "carla"], {}, (422, "VALIDATION_ERROR")),
+        (["bruno", "carla", "elio", "fulvia", "gino", "ida"], {}, (422, "VALIDATION_ERROR")),
+        (["bruno", "carla", "bruno"], {}, (422, "VALIDATION_ERROR")),
+        (["bruno", "carla", "namesake"], {}, (422, "VALIDATION_ERROR")),
         (["bruno"], {"scenario_id": "any"}, (422, "VALIDATION_ERROR")),
         # The first name is what tells who speaks, whatever its accents and case and whatever follows it.
         (["namesake"], {}, (422, "VALIDATION_ERROR")),
@@ -73,6 +97,7 @@ def test_a_group_that_cannot_start_leaves_no_chat(
         "namesake": add_character(engine, "ÀLBA", last_name="Bianchi"),
         "yours": add_character(engine, "Marco"),
         "archived": add_character(engine, "Dora", status="archived"),
+        **{name.lower(): add_character(engine, name) for name in ("Elio", "Fulvia", "Gino", "Ida")},
     }
     write(engine, lambda connection: connection.execute(text("UPDATE user_personas SET name = 'Marco Neri'")))
     wanted = [ids.get(name, name) for name in others]
@@ -94,9 +119,10 @@ def test_the_list_tells_who_is_in_a_group_who_wrote_last_and_who_writes_now(clie
     group = Group(engine)
     first, second = group.send("Come va?")
     chat = row(client)
+    here = {"avatar_url": None, "joined_seq": 0, "left_seq": None}
     assert chat["members"] == [
-        {"character_id": group.first, "first_name": "Dario", "name": "Dario Venturi", "avatar_url": None},
-        {"character_id": SECOND, "first_name": "Chiara", "name": "Chiara Riva", "avatar_url": None},
+        {"character_id": group.first, "first_name": "Dario", "name": "Dario Venturi", "place": 0, **here},
+        {"character_id": SECOND, "first_name": "Chiara", "name": "Chiara Riva", "place": 1, **here},
     ]
     assert (chat["last_message"]["author"], chat["last_message"]["character_id"]) == ("user", None)
     # Both wait, and Dario writes first.
@@ -115,6 +141,25 @@ def test_the_list_tells_who_is_in_a_group_who_wrote_last_and_who_writes_now(clie
     assert (chat["last_message"]["character_id"], chat["unread_count"]) == (SECOND, 2)
     assert (chat["activity"], chat["activity_character_id"]) == (None, None)
     assert client.get(f"{API}/conversations/{group.conversation_id}").json()["members"] == chat["members"]
+
+
+def test_a_chat_tells_who_came_later_and_who_left(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    for reply in group.send("Come va?"):
+        group.finish(reply, "Bene.")
+    tessa = group.join("Tessa")
+    path = f"{API}/conversations/{group.conversation_id}"
+
+    def places(chat: dict[str, Any], key: str) -> list[tuple[str, int, int, int | None]]:
+        return [(who["character_id"], who["place"], who["joined_seq"], who["left_seq"]) for who in chat[key]]
+
+    chat = client.get(path).json()
+    assert places(chat, "members") == [(group.first, 0, 0, None), (SECOND, 1, 0, None), (tessa, 2, 3, None)]
+    assert chat["past_members"] == []
+    write(engine, lambda c: conversation_repository.remove_member(c, group.conversation_id, SECOND))
+    for chat in (client.get(path).json(), row(client)):
+        assert places(chat, "members") == [(group.first, 0, 0, None), (tessa, 2, 3, None)]
+        assert places(chat, "past_members") == [(SECOND, 1, 0, 3)]
 
 
 def test_a_group_without_a_title_has_the_names_of_its_members(client: TestClient, engine: Engine) -> None:

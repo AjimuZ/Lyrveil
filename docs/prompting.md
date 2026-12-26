@@ -685,6 +685,10 @@ Chi c'è nel gruppo:
 - Dai del lei anche a Tessa.
 ```
 
+With two companions or more (P33.2) each identity is only its first sentence, cut at the end of a word to 200 characters
+(`IDENTITY_CHARS`), so the block does not grow with a paragraph for each character. A group of two keeps the whole
+identity.
+
 - **The history is one transcript.** Every message is `Nome: testo`, the replies of every member are character turns and
   the user's messages user turns. A day marker and `(vocale)` stand where they do in a private chat. The bytes do not
   depend on who answers, so with `mistral_v3_tekken`, which writes the history first, a change of speaker costs no more

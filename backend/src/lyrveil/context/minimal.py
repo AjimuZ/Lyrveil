@@ -1,15 +1,31 @@
-"""Prompt pieces shared by every prompt of a chat: the language names and the scenario block.
+"""Prompt pieces shared by every prompt of a chat: the language names, the end of a sentence and the scenario block.
 
 Since P04.5 lyrveil.context.builder composes the reply prompt and lyrveil.context.blocks renders its blocks; the
 structured tasks (extraction, summaries) read the names below too. The user every prompt names is the conversation's
 persona, lyrveil.domain.personas.ChatPersona (ADR 0048).
 """
 
+import re
 from collections.abc import Mapping
 
 # docs/prompting.md (Language resolution): the supported codes, by the name block 1 writes.
 LANGUAGE_NAMES = {"it": "italiano", "en": "inglese", "fr": "francese", "de": "tedesco", "es": "spagnolo"}
 NO_GENDER = "non_indicato"
+
+_SENTENCE_END = (".", "!", "?", "…")
+_FIRST_SENTENCE = re.compile(r".*?[.!?…](?=\s|$)", re.DOTALL)
+
+
+def ended(text: str) -> str:
+    """Returns `text` with a period, unless it ends a sentence already: every line of a template ends with one."""
+    return text if text.endswith(_SENTENCE_END) else f"{text}."
+
+
+def first_sentence(text: str) -> str:
+    """Returns the first sentence of `text` with its spacing collapsed, ending with sentence punctuation."""
+    flat = " ".join(text.split())
+    match = _FIRST_SENTENCE.match(flat)
+    return ended(match.group(0) if match else flat)
 
 
 def scenario_block(snapshot: Mapping[str, object] | None) -> str:

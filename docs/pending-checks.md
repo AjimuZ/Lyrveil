@@ -273,6 +273,14 @@ changed.
   like its character, only the one you called answers, and each voice is its own. Reload the page: the names stay. In
   the details and in the **Memory Studio** each one has its own memories and relationship. Then judge the wait for a
   whole round ([P23.10](roadmap.md#p23-group-conversations), [T-GRP-10](testing.md#group-chats)).
+- [ ] **Try a group of three, then one of six**, once **Nuova conversazione** can start them
+  ([P33.6](roadmap.md#p33-larger-groups)). Write "Come va?" three times, each time after the replies: two answer, the
+  one that wrote last and the one silent for longest, so everybody gets a turn. Write "Ragazzi, ci siete?": all of them
+  answer. Then "ci riesco a tutti i costi", and the things you usually say that hold "ragazzi", "tutti", "everyone" or
+  "guys": only two answer. Record "Come va?" and "Tessa, e tu?" with the name of one of them: the replies are the same
+  as written. Note the seconds from "Ragazzi, ci siete?" to the last of six replies, and whether you can tell who speaks
+  without reading the names. Decides whether the limit of six stays, and which words the two lists need
+  ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-13 and T-GRP-14](testing.md#group-chats)).
 
 ### Text models
 

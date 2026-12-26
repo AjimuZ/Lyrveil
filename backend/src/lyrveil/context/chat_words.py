@@ -9,7 +9,9 @@ so a rule written for one holds for the other.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from textwrap import shorten
 
+from lyrveil.context.minimal import first_sentence
 from lyrveil.domain.card import CharacterCard
 
 # ADR 0068: block 1's section on where the two are. The character and the user write to each other from their phones,
@@ -97,6 +99,9 @@ GROUP = ChatWords(
 )
 
 MEMBERS_HEADER = "Chi c'è nel gruppo:"
+# ADR 0120: with two companions or more, block 1 holds the first sentence of each identity, up to this many characters,
+# so that it does not grow with a paragraph for each member of a larger group.
+IDENTITY_CHARS = 200
 # The instruction that ends the last user turn of a group and gives the turn to the member.
 YOUR_TURN = "Adesso tocca a te, {first}: scrivi il tuo prossimo messaggio nel gruppo, senza mettere il nome davanti."
 YOUR_SPOKEN_TURN = (
@@ -154,22 +159,30 @@ def speakers(user: str, company: Sequence[CharacterCard]) -> tuple[str, ...]:
 
 
 def members_section(card: CharacterCard, company: Sequence[CharacterCard]) -> str:
-    """Returns the section of block 1 that tells `card` who else is in the group: name, age and narrative identity, and
-    nothing else of their cards. A member never reads what another one remembers, so the section says that it knows of
-    the others only this and what they write in the chat."""
+    """Returns the section of block 1 that tells `card` who else is in the group: name, age and narrative identity,
+    whole for one companion and in short for more (IDENTITY_CHARS), and nothing else of their cards. A member never
+    reads what another one remembers, so the section says that it knows of the others only this and what they write in
+    the chat."""
     names = [other.identity.first_name for other in company]
     them = listed(names, "e")
     return "\n".join(
         [
             MEMBERS_HEADER,
             *(
-                f"- {full_name(other)}, {other.identity.age} anni. {other.identity.narrative_identity}".rstrip()
+                f"- {full_name(other)}, {other.identity.age} anni. {_identity(other, short=len(company) > 1)}".rstrip()
                 for other in company
             ),
             f"- Di {them} sai solo questo e quello che {'scrive' if len(names) == 1 else 'scrivono'} qui.",
             f"- Dai del {card.communication.address_form} anche a {them}.",
         ]
     )
+
+
+def _identity(card: CharacterCard, *, short: bool) -> str:
+    text = card.identity.narrative_identity
+    if not short or not text.strip():
+        return text
+    return shorten(first_sentence(text), IDENTITY_CHARS, placeholder="…")
 
 
 def labelled(name: str, text: str) -> str:

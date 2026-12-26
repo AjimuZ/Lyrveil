@@ -16,7 +16,7 @@ from lyrveil.catalog import TextTemplate
 from lyrveil.consistency.state import RelationshipState
 from lyrveil.context.blocks import anchor, global_instructions, image_caption_line, state_lines
 from lyrveil.context.builder import HISTORY_BELOW_FLOOR, Assembly, ContextBuilder, ContextRequest
-from lyrveil.context.chat_words import Companion, members_section, speakers
+from lyrveil.context.chat_words import IDENTITY_CHARS, Companion, members_section, speakers
 from lyrveil.context.debug_mode import debug_line, debug_note
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.messages import Author, Message
@@ -135,6 +135,22 @@ def test_a_member_reads_of_another_only_the_name_the_age_and_the_identity() -> N
     assert "- Di Giulia e Nina sai solo questo e quello che scrivono qui." in members_section(
         CARDS[ELIO], [plain, CARDS[NINA]]
     )
+
+
+def test_with_two_companions_an_identity_is_its_first_sentence_and_not_a_long_one() -> None:
+    """T-GRP-13: block 1 does not grow with a paragraph for each member of a larger group (ADR 0120)."""
+    ada = other("Ada", None, "Disegna  carte nautiche. Vive sul porto e non dorme mai.")
+    ugo = other("Ugo", None, "Colleziona " + "mappe antiche e bussole, " * 20)
+    ivo = other("Ivo", None, "")
+    whole = members_section(CARDS[NINA], [ada]).split("\n")
+    assert whole[1] == "- Ada, 41 anni. Disegna  carte nautiche. Vive sul porto e non dorme mai."
+    _, first, second, third, *_ = members_section(CARDS[NINA], [ada, ugo, ivo]).split("\n")
+    assert first == "- Ada, 41 anni. Disegna carte nautiche."
+    identity = second.removeprefix("- Ugo, 41 anni. ")
+    assert identity.startswith("Colleziona mappe antiche")
+    assert identity.endswith("…")
+    assert IDENTITY_CHARS - 30 < len(identity) <= IDENTITY_CHARS
+    assert third == "- Ivo, 41 anni."
 
 
 def test_the_state_the_photo_and_a_spoken_reply_say_that_it_is_a_group() -> None:

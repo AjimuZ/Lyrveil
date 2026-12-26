@@ -3,7 +3,8 @@
 Status: accepted for building (2026-12-25), proposed 2026-12-24. The owner asked for the product before the
 measurement, which still decides whether groups stay as they are: see
 [Built before the measurement](#built-before-the-measurement)
-([P23](../roadmap.md#p23-group-conversations)). Supersedes: none.
+([P23](../roadmap.md#p23-group-conversations)). Supersedes: none. Amended by [ADR 0120](0120-larger-groups.md): up to
+six characters, who answers from three on, who is in the group, and scenarios.
 
 ## Context
 - P23 asks for one chat with two or three characters. Until P23.3 a chat had one character everywhere:
@@ -96,7 +97,8 @@ On 2026-12-25 the owner asked to build groups at once. The measurement does not 
   else does. If none passes, the owner chooses between new wording, groups for one text model alone, and removing them;
 - memory is built with the rest, so no group ever runs without it. The extraction and summary prompts of a one-to-one
   chat keep the same bytes, and a group adds its own lines. T-QLT-06 has 18 group windows, still to be run on a model;
-- a group has two members until a run with three passes: one constant, `MAX_MEMBERS`, holds the limit.
+- a group had two members until ADR 0120 raised the limit, before the run with three: one constant, `MAX_MEMBERS`, holds
+  it.
 
 What the design above left open:
 

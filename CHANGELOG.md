@@ -41,6 +41,10 @@ still not run.
   until you close the tab, and ends by itself when the world is archived or deleted. Written, not yet run.
 - A scenario has a **Persona** (P31.2, [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): who you are in
   it. **Nuova conversazione** finds it already chosen, and there you can change it. Written, not yet run.
+- Groups of up to six characters (P33.2, [ADR 0120](docs/decisions/0120-larger-groups.md)). From three on, two answer
+  each message: the one who wrote last and the one silent for longest. Call somebody by name and only they answer; write
+  "ragazzi", "ciao a tutti" or "hi everyone" and everybody does, by voice too. For now only the API starts one with more
+  than two characters and changes who answers: the app follows. Written, not yet run.
 - A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on
   **Foto proposte dal personaggio** in **Impostazioni**: now and then, when you stop writing and there is something to
   see in what you were speaking of, the chat asks whether you want it. Only a yes draws it: **Sì**, or a message that
@@ -63,7 +67,7 @@ still not run.
   foto" brings one photo, from one of them. A name and a picture tell who writes. Each has its own memories, its own
   relationship with you and its own voice, and the details and the **Memory Studio** show them apart. In a group nobody
   writes to you first and there is no scenario. How well the text models keep two characters apart has not been measured
-  yet, so for now a group has two at most. Written, not yet run.
+  yet. Written, not yet run.
 - `scripts\lyrveil.cmd test quality Extraction group` measures what a group leaves in the memory (T-QLT-06): 18 windows
   of a chat with two characters, with a target for the words of one character kept as a fact about you or about the
   other. Written, not yet run.
