@@ -85,6 +85,30 @@
             <ob-icon name="chevron-down" [size]="18" />
           </span>
         </div>
+        @if (personas().length > 0) {
+          <div class="ob-field">
+            <label class="ob-field__label" for="scenario-persona">{{ 'scenarios.persona' | t }}</label>
+            <span class="ob-select">
+              <select
+                id="scenario-persona"
+                aria-describedby="scenario-persona-hint"
+                (change)="personaId.set(valueOf($event))"
+              >
+                <option value="" [selected]="personaId() === ''">{{ 'scenarios.personaDefault' | t }}</option>
+                @for (persona of personas(); track persona.id) {
+                  <option [value]="persona.id" [selected]="persona.id === personaId()">{{ persona.name }}</option>
+                }
+                @if (archivedPersonaId(); as archived) {
+                  <option [value]="archived" [selected]="archived === personaId()">
+                    {{ 'scenarios.personaArchived' | t }}
+                  </option>
+                }
+              </select>
+              <ob-icon name="chevron-down" [size]="18" />
+            </span>
+            <p class="ob-field__hint" id="scenario-persona-hint">{{ 'scenarios.personaHint' | t }}</p>
+          </div>
+        }
         <div class="ob-field">
           <label class="ob-field__label" for="scenario-language">{{ 'scenarios.language' | t }}</label>
           <span class="ob-select">

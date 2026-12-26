@@ -462,12 +462,14 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 /scenarios/{id}/unarchive` and `DELETE /scenarios/{id}`.
 
 - A scenario answers `{"id", "title", "description", "setting", "opening_message", "character_id", "language",
-  "status", "created_at", "updated_at"}`. `character_id` null means any character; `language` null inherits;
-  `status` is `active` or `archived`.
+  "status", "created_at", "updated_at", "persona_id"}`. `character_id` null means any character; `language` null
+  inherits; `persona_id` is the persona that a new chat starts with, null for the default one; `status` is `active` or
+  `archived`.
 - `POST` answers `201` and `PUT` replaces every editable field (`title`, `description`, `setting`, `opening_message`,
-  `character_id`, `language`; a field left out takes its default). The title is trimmed and must not be blank (`422
-  VALIDATION_ERROR`); the limits are 200 characters for the title and 2000 for each other text. A text that describes a
-  minor is `422 CONTENT_POLICY_BLOCKED` naming the field. An unknown `character_id` is `404`.
+  `character_id`, `language`, `persona_id`; a field left out takes its default). The title is trimmed and must not be
+  blank (`422 VALIDATION_ERROR`); the limits are 200 characters for the title and 2000 for each other text. A text that
+  describes a minor is `422 CONTENT_POLICY_BLOCKED` naming the field. An unknown `character_id` or `persona_id` is
+  `404`.
 - `GET` takes `status` (default `active`), `character_id` (the scenarios for that character and those for any
   character) and `q` (every word must appear in the title, description, setting or opening message; case and accents
   ignored). Newest change first.
@@ -491,15 +493,16 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 
 Delivered in P02.5a: `GET` and `POST /conversations`, `GET`, `PATCH` and `DELETE /conversations/{id}`, and `undelete`,
 which [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md) removed (see below). `GET` takes `status`
-(default `active`), `character_id` and `q`. A deleted chat answers `404` everywhere. `POST` answers
-`201`, `404` for an unknown character and `409` for an archived character. Since P03.7a a `scenario_id` is accepted: `404`
-for an unknown scenario, `409` for an archived scenario or one made for another character. The conversation stores a
-copy of the scenario, takes its language when the body gives none, and a non-empty opening message becomes its first
-message, written by the character. A row also holds `scenario_id` (null once the scenario is deleted) and
-`scenario_title` (from the copy). A character can have any number of conversations; `GET /conversations?character_id=`
-lists them all. A row holds `avatar_url`, the thumbnail route of the character's primary avatar (null while it has none),
-and lacked the last message and the activity flag until P07.6. These routes are not
-in `backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
+(default `active`), `character_id` and `q`. A deleted chat answers `404` everywhere. `POST` answers `201`, `404` for an
+unknown character and `409` for an archived character. Since P03.7a a `scenario_id` is accepted: `404` for an unknown
+scenario, `409` for an archived scenario or one made for another character. The conversation stores a copy of the
+scenario, takes its language when the body gives none, and a non-empty opening message becomes its first message,
+written by the character. Since P31.2 that message holds the first name of the character for `{{char}}` and the name of
+the chat's persona for `{{user}}`; the copy keeps the text as written. A row also holds `scenario_id` (null once the
+scenario is deleted) and `scenario_title` (from the copy). A character can have any number of conversations; `GET
+/conversations?character_id=` lists them all. A row holds `avatar_url`, the thumbnail route of the character's primary
+avatar (null while it has none), and lacked the last message and the activity flag until P07.6. These routes are not in
+`backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
 
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): definitive deletion and the
 debug mode.

@@ -13,6 +13,7 @@ from sqlalchemy import Connection, Engine
 
 from lyrveil.consistency.checks import fold
 from lyrveil.consistency.written_language import READ_MESSAGES, written_language
+from lyrveil.domain.card_placeholders import render_text
 from lyrveil.domain.conversations import (
     MAX_MEMBERS,
     CharacterRef,
@@ -205,7 +206,8 @@ class ConversationService:
         the user included; else ValidationFailedError.
 
         With a `scenario_id` the conversation stores a copy of the scenario (Scenario.snapshot) and a copy of its world
-        links (ADR 0049), and a non-empty opening message becomes its first message, written by the character.
+        links (ADR 0049), and a non-empty opening message becomes its first message, written by the character, with
+        `{{char}}` and `{{user}}` replaced by the names of the character and of the persona.
 
         The conversation's persona is fixed here (ADR 0048): `persona_id`, else the scenario's persona, else the
         default one. `persona_note` (up to MAX_NOTE_CHARS) is what the character knows of the user at the start; it
@@ -250,7 +252,10 @@ class ConversationService:
                 # ADR 0049: the conversation keeps its own copy of the scenario's world links from here on.
                 lore_repository.copy_scenario_links(connection, scenario.id, conversation_id, now, new_id)
             if scenario is not None and scenario.opening_message:
-                _write_opening_message(connection, conversation_id, character.id, scenario.opening_message, now)
+                persona = persona_repository.get(connection, chosen_persona)
+                assert persona is not None, "the persona of a new chat was just read"
+                opening = render_text(scenario.opening_message, character.first_name, persona.name)
+                _write_opening_message(connection, conversation_id, character.id, opening, now)
             created = repository.get(connection, conversation_id)
             assert created is not None
             return created

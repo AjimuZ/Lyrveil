@@ -7,7 +7,9 @@ import { expect, test } from '@playwright/test';
 
 import { bubble, openChat, startChatWithNewCharacter, uniqueName } from '../support/chats.mjs';
 
-const OPENING = 'Hai fatto tardi, pensavo non venissi più.';
+/** The opening message of the scenario, and what the chat with `name` shows of it. */
+const OPENING = 'Sono {{char}}, qui piove da un\'ora. Tu dove sei?';
+const openingOf = (name) => OPENING.replace('{{char}}', name);
 
 function card(page, title) {
   return page.getByRole('listitem').filter({ hasText: title });
@@ -82,7 +84,7 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await dialog.getByRole('button', { name: 'Inizia conversazione' }).click();
   await expect(dialog).toBeHidden();
   await openChat(page, name);
-  await expect(bubble(page, OPENING)).toBeVisible();
+  await expect(bubble(page, openingOf(name))).toBeVisible();
 
   // Archive moves the scenario to its tab; delete asks first and leaves the running chat alone.
   await page.getByRole('link', { name: 'Scenari', exact: true }).click();
@@ -96,7 +98,7 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
 
   await page.goto('/chats');
   await openChat(page, name);
-  await expect(bubble(page, OPENING)).toBeVisible();
+  await expect(bubble(page, openingOf(name))).toBeVisible();
 });
 
 test('on a phone Storie switches between the scenarios and the worlds, and a world counts its entries', async ({ page }) => {

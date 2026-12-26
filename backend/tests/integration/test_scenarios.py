@@ -1,9 +1,11 @@
 """Checks scenarios and several conversations per character through the API on a real database (P03.7a).
 
-Covers the scenario CRUD, a conversation started from a scenario, and that one conversation's context never holds
-another's (the integration half of T-CON-02; the full test follows in P04).
+Covers the scenario CRUD, a conversation started from a scenario, with the names in its opening message (T-LOR-17),
+and that one conversation's context never holds another's (the integration half of T-CON-02; the full test follows in
+P04).
 """
 
+import json
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -32,7 +34,7 @@ LIGHTHOUSE = {
     "title": "Sera al faro",
     "description": "Una sera di pioggia al faro vecchio.",
     "setting": "Una scogliera battuta dal vento.",
-    "opening_message": "Hai fatto tardi, ormai pensavo non venissi più.",
+    "opening_message": "Sono arrivata da un'ora, qui c'è una nebbia che non ti dico. Tu dove sei?",
 }
 
 
@@ -149,6 +151,32 @@ def test_a_conversation_starts_from_a_scenario_and_keeps_its_own_copy(client: Te
     client.delete(f"{API}/scenarios/{scenario['id']}")
     after = client.get(f"{API}/conversations/{chat['id']}").json()
     assert (after["scenario_id"], after["scenario_title"]) == (None, "Sera al faro")
+
+
+def test_the_opening_message_holds_the_names_and_the_scenario_keeps_its_placeholders(
+    client: TestClient, engine: Engine
+) -> None:
+    character_id = add_character(engine, "Alba")
+    marco, sara = (client.post(f"{API}/personas", json={"name": name}).json()["id"] for name in ("Marco Rossi", "Sara"))
+    written = "Ciao {{user}}, sono {{ Char }}. Hai con te la {{mappa}}?"
+    scenario = make_scenario(client, opening_message=written, persona_id=marco)
+
+    def opening_of(chat: dict[str, Any]) -> str:
+        [message] = client.get(f"{API}/conversations/{chat['id']}/messages").json()["items"]
+        content: str = message["content"]
+        return content
+
+    chat = start_chat(client, character_id, scenario_id=scenario["id"])
+    assert opening_of(chat) == "Ciao Marco Rossi, sono Alba. Hai con te la {{mappa}}?"
+    chosen = start_chat(client, character_id, scenario_id=scenario["id"], persona_id=sara)
+    assert opening_of(chosen) == "Ciao Sara, sono Alba. Hai con te la {{mappa}}?", "the chat's own persona"
+
+    with engine.connect() as connection:
+        stored = connection.execute(
+            text("SELECT scenario_snapshot_json FROM conversations WHERE id = :id"), {"id": chat["id"]}
+        ).scalar_one()
+    assert json.loads(stored)["opening_message"] == written
+    assert client.get(f"{API}/scenarios/{scenario['id']}").json()["opening_message"] == written
 
 
 def test_a_scenario_cannot_start_a_conversation_when_it_is_missing_archived_or_for_another_character(

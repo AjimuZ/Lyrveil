@@ -2056,7 +2056,7 @@ AC-24 in a manual run (P12.EXIT-HW) are pending.
 | T-LOR-14 | The proposal of the text model for a world: at most 8 entries; one that is refused, repeated or without a keyword is left out and counted; one repair; nothing is saved by the job | Unit, integration | P31 |
 | T-LOR-15 | A world and its entries are saved together or not at all, and the proposals leave the job table after a day | Integration | P31 |
 | T-LOR-16 | The proposal in the app: corrected, removed and added entries, more entries for a world that exists, a second request, a reload | Unit, E2E | P31 |
-| T-LOR-17 | A scenario from a description fills only the empty fields and keeps the rule of the phone; its opening message holds no placeholder once a chat starts | Unit, integration | P31 |
+| T-LOR-17 | A scenario from a description fills only the empty fields and keeps the rule of the phone; its opening message holds no placeholder once a chat starts, and the form keeps its persona. The opening message in `backend/tests/integration/test_scenarios.py` and `tests/e2e/specs/scenarios.spec.mjs`, the persona in `scenarios-screen.spec.ts` | Unit, integration, E2E | P31 |
 
 ### Sound effects
 

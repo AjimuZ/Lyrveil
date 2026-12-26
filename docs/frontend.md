@@ -1215,7 +1215,7 @@ save-as-avatar (an avatar is chosen from the profile's avatar tools).
 
 ### 7. Scenarios
 
-List with search, edit form (title, description, setting, opening message, optional character, language) and archive. **Inizia conversazione** opens the new chat picker. A note says that existing conversations keep their copy.
+List with search, edit form (title, description, setting, opening message, optional character, persona, language) and archive. **Inizia conversazione** opens the new chat picker. A note says that existing conversations keep their copy.
 
 Delivered in P03.7a (`features/scenarios/`): the route `/scenarios` loads `scenarios-screen.ts`. **Nuovo scenario** opens
 the form above the list (the title is required; a refusal of the server, such as a text about a minor, stays on the form
@@ -1233,6 +1233,12 @@ character and language, the setting in an inset, an excerpt of the description a
 and `lyr-stories-switch` (`core/shell/stories-switch.ts`) sits under the title: a navigation named **Storie** with
 **Scenari** and **Mondi**, the two real destinations of the bottom bar's **Storie** item, the current one marked
 `aria-current="page"`. Wider layouts list both in the navigation, so the switch is hidden there.
+
+Since P31.2 the form has **Persona**: **Quella predefinita** or one of the active personas, which the new chat picker
+then finds already chosen. A scenario that names an archived persona shows **Persona archiviata** and keeps it until
+another one is chosen; when the personas cannot be read the choice is left out and a save sends back the persona that
+was there. The hint of **Messaggio iniziale** asks for a message written from the phone
+([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)). Tests: `scenarios-screen.spec.ts`.
 
 ### 8. General settings
 
@@ -1547,8 +1553,8 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   many conversations use it; its actions are **Modifica**, **Rendi predefinita** (an active persona that is not the
   default), **Archivia** or **Ripristina**, and **Elimina** with an inline confirmation. The default persona offers
   neither archive nor delete, and a persona with a conversation offers no delete. Since P13.5 the **Impostazioni** hub
-  shows the default persona and links here; since P13.6 the navigation no longer does. Not delivered: a **Persona** choice
-  on the scenario form (the API takes `persona_id` for scenarios; the screen does not send it).
+  shows the default persona and links here; since P13.6 the navigation no longer does. The scenario form has a
+  **Persona** choice since P31.2 ([Scenarios](#7-scenarios)).
 - The new-chat picker has **Persona** (the active personas only, so an archived one never shows) and **Cosa sa di te
   all'inizio** (up to 600 characters, optional). The persona is the chosen scenario's when that scenario names an
   offered one, otherwise the default; choosing another scenario moves it until the user picks a persona by hand. The

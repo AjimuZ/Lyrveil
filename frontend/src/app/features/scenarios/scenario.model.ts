@@ -31,6 +31,7 @@ export interface ScenarioFields {
   readonly opening_message: string;
   readonly character_id: string | null;
   readonly language: string | null;
+  readonly persona_id: string | null;
 }
 
 /** The limits the server enforces (backend `lyrveil.domain.scenarios`). */

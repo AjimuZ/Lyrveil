@@ -28,6 +28,7 @@ const FIELDS: ScenarioFields = {
   opening_message: 'Ciao',
   character_id: null,
   language: null,
+  persona_id: 'p1',
 };
 
 const isList = (request: { url: string }): boolean => request.url === '/api/v1/scenarios';

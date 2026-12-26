@@ -22,6 +22,8 @@ still not run.
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
   voice message, while you record, or for what you have already seen. **Effetti sonori** in **Impostazioni** switches
   them off and sets their volume, for each browser, and **Prova i suoni** plays two of them. Written, not yet run.
+- A scenario has a **Persona** (P31.2, [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): who you are in
+  it. **Nuova conversazione** finds it already chosen, and there you can change it. Written, not yet run.
 - A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on
   **Foto proposte dal personaggio** in **Impostazioni**: now and then, when you stop writing and there is something to
   see in what you were speaking of, the chat asks whether you want it. Only a yes draws it: **Sì**, or a message that
@@ -779,6 +781,10 @@ still not run.
 
 ### Fixed
 
+- The first message of a chat that starts from a scenario holds the names, yours and the character's, where the scenario
+  says `{{user}}` and `{{char}}` (P31.2). Before, the chat showed those words. Messages already there stay as they are.
+  Written, not yet run.
+- Saving the form of a scenario no longer removes the persona it was made for (P31.2). Written, not yet run.
 - With the log level `DEBUG`, the backend no longer writes the text inside an uploaded picture (EXIF) in its log.
   Written, not yet run.
 - A grey picture with 16 bits a pixel is no longer uploaded as an almost white one. Written, not yet run.
