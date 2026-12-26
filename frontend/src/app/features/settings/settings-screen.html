@@ -99,6 +99,60 @@
           </li>
           <li>
             <label class="ob-list-row">
+              <span class="ob-icon-tile ob-icon-tile--pink"><ob-icon name="volume-2" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label" id="settings-sounds">{{ 'settings.sounds.label' | t }}</span>
+                <span class="ob-list-row__sublabel" id="settings-sounds-hint">{{ 'settings.sounds.hint' | t }}</span>
+              </span>
+              <input
+                class="ob-switch"
+                type="checkbox"
+                role="switch"
+                aria-labelledby="settings-sounds"
+                aria-describedby="settings-sounds-hint"
+                [checked]="sounds.on()"
+                (change)="toggleSounds($event)"
+              />
+            </label>
+            @if (soundsRefused()) {
+              <p class="error action-error" role="alert">{{ 'settings.sounds.refused' | t }}</p>
+            }
+          </li>
+          @if (sounds.on()) {
+            <li>
+              <div class="ob-list-row">
+                <span class="ob-icon-tile"><ob-icon name="sliders-horizontal" /></span>
+                <span class="ob-list-row__body">
+                  <label class="ob-list-row__label" for="settings-sound-volume">{{ 'settings.sounds.volume' | t }}</label>
+                  <span class="ob-list-row__sublabel" id="settings-sound-volume-hint">
+                    {{ 'settings.sounds.volumeHint' | t }}
+                  </span>
+                </span>
+                <span class="ob-select volume">
+                  <select
+                    id="settings-sound-volume"
+                    aria-describedby="settings-sound-volume-hint"
+                    (change)="changeSoundVolume($event)"
+                  >
+                    @for (option of soundVolumes; track option) {
+                      <option [value]="option" [selected]="option === sounds.volume()">
+                        {{ soundVolumeNames[option] | t }}
+                      </option>
+                    }
+                  </select>
+                  <ob-icon name="chevron-down" [size]="18" />
+                </span>
+              </div>
+              <p class="try">
+                <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="sounds.sample()">
+                  <ob-icon name="play" [size]="16" />
+                  {{ 'settings.sounds.try' | t }}
+                </button>
+              </p>
+            </li>
+          }
+          <li>
+            <label class="ob-list-row">
               <span class="ob-icon-tile ob-icon-tile--amber"><ob-icon name="clock" /></span>
               <span class="ob-list-row__body">
                 <span class="ob-list-row__label" id="settings-real-time">{{ 'settings.realTime.label' | t }}</span>

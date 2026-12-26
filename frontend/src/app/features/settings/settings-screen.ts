@@ -14,6 +14,8 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
+import { SoundEffects } from '../../core/audio/sound-effects';
+import { SOUND_VOLUMES, SoundVolume, isSoundVolume } from '../../core/audio/sound-recipes';
 import { INTERFACE_LANGUAGES, InterfaceLanguage, isInterfaceLanguage } from '../../core/i18n/language';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
@@ -53,6 +55,12 @@ const TEXT_SIZE_NAMES = {
   larger: 'settings.textSize.larger',
 } as const satisfies Record<TextSizeStep, TextKey>;
 
+const SOUND_VOLUME_NAMES = {
+  low: 'settings.sounds.low',
+  normal: 'settings.sounds.normal',
+  high: 'settings.sounds.high',
+} as const satisfies Record<SoundVolume, TextKey>;
+
 const VOICE_REPLIES_TEXT = {
   never: { name: 'settings.voiceReplies.never', hint: 'settings.voiceReplies.neverHint' },
   mirror: { name: 'settings.voiceReplies.mirror', hint: 'settings.voiceReplies.mirrorHint' },
@@ -66,7 +74,8 @@ const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
  * The hub of `/settings`, laid out as a settings list. A card shows the default persona (from `GET /personas`; there is
  * always exactly one) with the link to **Le tue persone**. **Generali** has the interface language of this browser (Italian
  * or English, ADR 0059; a change reloads the app in it), **Dimensione dei messaggi** with a sample under it, also of this
- * browser, the **Tempo reale** switch (`chat.real_time`, ADR 0061), the
+ * browser, the **Effetti sonori** switch, of this browser too, with their volume and a sample under it while it is on (ADR
+ * 0121), the **Tempo reale** switch (`chat.real_time`, ADR 0061), the
  * **Messaggi spontanei** switch (`proactive.enabled`, ADR 0086) with **Massimo al giorno** under it while it is on, the
  * **Foto su richiesta** switch (`images.auto_detect_requests`), the **Foto proposte dal personaggio** switch
  * (`images.contextual_enabled`, ADR 0117) and the **Modalità diagnostica** switch: the keys `PATCH /settings` accepts.
@@ -96,6 +105,7 @@ export class SettingsScreen implements OnInit, OnDestroy {
   private readonly translator = inject(Translator);
   private readonly languageSwitch = inject(LanguageSwitch);
   protected readonly textSize = inject(TextSize);
+  protected readonly sounds = inject(SoundEffects);
   private latestPersonaRead = 0;
 
   protected readonly persona = signal<Persona | null>(null);
@@ -136,6 +146,10 @@ export class SettingsScreen implements OnInit, OnDestroy {
   protected readonly textSizeNames = TEXT_SIZE_NAMES;
   /** True after the browser refused to store the size of the messages, which lasts until a reload. */
   protected readonly textSizeRefused = signal(false);
+  protected readonly soundVolumes = SOUND_VOLUMES;
+  protected readonly soundVolumeNames = SOUND_VOLUME_NAMES;
+  /** True after the browser refused to store the switch or the volume of the sounds, which then lasts until a reload. */
+  protected readonly soundsRefused = signal(false);
 
   constructor() {
     // No event tells what the speech service can do: it is asked at the start, and when a model of it comes or goes.
@@ -205,6 +219,24 @@ export class SettingsScreen implements OnInit, OnDestroy {
     const chosen = (event.target as HTMLSelectElement).value;
     if (isTextSizeStep(chosen)) {
       this.textSizeRefused.set(!this.textSize.choose(chosen));
+    }
+  }
+
+  /** Switches the sound effects of this browser at once. Switched on, they are heard, so the user knows what they are. */
+  protected toggleSounds(event: Event): void {
+    const { checked } = event.target as HTMLInputElement;
+    this.soundsRefused.set(!this.sounds.turn(checked));
+    if (checked) {
+      this.sounds.sample();
+    }
+  }
+
+  /** Applies the chosen volume at once and lets the user hear it. */
+  protected changeSoundVolume(event: Event): void {
+    const chosen = (event.target as HTMLSelectElement).value;
+    if (isSoundVolume(chosen)) {
+      this.soundsRefused.set(!this.sounds.setVolume(chosen));
+      this.sounds.sample();
     }
   }
 

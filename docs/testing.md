@@ -2065,7 +2065,7 @@ AC-24 in a manual run (P12.EXIT-HW) are pending.
 | T-SND-01 | The recipes are short, quiet and in range (`sound-recipes.spec.ts`). One sound for a burst, never two together; none in a hidden page but for another chat, before the first touch, late, or for what a page finds when it is back, but the failure of a message sent then; the switch, the volume, another tab, a browser without audio or storage (`sound-effects.spec.ts`). None over a voice message (`voice-player.spec.ts`) or while the microphone is asked for or open (`voice-recorder.spec.ts`) | Unit | P34 |
 | T-SND-02 | What the open chat sounds like: a message sent, tried again or failed, a reply once, a photo, one reply for each round of a group, an offered photo; nothing for the history, for a recording that waited before the chat opened, for an older page, an edit, a repeated event or what the user stops | Unit | P34 |
 | T-SND-03 | A message in another chat: the count that grew and never the first one, a round once, a hidden page on a computer and on a phone, one tab of the browser | Unit | P34 |
-| T-SND-04 | The switch, the volume and the sample in **Impostazioni**, and in the browser with an audio that only writes down the notes: a message, its reply and a failure once, nothing after a reload, silence with the switch off | Unit, E2E | P34 |
+| T-SND-04 | The switch, the volume and the sample in **Impostazioni**, without a request (`settings-screen.spec.ts`), and in the browser with an audio that only writes down the notes: a message, its reply and a failure once, nothing after a reload, silence with the switch off | Unit, E2E | P34 |
 
 ## Acceptance
 

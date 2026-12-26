@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { SoundEffects } from '../../core/audio/sound-effects';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { TextSize } from '../../core/shell/text-size';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
@@ -198,7 +199,7 @@ describe('SettingsScreen', () => {
       ['en', 'en', 'English'],
     ]);
     expect(menu?.value).toBe('it');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(9);
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(11);
     for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Info']) {
       expect(text()).not.toContain(missing);
     }
@@ -255,6 +256,43 @@ describe('SettingsScreen', () => {
 
     menu.value = 'small';
     menu.dispatchEvent(new Event('change'));
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('vale finché non ricarichi la pagina');
+  });
+
+  it('switches the sound effects of this browser and lets the user hear them, without a request (T-SND-04)', async () => {
+    const effects = TestBed.inject(SoundEffects);
+    const sample = vi.spyOn(effects, 'sample');
+    await open();
+    const volumeMenu = (): HTMLSelectElement | null => root.querySelector('select#settings-sound-volume');
+    const button = (): HTMLButtonElement | undefined =>
+      [...root.querySelectorAll('button')].find((found) => found.textContent?.trim() === 'Prova i suoni');
+    const toggle = switchNamed('settings-sounds');
+    expect(root.querySelector('#settings-sounds')?.textContent).toBe('Effetti sonori');
+    expect([toggle.checked, toggle.disabled, volumeMenu()?.value]).toEqual([true, false, 'normal']);
+    button()?.click();
+    expect(sample).toHaveBeenCalledOnce();
+
+    toggle.click();
+    await settle();
+    expect([effects.on(), volumeMenu(), button()]).toEqual([false, null, undefined]);
+    expect(sample).toHaveBeenCalledOnce();
+    toggle.click();
+    await settle();
+    expect(sample).toHaveBeenCalledTimes(2);
+
+    const menu = volumeMenu();
+    if (menu === null) {
+      throw new Error('no volume menu');
+    }
+    expect([...menu.options].map((option) => option.textContent?.trim())).toEqual(['Basso', 'Normale', 'Alto']);
+    menu.value = 'low';
+    menu.dispatchEvent(new Event('change'));
+    await settle();
+    expect([effects.volume(), sample.mock.calls.length, root.querySelector('[role="alert"]')]).toEqual(['low', 3, null]);
+
+    vi.spyOn(effects, 'turn').mockReturnValue(false);
+    toggle.click();
     await settle();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('vale finché non ricarichi la pagina');
   });
@@ -349,6 +387,7 @@ describe('SettingsScreen', () => {
       await open();
       const switches = root.querySelectorAll('section[aria-labelledby="settings-general"] input[role="switch"]');
       expect(Array.from(switches).map((item) => item.getAttribute('aria-labelledby'))).toEqual([
+        'settings-sounds',
         'settings-real-time',
         'settings-proactive',
         'settings-photo-requests',

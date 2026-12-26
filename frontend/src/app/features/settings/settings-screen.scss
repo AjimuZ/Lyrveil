@@ -139,10 +139,20 @@
   }
 }
 
+// The button that plays the sounds, under their volume.
+.try {
+  margin: 0 var(--ob-sp-4) var(--ob-sp-3);
+}
+
 // The language and text size menus sit at the row's end, as wide as the longest option.
 .language {
   flex: none;
   inline-size: 9.5rem;
+}
+
+.volume {
+  flex: none;
+  inline-size: 7.5rem;
 }
 
 .cap {

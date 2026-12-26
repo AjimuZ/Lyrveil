@@ -108,7 +108,7 @@ one was `/settings/data`, and the placeholder is removed.
 | RxJS | Only at the HTTP and WebSocket boundaries. |
 | Effects | Only for DOM work and external sync, not for derived state. Derived state uses `computed` or `linkedSignal`. |
 | Forms | Signal Forms for the Creator, scenarios, settings and memory editing. |
-| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted; an unsent recording is never written there), the size of the messages, and the Creator draft. All reads and writes tolerate failure. |
+| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted; an unsent recording is never written there), the size of the messages, the switch and the volume of the sound effects, and the Creator draft. All reads and writes tolerate failure. |
 
 The server is the source of truth. A store applies events optimistically and reloads through REST after `resync.required`.
 
@@ -1218,11 +1218,15 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
   browser (`core/shell/text-size.ts`): it applies at once to the bubbles, the editor of a message and the composer
   ([Typography](design-system.md#typography)), before the first screen at the next start, and a chat measures its rows
   when it opens, so a long one ([ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)) holds no
-  height of another size; the **Tempo reale** switch,
+  height of another size; since P34 **Effetti sonori**, a switch for this browser too, on at first ([Sound](#sound)),
+  and under it while it is on **Volume degli effetti** (**Basso**, **Normale**, **Alto**) and **Prova i suoni**, which
+  plays the sounds of a message that goes and of one that comes. Switching them on and a new volume play the same
+  sample; the **Tempo reale** switch,
   `chat.real_time`, on by default ([ADR 0061](decisions/0061-real-time-on-by-default.md)); since P07.7 the
   **Messaggi spontanei** switch, `proactive.enabled`, off by default, and under it while it is on **Massimo al giorno**,
   1 to 24, `proactive.max_per_day_global` ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md));
-  and the **Modalità diagnostica** switch, `app.diagnostic_mode`. These are keys of `PATCH /settings`.
+  and the **Modalità diagnostica** switch, `app.diagnostic_mode`. From **Tempo reale** on they are keys of
+  `PATCH /settings`.
   `AppSettingsStore`
   (`app-settings-store.ts`) reads `GET /settings`; a change shows at once, the switch is `aria-disabled` and refuses
   another change until the server answers (never natively disabled then, so the keyboard focus stays on it), and a

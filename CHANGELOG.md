@@ -11,11 +11,15 @@ an entry says "not yet run", the test was written and had not run then. The auto
 on 2026-12-25 with stand-ins for the models
 ([record](docs/verification/2026-12-25-automated-levels.md)), and those of P29 and P30 on 2026-12-26
 ([P29](docs/verification/2026-12-26-look-from-a-picture.md),
-[P30](docs/verification/2026-12-26-photo-that-the-character-offers.md)). For P07.7, P07.8 and P21 to P30, the tests that
-need Docker on Windows or the graphics card, and the app with the real models, have still not run.
+[P30](docs/verification/2026-12-26-photo-that-the-character-offers.md)). The tests of P34 have not run yet. For P07.7,
+P07.8 and P21 to P30, the tests that need Docker on Windows or the graphics card, and the app with the real models, have
+still not run.
 
 ### Added
 
+- Sound effects (P34, [ADR 0121](docs/decisions/0121-sound-effects.md)). **Effetti sonori** in **Impostazioni** switches
+  them on and off and sets their volume, for each browser, and **Prova i suoni** plays two of them. Written, not yet
+  run.
 - A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on
   **Foto proposte dal personaggio** in **Impostazioni**: now and then, when you stop writing and there is something to
   see in what you were speaking of, the chat asks whether you want it. Only a yes draws it: **Sì**, or a message that
