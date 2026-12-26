@@ -45,6 +45,8 @@ test('an avatar is uploaded, cropped and made primary, and the conversation list
 
   await page.goto(`/characters/${id}`);
   await expect(page.getByText('Questo personaggio non ha ancora un avatar.')).toBeVisible();
+  // T-CHR-22: the notice of ADR 0018 is there before a file is chosen.
+  await expect(page.getByText('Carica solo immagini che hai il diritto di usare.')).toBeVisible();
 
   // A refused file shows the catalog text of its error code.
   await page.getByLabel("Scegli un'immagine").setInputFiles({

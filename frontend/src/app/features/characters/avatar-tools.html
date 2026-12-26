@@ -34,9 +34,11 @@
     class="ob-input"
     type="file"
     accept="image/png,image/jpeg,image/webp"
+    aria-describedby="avatar-rights"
     [disabled]="busy()"
     (change)="choose($event)"
   />
+  <p class="note" id="avatar-rights">{{ 'picture.rights' | t }}</p>
 
   @if (pending(); as chosen) {
     <div class="panel" role="group" aria-labelledby="avatar-preview-title">

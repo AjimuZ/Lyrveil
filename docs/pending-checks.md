@@ -574,9 +574,9 @@ twice, and with both your usual model and Rocinante X where the line says **both
   drawn, then reload the page. It goes on by itself, with nothing lost. **Annulla** stops the drawing, and
   **Scarta la bozza** starts again from the question ([P28.3](roadmap.md#p28-a-character-from-a-few-words),
   [T-CHR-19](testing.md#character-creator)).
-- [ ] **A picture of your own, and no picture.** **Carica un'immagine** and save: it is the avatar. Save another character
-  while its portrait is still being drawn: its page draws an avatar by itself. With no image model on the PC the card
-  still saves, and the page says what is missing ([P28.3](roadmap.md#p28-a-character-from-a-few-words)).
+- [ ] **A picture of your own, and no picture.** **Carica un'immagine come ritratto** and save: it is the avatar. Save
+  another character while its portrait is still being drawn: its page draws an avatar by itself. With no image model on
+  the PC the card still saves, and the page says what is missing ([P28.3](roadmap.md#p28-a-character-from-a-few-words)).
 - [ ] **A look changed by hand.** Change the hair in **Aspetto** and save, with nobody chatting. After a few minutes a
   new picture has the new hair, and a tag you chose by hand is still there
   ([P28.1](roadmap.md#p28-a-character-from-a-few-words)).

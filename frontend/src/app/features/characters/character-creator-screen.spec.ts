@@ -497,6 +497,13 @@ describe('CharacterCreatorScreen', () => {
     await arrive();
   });
 
+  it('says which pictures may be uploaded, beside the button that takes one (T-CHR-22)', () => {
+    const upload = button("Carica un'immagine come ritratto");
+    const notice = root.querySelector(`#${upload.getAttribute('aria-describedby')}`);
+    expect(notice?.textContent).toContain('Carica solo immagini che hai il diritto di usare.');
+    expect(notice?.textContent).toContain('Non usare foto di persone reali senza il loro consenso.');
+  });
+
   it('draws the portrait of a card written by hand once it has a name, an adult age and a valid look', async () => {
     expect(button('Disegna il ritratto').disabled).toBe(true);
     await type('#creator-first-name', 'Alba');

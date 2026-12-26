@@ -322,7 +322,9 @@ character is saved with the tags its picture shows. A text that the user rewrote
 | Primary | `POST .../primary`. A partial unique index enforces one. |
 
 Uploads show this note: "Carica solo immagini che hai il diritto di usare. Non usare foto di persone reali senza il loro
-consenso."
+consenso." Promised by [ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md), it is on the page
+since P29.2, below the file choice of the avatar tools and below **Carica un'immagine come ritratto** of a new
+character.
 
 Delivered in P03.4a, backend only (`lyrveil.media`, `CharacterAssetService`, revision `0008`): upload, crop, variants,
 thumbnails, primary and delete, with the checks of [Security](security.md#input-validation). An upload keeps its own
@@ -333,7 +335,7 @@ becomes primary only through `POST .../primary`, which clears the previous one i
 `character_visual_profiles.primary_avatar_asset_id` in step. A crop takes a rectangle inside the image, trims a
 non-square one to its centred square, and stores the result as a new asset of the same kind with `crop_json` holding the
 rectangle and `source_asset_id`. Deleting the primary avatar is refused with `409` until another is chosen. Not
-delivered: generation and regeneration (P05), the upload and crop screens and the note above (frontend), and the copy
+delivered: generation and regeneration (P05), the upload and crop screens (frontend), and the copy
 of the primary avatar in a duplicate.
 
 Reference images are stored and shown. Version 1.0 workflows do not use them

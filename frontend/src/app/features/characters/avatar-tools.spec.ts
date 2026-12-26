@@ -127,6 +127,14 @@ describe('AvatarTools and the avatar drawing an import queued (ADR 0066)', () =>
     expect(store.avatarJob('c9')).toBeUndefined();
   });
 
+  it('says which pictures may be uploaded, beside the file choice (T-CHR-22)', () => {
+    const root = open('c9');
+    backend.expectOne('/api/v1/characters/c9/assets?kind=avatar').flush({ items: [] });
+    const notice = root.querySelector(`#${root.querySelector('#avatar-file')?.getAttribute('aria-describedby')}`);
+    expect(notice?.textContent).toContain('Carica solo immagini che hai il diritto di usare.');
+    expect(notice?.textContent).toContain('Non usare foto di persone reali senza il loro consenso.');
+  });
+
   it('leads to the download when the image model is not there, and not after another failure', async () => {
     const failed = { ...job('failed', 'prompt', 0), error_code: 'MODEL_FILE_MISSING', error_detail: 'Manca il file.' };
     await importNative(QUEUED);

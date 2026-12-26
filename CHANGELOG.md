@@ -14,6 +14,8 @@ Docker on Windows or the graphics card, and the app with the real models, have s
 
 ### Added
 
+- Where you upload a picture for a character, the page says which ones may be used: only those you have the right to
+  use, and no photo of a real person without consent (P29.2). Written, not yet run.
 - Group chats (P23, [ADR 0090](docs/decisions/0090-group-conversations.md)): in **Nuova conversazione** choose a second
   character under **Insieme a**. Both answer, one after the other, or only the one you call by name; "mandatemi una
   foto" brings one photo, from one of them. A name and a picture tell who writes. Each has its own memories, its own
@@ -184,7 +186,7 @@ Docker on Windows or the graphics card, and the app with the real models, have s
   [ADR 0109](docs/decisions/0109-a-portrait-before-the-character-is-saved.md)). Describe the character, choose **Anime**
   or **Realistico** and press **Crea personaggio**: the model writes the card, then its portrait is drawn while you read.
   **Un altro ritratto** draws another without loading the text model again, the last six stay to choose from, and
-  **Carica un'immagine** takes a picture of yours instead. The one on show becomes the avatar with
+  **Carica un'immagine come ritratto** takes a picture of yours instead. The one on show becomes the avatar with
   **Salva personaggio**; the others go. **Compila a mano** opens the empty form as before, and its portrait can be drawn
   too. A page that is closed or a phone that is locked goes on where it was. The words **Bozza assistita** are gone, and
   the drawing comes first in the avatar tools, where it is **Un altro avatar** once there is one. Written, not yet run.

@@ -808,8 +808,9 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   picture, the name and the age. The portrait of a card from a description is asked for at once. For a card filled in by
   hand **Disegna il ritratto** works as soon as the name, the age and the look are valid. **Un altro ritratto** draws one
   with a new seed, and the last six stay as small pictures to go back to. A line says when the look changed after the
-  portrait on show. **Carica un'immagine** puts a file of the user in its place, which is sent after the create, because
-  an avatar needs a stored character. A portrait that fails says why, and the card goes on without it.
+  portrait on show. **Carica un'immagine come ritratto** puts a file of the user in its place, which is sent after the
+  create, because an avatar needs a stored character. The note below it says which pictures may be used
+  (`picture.rights`, also in the avatar tools, P29.2). A portrait that fails says why, and the card goes on without it.
 - **The save of a new character** sends `portrait_job_id`, then removes the portraits it did not take. When the only
   portrait is still being drawn, it stops and an avatar is asked for in its place, which the edit screen follows. A
   character saved without the picture chosen for it says so, with **Vai all'avatar**. The screen then moves to the

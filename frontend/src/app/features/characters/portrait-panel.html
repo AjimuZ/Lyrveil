@@ -48,9 +48,12 @@
           {{ (choices().length === 0 ? 'portrait.draw' : 'portrait.another') | t }}
         </button>
       }
-      <button type="button" class="ob-btn ob-btn--secondary" (click)="file.click()">{{ 'portrait.upload' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="file.click()" aria-describedby="portrait-rights">
+        {{ 'portrait.upload' | t }}
+      </button>
       <input #file type="file" [accept]="accept" hidden (change)="pickFile($event)" />
     </div>
+    <p class="note rights" id="portrait-rights">{{ 'picture.rights' | t }}</p>
 
     @if (choices().length > 1) {
       <ul class="strip" [attr.aria-label]="'portrait.earlier' | t">
