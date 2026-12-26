@@ -1515,7 +1515,9 @@ Delivered in P12.5b (links and the keyword test, `features/lore/`):
   reads `GET /lore/links`. It sits in the character profile under **Mondi**, in the form of an existing scenario (a new
   scenario says to save it first), and in the **Chat** tab of the conversation's details (P13.9). A note says when a
   change applies: a character's worlds reach all its conversations, a conversation's from its next reply, and a
-  scenario's only the conversations that start afterwards.
+  scenario's only the conversations that start afterwards. An archived world stays in the list with the badge
+  **Archiviato: non viene letto**, and its editor says the same (P31.1,
+  [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)).
 - **Prova le parole chiave** (`keyword-test.ts`) is in the editor of every book, a world or an own book. **Testo da
   provare** is sent to `POST /lore/books/{id}/match` with **Prova il testo**; the answer lists every entry with
   **Attiva** or **Non attiva** and one sentence: the key that matched (and the secondary key when the entry needs one),

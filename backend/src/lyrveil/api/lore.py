@@ -290,8 +290,9 @@ def put_book(book_id: str, body: BookIn, service: LoreService = Service) -> Book
 
 @router.post("/lore/books/{book_id}/archive", response_model=BookOut)
 def archive_world(book_id: str, service: LoreService = Service) -> BookOut:
-    """Moves a world to the archived list; its entries and links stay and keep working. 404 for an unknown book and 409
-    `CONFLICT` for an own book, which follows its character. Archiving an archived world changes nothing."""
+    """Moves a world to the archived list: no reply reads it, and its entries and links stay for the day it is restored.
+    404 for an unknown book and 409 `CONFLICT` for an own book, which follows its character. Archiving an archived world
+    changes nothing."""
     return _book_out(service.set_archived(book_id, True))
 
 

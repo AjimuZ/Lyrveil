@@ -345,7 +345,7 @@ class LoreService:
         conversation_id: str | None = None,
     ) -> list[tuple[LoreLink, LoreBook]]:
         """Returns the links that point at one character, scenario or conversation, oldest first, each with its world
-        (in any status: an archived world keeps reaching its targets, so it is listed too).
+        (in any status: an archived world keeps its links, which work again once it is restored).
 
         Raises ValidationFailedError unless exactly one target is given and NotFoundError for an unknown target.
         """

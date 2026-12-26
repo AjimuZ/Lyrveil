@@ -122,6 +122,18 @@ describe('WorldLinks', () => {
     expect(root.textContent).toContain('Nessun mondo collegato.');
   });
 
+  it('says that nobody reads a linked world that is archived, and still unlinks it', async () => {
+    fixture.componentRef.setInput('targetId', 'c2');
+    fixture.detectChanges();
+    await vi.waitFor(() =>
+      backend.expectOne('/api/v1/lore/links?character_id=c2').flush({ items: [link('l1', ALDARA, { book_status: 'archived' })] }),
+    );
+    backend.expectOne('/api/v1/lore/worlds?status=active').flush({ items: [BRUME] });
+    await settle();
+    expect(root.querySelector('[data-testid="world-link"] .badge')?.textContent).toBe('Archiviato: non viene letto');
+    expect(button('Scollega').disabled).toBe(false);
+  });
+
   it("shows the server's reason and keeps the list when a link is refused", async () => {
     pick('w2');
     void button('Collega').click();

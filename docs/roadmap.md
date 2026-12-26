@@ -37,7 +37,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P28 | A character from a few words, with its portrait | In progress: P28.5 done; P28.1 to P28.4 written and their automated tests passed; a real model pending |
 | P29 | The look of a character from a picture | In progress: P29.1 and P29.2 done; P29.3 to P29.6 written and their automated tests passed; the real model on the owner's PC pending |
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
-| P31 | Worlds and scenarios together, and the chats of one world | Planned on 2026-12-26 |
+| P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 written, its tests pending; the rest to build |
 | P32 | A character that starts from a Character Card | Planned on 2026-12-26 |
 | P33 | Groups of up to six characters | Planned on 2026-12-26 |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
@@ -1157,7 +1157,8 @@ chat, most of the offers fit what the two are speaking of, and no offered photo 
 The owner asked on 2026-12-26 for a better handling of worlds and scenarios, and for a filter of the chats by world ([ADR
 0118](decisions/0118-worlds-and-scenarios-together.md)).
 
-- [ ] P31.1 No reply reads an archived world.
+- [ ] P31.1 No reply reads an archived world. One condition in `reply_books` decides for a reply, a caption, an
+  offered photo and a message sent first. Written; waiting on its tests.
 - [ ] P31.2 The opening message of a scenario shows names, and a scenario keeps its persona.
 - [ ] P31.3 The chat list can show only the chats of one world, in the API and in the app.
 - [ ] P31.4 The worlds of a chat are chosen when it starts, also in the form of a scenario, and a world can start a chat.

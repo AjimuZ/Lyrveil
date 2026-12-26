@@ -1,6 +1,8 @@
 """T-LOR-02 on a migrated database: a reply reads the character's own book, the worlds linked to the character and the
 worlds linked to its own conversation, a conversation started from a scenario reads its copies of the scenario's links,
-and no link of another conversation applies (ADR 0049, Links).
+and no link of another conversation applies (ADR 0049, Links). T-LOR-10: an archived world is read by nobody, and its
+links work again once it is restored (ADR 0118). A caption, an offered photo and a message sent first read their books
+through the same function.
 
 The character Giulia has an own book and is linked to the world Genova. Her first chat is linked to the world Il faro
 and to Genova again; her second chat is linked to Venezia; a third chat starts from a scenario linked to Il porto; the
@@ -13,6 +15,7 @@ from sqlalchemy import Connection, Engine
 from integration.test_context_builder import NOW, STAMP, add_message
 from integration.test_persona_prompts import CARD, assemble
 from lyrveil.domain.identifiers import new_id
+from lyrveil.domain.lore import BookStatus
 from lyrveil.domain.messages import Author
 from lyrveil.jobs.scheduler import write
 from lyrveil.persistence import characters as character_repository
@@ -110,3 +113,49 @@ async def test_a_reply_reads_the_own_book_and_the_worlds_of_its_character_and_ch
     assert PORT in from_scenario, "the copy of the scenario's link"
     for other in (LIGHTHOUSE, VENEZIA, TORINO):
         assert other not in from_scenario, other
+
+
+def world_named(lore: LoreService, name: str) -> str:
+    return next(book.id for book in lore.list_worlds(BookStatus.ACTIVE) if book.name == name)
+
+
+@pytest.mark.anyio
+async def test_an_archived_world_is_read_by_no_reply_until_it_is_restored(migrated: Engine) -> None:
+    chats = start(migrated)
+    before = (await assemble(migrated, chats["first"], "gemma4")).prompt.text
+    assert GENOVA in before
+    lore = LoreService(migrated, clock=lambda: NOW)
+    genova, lighthouse = world_named(lore, "Genova"), world_named(lore, "Il faro")
+
+    lore.set_archived(genova, True)
+    archived = (await assemble(migrated, chats["first"], "gemma4")).prompt.text
+    assert GENOVA not in archived, "neither through its character nor through the chat"
+    assert OWN in archived, "an own book follows its character"
+    assert LIGHTHOUSE in archived, "the other worlds of the chat stay"
+    lore.set_archived(lighthouse, True)
+    assert LIGHTHOUSE not in (await assemble(migrated, chats["first"], "gemma4")).prompt.text, "nor by a keyword"
+    assert [len(lore.list_links(book_id)) for book_id in (genova, lighthouse)] == [2, 1], "archiving removes no link"
+
+    lore.set_archived(genova, False)
+    lore.set_archived(lighthouse, False)
+    assert (await assemble(migrated, chats["first"], "gemma4")).prompt.text == before
+
+
+@pytest.mark.anyio
+async def test_a_chat_started_from_a_scenario_with_an_archived_world_reads_it_once_it_is_restored(
+    migrated: Engine,
+) -> None:
+    chats = start(migrated)
+    lore = LoreService(migrated, clock=lambda: NOW)
+    port = world_named(lore, "Il porto")
+    lore.set_archived(port, True)
+    conversations = ConversationService(migrated)
+    character_id = conversations.get(chats["scenario"]).character_id
+    [scenario] = ScenarioService(migrated).list_scenarios()
+    chat = conversations.create(character_id, scenario_id=scenario.id).id
+    add_message(migrated, chat, Author.USER, QUESTION)
+
+    assert [link.book_id for link, _ in lore.list_target_links(conversation_id=chat)] == [port]
+    assert PORT not in (await assemble(migrated, chat, "gemma4")).prompt.text
+    lore.set_archived(port, False)
+    assert PORT in (await assemble(migrated, chat, "gemma4")).prompt.text

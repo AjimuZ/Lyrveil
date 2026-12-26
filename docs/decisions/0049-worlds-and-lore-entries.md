@@ -1,6 +1,6 @@
 # ADR 0049: Worlds and lore entries activated by keywords
 
-Status: accepted (2026-11-27). Supersedes: none. Planned for version 1.1, phase P12.
+Status: accepted (2026-11-27), amended by [ADR 0118](0118-worlds-and-scenarios-together.md) (an archived world is not read). Supersedes: none. Planned for version 1.1, phase P12.
 
 ## Context
 - On 2026-11-27 the owner asked for lore: reference text about places, people, families and events that enters a reply only when the conversation touches it. It comes in three levels: one character's lore, a world's lore shared by several characters, and the lore of one conversation. Lore has keywords, contextual activation, priorities and a token limit.
@@ -23,7 +23,7 @@ Status: accepted (2026-11-27). Supersedes: none. Planned for version 1.1, phase 
 ## Decision
 - **Books and entries.**
   - A **lore book** (`lore_books`) is either a character's own book or a **world**. A character has at most one own book.
-  - A world has a name, a description that never reaches a prompt, and the status `active` or `archived`.
+  - A world has a name, a description that never reaches a prompt, and the status `active` or `archived`. No reply reads an archived world; its links stay ([ADR 0118](0118-worlds-and-scenarios-together.md)).
   - Every book has `scan_depth`, from 1 to 20 messages with 4 as the default, and an optional `token_budget`, from 50 to 900, which caps that book's activated entries.
 - **An entry** (`lore_entries`) has these fields:
   - `title`, up to 80 characters;

@@ -965,7 +965,9 @@ Delivered in revision `0021` (P12.1a):
 Delivered in P12.1b: the routes, `LoreService` links (`add_link`, `list_links`, `delete_link`) and the copy of a
 scenario's links. `ConversationService.create` copies each `lore_links` row of the scenario into a row of the new
 conversation, in the same transaction, with a new id; the copies are independent of the scenario's rows. A link needs
-an existing target (a conversation in the trash does not count) and an active or archived world.
+an existing target (a conversation in the trash does not count) and an active or archived world. A reply reads only the
+active ones: the links of an archived world stay, and work again once it is restored
+([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)).
 
 `prompt_assemblies` gains `lore_refs_json` (migration 0022, P12.3): a JSON array, `[]` by default, with one object for
 each entry that was active for the reply: `entry_id`, `book_id`, `content_hash` (SHA-256 of the stored content),

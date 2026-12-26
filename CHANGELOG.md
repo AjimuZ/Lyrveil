@@ -386,6 +386,10 @@ still not run.
 
 ### Changed
 
+- No character reads an archived world any more (P31.1,
+  [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)). Its entries and its links stay, and work again when
+  you restore it. Before, **Archivia** only hid the world from the list, so chats linked to a world that is already
+  archived stop reading it with this version. Written, not yet run.
 - No word that makes a person look younger reaches a picture of an anime character any more, as for the realistic ones
   (P29.1, [ADR 0115](docs/decisions/0115-no-word-for-a-young-look-in-any-picture.md)): `young`, `childlike`, `school
   uniform` and others are left out of the prompt, and the character is drawn dressed all the same. The card keeps them.

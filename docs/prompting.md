@@ -629,8 +629,8 @@ Delivered in P12.2b:
 - **Which books.** `load_context_request` reads the character's own book, then each world linked to the character or
   to the conversation once, by name (`reply_books` in `lyrveil/persistence/lore.py`), with their enabled entries. A
   conversation started from a scenario reads its own copies of the scenario's links; a link of another conversation
-  never applies. Worlds are read in any status, as personas are: the ADR does not say that an archived world stops
-  applying, so archiving only hides it until that is decided.
+  never applies. An archived world is read by nobody: its links stay, and work again once it is restored
+  ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)).
 - **Which entries.** `active_lore` in `lyrveil/services/lore_matcher.py` runs the matcher on each book's scan window,
   the newest `scan_depth` messages of the history and the current message, in the conversation's language. A
   proactive message's window is the newest history, and so is that of the caption of a photo that the character offered.

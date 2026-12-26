@@ -1168,7 +1168,7 @@ the list of worlds linked to one target (P12.5b).
 | --- | --- |
 | `GET`, `POST /lore/worlds` | List (`status`, `q`) and create worlds. |
 | `GET`, `PUT`, `DELETE /lore/books/{id}` | A world or an own book, with its settings. `DELETE` is for worlds only. |
-| `POST /lore/books/{id}/archive`, `/unarchive` | Moves a world out of or back into the active list (P12.5a). An own book is `409`. |
+| `POST /lore/books/{id}/archive`, `/unarchive` | Moves a world out of or back into the active list (P12.5a). No reply reads an archived world; its entries and links stay (P31.1). An own book is `409`. |
 | `GET /characters/{id}/lore` | The character's own book, created empty on first use. |
 | `GET`, `POST /lore/books/{id}/entries` | List (`q`, `enabled`) and create entries. |
 | `GET`, `PUT`, `DELETE /lore/entries/{id}` | Read, replace, delete an entry. |
@@ -1195,8 +1195,8 @@ the list of worlds linked to one target (P12.5b).
     conversation in the trash is an unknown target. `DELETE /lore/links/{id}` removes only the link.
   - `GET /lore/links` takes the same three names as query parameters and needs exactly one (`422 VALIDATION_ERROR`
     otherwise); an unknown target is `404`. It lists the target's links oldest first, archived worlds included, because
-    an archived world keeps reaching its targets. A removed link leaves the list at once and the target's next reply
-    does not read the world.
+    their links stay and work again once the world is restored. A removed link leaves the list at once and the target's
+    next reply does not read the world.
   - `q` keeps the worlds whose name or description, or the entries whose title, content, keys or note, contain every
     word of it, ignoring case and accents.
 - `POST /lore/books/{id}/match` (P12.2a) takes `{"text", "language"}`: `text` is up to 20,000 characters and is read as
