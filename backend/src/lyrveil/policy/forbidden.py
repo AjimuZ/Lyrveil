@@ -204,13 +204,14 @@ PHOTO_LEFT_OUT_TAGS = OVERRIDDEN_STYLE_TAGS | frozenset(
         """
     )
 )
-# A tag of a card or a scene that holds one of these words is left out of a photograph too, written as the guard's
-# `normalize` writes text: it would make somebody look younger.
-PHOTO_YOUTH_TERMS = word_list(
+# A tag of a card or a scene that holds one of these words is left out of every picture, in both styles (ADR 0115),
+# written as the guard's `normalize` writes text: it would make somebody look younger. A count such as `1girl` holds
+# one too, and only the builder writes it.
+YOUTH_TERMS = word_list(
     """
     young, younger, youngest, youngish, youth, youths, youthful, girl, girls, girlish, girly, boy, boys, boyish,
-    childish, childlike, juvenile, baby face, baby faced, babyface, babyfaced, barely legal, school uniform,
-    school uniforms, school swimsuit, school swimsuits, serafuku, randoseru
+    childish, childlike, juvenile, baby face, baby faced, babyface, babyfaced, barely legal, aged down, school uniform,
+    school uniforms, school swimsuit, school swimsuits, serafuku, randoseru, kindergarten
     """
 )
 # The words of an age, which only the builder says. A tag that holds one is left out of a photograph, where it would be

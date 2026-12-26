@@ -27,8 +27,8 @@ from lyrveil.policy.forbidden import (
     MIN_AGE,
     PHOTO_MEDIUM_TERMS,
     PHOTO_STYLE_NEGATIVE,
-    PHOTO_YOUTH_TERMS,
     SAFETY_NEGATIVE,
+    YOUTH_TERMS,
 )
 from unit.test_photo_subject import SUBJECTS, tags
 from unit.test_visual_consistency import FAMILY_SCENES, SERVICE, nerea, scene
@@ -223,7 +223,7 @@ def test_the_words_around_the_phrases_fight_neither_the_negative_nor_the_safegua
     assert undrawable(added) == set()
     assert not names_clothes(added)
     for sentence in added:
-        assert not holds(sentence, (*BASE_NEGATIVE["moss"], *PHOTO_STYLE_NEGATIVE, *PHOTO_YOUTH_TERMS)), sentence
+        assert not holds(sentence, (*BASE_NEGATIVE["moss"], *PHOTO_STYLE_NEGATIVE, *YOUTH_TERMS)), sentence
     # Each word of a photograph keeps its meaning, and no replacement is replaced again.
     assert PHOTO_WORDS.items() <= PHOTO_SENTENCE_WORDS.items()
     assert not set(PHOTO_SENTENCE_WORDS) & set(PHOTO_SENTENCE_WORDS.values())

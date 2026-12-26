@@ -470,6 +470,11 @@ SDXL's pooled vector comes from, and it is byte-identical for every image.
   `realistic` in an outfit.
 - A scene tag of the house style negative is dropped at step 6 of the [scene filter](#scene-filter), and neither the
   scene's extra negative nor the card's persistent negative can negate a house style tag.
+- **No word for a young look**, in this style and in every other
+  ([ADR 0115](decisions/0115-no-word-for-a-young-look-in-any-picture.md)). A tag of a card or a scene that holds a word
+  of `YOUTH_TERMS` (`lyrveil.policy.forbidden`), such as `young`, `childlike` or `school uniform`, is left out. When
+  that tag told the clothes, the prompt says `fully clothed` if no garment is left, and drops the underwear that the
+  garment covered. The other anime prompts do not change by a byte.
 - The text of the card's **Stile artistico** field is still translated into `style` tags; it can no longer change the
   medium.
 - The hair colour and eye colour slots carry the weight 1.1, written by the builder as `(silver hair:1.1)`; no other
@@ -521,7 +526,7 @@ waist-up shot, harbor, sunset, warm lighting, old map, table, soft colors, brass
   is `looking at the camera`, `twintails` is `two pigtails`. They change when the prompt is written, so the filter and the
   stored scene still hold the tags.
 - The tags of a drawing and the Danbooru tags of quality and count are left out (`PHOTO_LEFT_OUT_TAGS`), and so is a tag
-  with a word that makes somebody look younger (`PHOTO_YOUTH_TERMS`) or with an age of its own (`PHOTO_AGE_TERMS`), or
+  with a word that makes somebody look younger (`YOUTH_TERMS`) or with an age of its own (`PHOTO_AGE_TERMS`), or
   with the name of a person: an ordinary first name (`FIRST_NAMES`), somebody famous, `celebrity`
   ([Real people](security.md#real-people)).
 - Underwear stays only in an outfit, in the extra tags or in the look of other people, and only when a garment over it
@@ -698,8 +703,8 @@ Each scene tag is processed in order:
 3. Reject blocked terms. A hit fails the job with `CONTENT_POLICY_BLOCKED`.
 4. Remove tags in an identity category: hair, eyes, skin, face, body and marks. The vocabulary's categories and aliases decide.
 5. When the `accessories` or `distinctive_marks` field is locked, remove scene tags of that category.
-6. Remove tags of the house style negative and the medium tags the [house style](#house-style) overrides. A photograph
-   removes those of [its own lists](#the-words-of-a-photograph).
+6. Remove tags of the house style negative, the medium tags the [house style](#house-style) overrides, and tags with a
+   word for a [young look](#house-style). A photograph removes those of [its own lists](#the-words-of-a-photograph) too.
 
 Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 

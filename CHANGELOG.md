@@ -361,6 +361,10 @@ Docker on Windows or the graphics card, and the app with the real models, have s
 
 ### Changed
 
+- No word that makes a person look younger reaches a picture of an anime character any more, as for the realistic ones
+  (P29.1, [ADR 0115](docs/decisions/0115-no-word-for-a-young-look-in-any-picture.md)): `young`, `childlike`, `school
+  uniform` and others are left out of the prompt, and the character is drawn dressed all the same. The card keeps them.
+  Written, not yet run.
 - Documentation matched to what has run: the README, the documentation index, the roadmap and the status lines no longer
   say that no real model has run or that `start.cmd` does not start the orchestrator. The roadmap table lists phases P14
   to P19 and says which phases are written and not yet run, the index lists every verification record, and the API page says why the OpenAPI document holds two routes and

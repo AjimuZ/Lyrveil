@@ -63,7 +63,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); the proactive controls it left out added by [0086](0086-proactive-settings-in-the-api-and-the-screens.md), the search on the server added by [0087](0087-the-find-bar-searches-the-whole-chat.md) |
 | [0058](0058-showcase-screenshots-from-real-models.md) | README screenshots from the real models, on a separate data volume | Accepted, delivered (P14.2) |
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
-| [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted; for the anime characters since [0104](0104-the-style-of-a-character-and-its-image-model.md), a photograph has the words of [0105](0105-the-words-of-a-photograph.md) |
+| [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted; for the anime characters since [0104](0104-the-style-of-a-character-and-its-image-model.md), a photograph has the words of [0105](0105-the-words-of-a-photograph.md); no word for a young look since [0115](0115-no-word-for-a-young-look-in-any-picture.md) |
 | [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |
 | [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted; its image lists amended by [0103](0103-nothing-switches-off-an-image-safeguard.md) |
 | [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted; its debug texts amended by [0075](0075-the-debug-mode-keeps-the-phone-rule.md) |
@@ -107,7 +107,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0102](0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md) | No migration without a backup of the same data; the Windows folder keeps the newest 14 copies | Accepted |
 | [0103](0103-nothing-switches-off-an-image-safeguard.md) | Nothing switches off an image safeguard: a lowest CFG, no nudity from a card or a scene, words no negative may hold, a check of requests and of stored prompts | Accepted |
 | [0104](0104-the-style-of-a-character-and-its-image-model.md) | The user chooses the style of a character, anime or realistic, and each style has its image model | Accepted |
-| [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values; the likeness of a real person is refused | Accepted |
+| [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values; the likeness of a real person is refused | Accepted; its list of words for a young look holds for every picture since [0115](0115-no-word-for-a-young-look-in-any-picture.md) |
 | [0106](0106-a-blind-comparison-decides-the-default-image-models.md) | A blind comparison of its two models decides the default image model of each style, by a rule fixed before anybody looks | Accepted |
 | [0107](0107-download-models-from-the-app.md) | The app downloads a model through a container of its own, with one lock for the app and the command | Accepted |
 | [0108](0108-the-second-image-model-of-each-style.md) | The second image model of each style draws in one pass, with a graph and a prompt of its own; a stored prompt is drawn only by a model of its architecture | Accepted |
@@ -116,3 +116,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
 | [0113](0113-recording-a-voice-message-in-the-browser.md) | One tap records with free hands; the microphone is on only while the page shows it, and what was said is always kept | Accepted |
 | [0114](0114-a-voice-message-asked-for-in-words.md) | A voice message asked for in words: word lists read the request, and every habit but `never` obeys | Accepted |
+| [0115](0115-no-word-for-a-young-look-in-any-picture.md) | No word for a young look in a picture of any image model, and nobody loses clothes by it | Accepted |

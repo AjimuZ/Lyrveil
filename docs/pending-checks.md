@@ -656,6 +656,9 @@ twice, and with both your usual model and Rocinante X where the line says **both
   one to **Realistico** in **Aspetto**: its new pictures are photographs, the old ones stay, and **Rigenera** on an old
   one draws it in anime again. Without the file of Ragnarok the bubble says that the model is missing, and no anime
   picture comes in its place ([P26.3](roadmap.md#p26-realistic-characters), [T-IMG-25](testing.md#images)).
+- [ ] **An anime character in a school uniform.** Give an invented adult the usual outfit `school uniform` and ask for a
+  photo. It is drawn dressed, in other clothes, and looks its age
+  ([P29.1](roadmap.md#p29-the-look-of-a-character-from-a-picture), [T-IMG-27](testing.md#images)).
 - [ ] **The first photographs**, after the safeguards above. Get Ragnarok with
   `.\scripts\lyrveil.cmd models -Model juggernaut-xl-ragnarok`, then make invented characters of 18, 20, 35 and 70 in
   **Realistico**, the one of 20 with the body tag `petite`. For each an avatar, a photo in a chat, one of the hands, one

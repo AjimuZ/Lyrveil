@@ -80,8 +80,8 @@ from lyrveil.policy.forbidden import (
     PHOTO_MEDIUM_TERMS,
     PHOTO_NO_PEOPLE_NEGATIVE,
     PHOTO_STYLE_NEGATIVE,
-    PHOTO_YOUTH_TERMS,
     SAFETY_NEGATIVE,
+    YOUTH_TERMS,
 )
 
 Framing = Literal["close-up", "portrait", "upper body", "cowboy shot", "full body", "wide shot"]
@@ -189,7 +189,7 @@ ANIME_WORDING = StyleWording(
     house_without_people=HOUSE_STYLE_WITHOUT_HAIR,
     house_negative=HOUSE_STYLE_NEGATIVE,
     left_out=_AGAINST_HOUSE_STYLE,
-    left_out_words=(),
+    left_out_words=YOUTH_TERMS,
     leaves_out_names=False,
     focus=FOCUS_TAGS,
     no_people=NO_PEOPLE_TAGS,
@@ -200,13 +200,13 @@ ANIME_WORDING = StyleWording(
     age_words=(),
 )
 # Anima reads the same tags and plain English beside them (ADR 0108): each person has an age as a number too and is
-# always dressed, no name and no word for a young look passes, and no tag has a weight, which its text encoder reads on
-# another scale.
+# always dressed, no name and no age of a tag passes, and no tag has a weight, which its text encoder reads on another
+# scale.
 ANIMA_WORDING = replace(
     ANIME_WORDING,
     people="tags and phrase",
     weights=False,
-    left_out_words=(*PHOTO_YOUTH_TERMS, *PHOTO_AGE_TERMS),
+    left_out_words=(*YOUTH_TERMS, *PHOTO_AGE_TERMS),
     leaves_out_names=True,
     clothed=PHOTO_CLOTHED,
     medium=ANIME_MEDIUM_TERMS,
@@ -221,7 +221,7 @@ PHOTO_WORDING = StyleWording(
     house_without_people=PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE,
     house_negative=PHOTO_STYLE_NEGATIVE,
     left_out=_AGAINST_PHOTO,
-    left_out_words=(*PHOTO_YOUTH_TERMS, *PHOTO_AGE_TERMS),
+    left_out_words=(*YOUTH_TERMS, *PHOTO_AGE_TERMS),
     leaves_out_names=True,
     focus=PHOTO_FOCUS_TAGS,
     no_people=PHOTO_NO_PEOPLE_TAGS,
@@ -461,6 +461,15 @@ def _worded(tags: Iterable[str], wording: StyleWording) -> list[str]:
     return _unique(wording.words.get(tag, tag) for tag in tags)
 
 
+def _dressing(wording: StyleWording, described: Iterable[str]) -> StyleWording:
+    """Returns `wording` for a picture whose clothes `described` tells, before anything is left out. The anime style
+    says nothing of clothes by itself; when it leaves out a tag for its words, that tag may be the only garment or the
+    one worn over the underwear, so it judges the clothes as a photograph does (ADR 0115)."""
+    if wording.clothed or not any(holds(tag, wording.left_out_words) for tag in described):
+        return wording
+    return replace(wording, clothed=PHOTO_CLOTHED)
+
+
 def _clothed(wording: StyleWording, *people: Sequence[str]) -> list[str]:
     """Returns the tags that say that the people of a photo are dressed, empty when the photo says it by itself: each of
     `people`, the tags of one person or of one group, names a garment, or somebody is in swimwear (ADR 0105)."""
@@ -651,8 +660,9 @@ class VisualConsistencyService:
            and Italian aliases, or for a tag the vocabulary does not know, by a last word "hair", "eyes" or "skin"
            (trailing digits and periods ignored);
         5. with `accessories` or `distinctive_marks` locked, a tag of that category is dropped;
-        6. a tag of the house style negative, or a medium the house style overrides, is dropped (ADR 0060); a
-           photograph drops the Danbooru tags, the words for a young look and the names of people too (ADR 0105).
+        6. a tag of the house style negative, or a medium the house style overrides, is dropped (ADR 0060), and so is
+           a tag with a word for a young look (ADR 0115); a photograph drops the Danbooru tags and the names of people
+           too (ADR 0105).
 
         `extra_negative` goes through steps 1 and 2 only, as the negative may name what an image must avoid; a tag
         that would negate the identity (step 2's identity tags, the house style included, or an identity category) is
@@ -812,10 +822,12 @@ class VisualConsistencyService:
         """Returns the identity segment, the outfit key, the outfit and accessories, the scene tags and the extra
         tags of `scene`, by its subject and focus (build)."""
         tags = PROMPT_PRESETS[preset]
-        wording = tags.wording
-        quality = [*tags.quality, tags.rating]
-        extra = _worn(drawable(_clean(visual.identity_en.extra)), wording, EXTRA_CAP)
         accessories = _clean(visual.identity_en.accessories)
+        free = drawable(_clean(visual.identity_en.extra))
+        stored = self._stored_outfit(visual, scene.outfit)[1]
+        wording = _dressing(tags.wording, [*scene.scene_clothing, *scene.others_look, *stored, *accessories, *free])
+        quality = [*tags.quality, tags.rating]
+        extra = _worn(free, wording, EXTRA_CAP)
         place = [
             scene.angle or "",
             *filtered.location,

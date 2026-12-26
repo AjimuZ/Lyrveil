@@ -35,6 +35,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P26 | Realistic characters beside the anime ones | In progress: P26.2 to P26.4 and P26.6 done; the first realistic pictures and the blind comparison pending; P26.9 is for later |
 | P27 | Models chosen and downloaded inside the app | In progress: P27.1 to P27.4 and the launch key of P27.5 written and their tests outside the `docker` level passed; that level, a real download and the first pictures pending; smaller files (rest of P27.5) wait for a measurement |
 | P28 | A character from a few words, with its portrait | In progress: P28.5 done; P28.1 to P28.4 written and their automated tests passed; a real model pending |
+| P29 | The look of a character from a picture | In progress: P29.1 written, not yet run |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -1085,6 +1086,30 @@ before the character was saved.
 
 Exit: T-CHR-17 to T-CHR-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a character made
 from one sentence, in each style, has a portrait that shows the hair, the eyes and the clothes of its card.
+
+## P29: The look of a character from a picture
+
+**Depends on:** P28.3. **Areas:** characters, images, speech service, backend, frontend.
+
+The owner asked on 2026-12-26 for a picture to use as a reference in the editor. Lyrveil reads the picture with a small
+local model and proposes the hair, the eyes, the skin, the marks, the accessories and the clothes as words. The user
+corrects them, and the portrait is drawn from the words as today: the same look on another, invented face. The picture
+is never given to an image model and is not kept (R-IMG-15). The study for it found two gaps in what exists, which come
+first.
+
+- [ ] P29.1 The words that make a person look younger are left out of the pictures of every image model, NoobAI included
+  ([ADR 0115](decisions/0115-no-word-for-a-young-look-in-any-picture.md)). Written, not yet run.
+- [ ] P29.2 The page says which pictures may be uploaded, where they are uploaded: only those that the user may use, and
+  no photo of a real person without consent ([ADR
+  0018](decisions/0018-adult-only-characters-and-content-safeguards.md)).
+- [ ] P29.3 The model that reads a picture is in the catalog and is downloaded from **Modelli AI** or with a command.
+- [ ] P29.4 The service `lyrveil-speech` reads a picture with it, on the processor, so that the video card stays free.
+- [ ] P29.5 The backend turns the reading into the fields and the tags of a card, and refuses what no card may hold.
+- [ ] P29.6 The editor reads the look from a picture, when a character is created and later.
+- [ ] P29.7 The owner's PC: pictures drawn by Lyrveil in both styles are read, and the time and the memory written down.
+
+Exit: T-IMG-27 passes, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC the look read from a
+picture that Lyrveil drew is the look of its card, in both styles.
 
 ## After 1.0
 

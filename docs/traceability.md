@@ -74,7 +74,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-PUB-07, R-PUB-08 | Git process | [Publishing](publishing.md), [CONTRIBUTING](../CONTRIBUTING.md#commits) | All | Audit |
 | R-TST-01 to R-TST-08 | Tests | [Testing](testing.md) | All | The catalog itself |
 | R-ENG-01 to R-ENG-04 | Delivery | [Roadmap](roadmap.md), [CONTRIBUTING](../CONTRIBUTING.md), [ADRs](decisions/README.md) | All | Review |
-| R-SAF-01 to R-SAF-03 | Content safeguards | [Security](security.md#content-safeguards), [ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md) | P03, P05 | T-CHR-02, T-SEC-07, T-IMG-01 |
+| R-SAF-01 to R-SAF-03 | Content safeguards | [Security](security.md#content-safeguards), [ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md) | P03, P05, P29 | T-CHR-02, T-SEC-07, T-IMG-01, T-IMG-27 |
 | R-SAF-04, R-SAF-06 | Simulation, wellbeing | [Prompting](prompting.md#block-1-global-instructions), [Interface text](design-system.md#interface-text) | P02, P08 | T-QLT-01 |
 | R-SAF-05 | No pressure | [Scheduler safety](scheduler.md#safety) | P07 | T-SCH-05, T-QLT-01 |
 | R-CRD-01, R-CRD-02 | Retired by ADR 0073: card import and source | [Character cards](character-system.md#character-cards), [ADR 0047](decisions/0047-character-card-import-and-export.md), [Data model](data-model.md#version-11-tables-planned) | P10 | T-CRD-01, T-CRD-02 |
