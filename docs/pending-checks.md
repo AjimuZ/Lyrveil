@@ -1,7 +1,7 @@
 # Checks still to run
 
 The newest code of Lyrveil was written on a computer where nothing may run. Its automated tests outside the `docker`
-level passed [on GitHub on 2026-12-25](verification/2026-12-25-automated-levels.md), with stand-ins for the models. This
+level passed on GitHub on 2026-12-25 and 2026-12-26 ([records](README.md#records)), with stand-ins for the models. This
 page lists every check that still waits: for the computer with the graphics card, for a phone, or for a person who
 looks, listens and decides.
 
