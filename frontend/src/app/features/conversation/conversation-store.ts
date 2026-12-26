@@ -14,6 +14,7 @@ import { ImageProgress, toImageProgress } from './image-request';
 import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
 import {
   Direction,
+  ImageProposal,
   Message,
   MessagePage,
   NoteResult,
@@ -66,9 +67,14 @@ export function isActive(message: Message): boolean {
   return message.status === 'queued' || message.status === 'streaming';
 }
 
-/** True while the photo of the message is made. A photo with a caption is `mixed`, and stays so while it is drawn again. */
+/** True for a message that shows a photo or will. One with a caption is `mixed`, and stays so while it is drawn again. */
+function isPhoto(message: Message): boolean {
+  return message.kind === 'image' || message.kind === 'mixed';
+}
+
+/** True while the photo of the message is made. */
 export function isDrawing(message: Message): boolean {
-  return isActive(message) && (message.kind === 'image' || message.kind === 'mixed');
+  return isActive(message) && isPhoto(message);
 }
 
 /** A character as a chat calls it: `name` is the first name in a group, and the whole name where it is alone. */
@@ -103,6 +109,16 @@ function toMessage(value: unknown): Message | null {
   return value as unknown as Message;
 }
 
+/** Returns the photo offer in `value` while it waits for an answer; null for one that has it and for anything else. */
+function toPendingProposal(value: unknown): ImageProposal | null {
+  if (!isRecord(value) || value['status'] !== 'pending') {
+    return null;
+  }
+  const { id, conversation_id: conversationId, scene } = value;
+  const known = typeof id === 'string' && typeof conversationId === 'string' && typeof scene === 'string';
+  return known ? (value as unknown as ImageProposal) : null;
+}
+
 /**
  * Holds what one conversation screen shows. Provide it on the screen (`providers: [ConversationStore]`) so each open
  * chat starts clean, and call `open` with the chat's id. Reads are `Readonly` signals; every method is an intent.
@@ -115,6 +131,10 @@ function toMessage(value: unknown): Message | null {
  *
  * The list is one run of messages that ends at the newest one: history is only ever added in front of it, page after
  * page, so whatever reads the last message holds however far back the list reaches.
+ *
+ * `proposal` is the photo that the character offers (ADR 0117). It comes with the chat and with `image.proposed`, and is
+ * read again when the events may have a gap and when a changed message, or a photo asked for in words, may have closed it.
+ * No event says that an offer has expired, so it is taken from the answer of a read mark too and leaves after a reply.
  *
  * An answer that arrives after `open` was called again for another chat is dropped.
  */
@@ -129,6 +149,7 @@ export class ConversationStore {
   private conversationId = '';
   private generation = 0;
   private latestProactiveRead = 0;
+  private latestProposalRead = 0;
   /** The highest `seq` already reported to the server as read in this chat. */
   private reportedRead = 0;
   /** The `seq` that the load of older messages under way must reach, or null when one page is enough. */
@@ -163,6 +184,8 @@ export class ConversationStore {
   private readonly imageProgressState = signal<Readonly<Record<string, ImageProgress>>>({});
   private readonly noModelState = signal<ReadonlySet<string>>(new Set());
   private readonly proactiveState = signal<ProactiveSettings | null>(null);
+  private readonly proposalState = signal<ImageProposal | null>(null);
+  private readonly answeringState = signal(false);
   private readonly stoppingState = signal<ReadonlySet<string>>(new Set());
   /** Whether the last `gpu.state` reported image work. It is global, so it survives a change of chat. */
   private readonly gpuImageWorkState = signal(false);
@@ -239,6 +262,10 @@ export class ConversationStore {
   readonly queued = computed(() => this.nextQueued() !== undefined);
   /** The proactive settings of the open chat, or null until `loadProactive` has read them. */
   readonly proactive = this.proactiveState.asReadonly();
+  /** The photo that the character offers and that waits for an answer, or null. An archived chat shows none. */
+  readonly proposal = computed(() => (this.conversationState()?.status === 'active' ? this.proposalState() : null));
+  /** True while the answer to `proposal` is on its way. */
+  readonly answering = this.answeringState.asReadonly();
   /** The latest progress of each image being drawn, by message id. It is dropped once the message is final. */
   readonly imageProgress = this.imageProgressState.asReadonly();
   /**
@@ -320,6 +347,7 @@ export class ConversationStore {
   async open(conversationId: string): Promise<void> {
     this.reset(conversationId);
     const ticket = this.generation;
+    const proposalRead = this.latestProposalRead;
     this.listen();
     this.socket.connect();
     try {
@@ -331,6 +359,7 @@ export class ConversationStore {
         return;
       }
       this.conversationState.set(conversation);
+      this.takeProposal(conversation, proposalRead);
       this.mergeNewest(page);
       this.typingState.set(false);
       // Without a reply in progress the answer says nothing about one that has started since it left the server.
@@ -365,6 +394,7 @@ export class ConversationStore {
     }
     const ticket = this.generation;
     const before = this.reportedRead;
+    const proposalRead = this.latestProposalRead;
     this.reportedRead = upTo;
     try {
       const updated = await firstValueFrom(
@@ -372,6 +402,7 @@ export class ConversationStore {
       );
       if (ticket === this.generation) {
         this.conversationState.set(updated);
+        this.takeProposal(updated, proposalRead);
       }
       // The navigation's total and the list beside the chat (from 900 px) show the count that just cleared.
       this.unreadTotal.changed();
@@ -517,7 +548,7 @@ export class ConversationStore {
 
   /** Replaces the text of a message with a new `edited` variant. Resolves false and sets `actionError` on failure. */
   edit(message: Message, content: string): Promise<boolean> {
-    return this.act(async () => {
+    return this.changeMessage(async () => {
       this.receive(await firstValueFrom(this.api.patch<Message>(`/messages/${message.id}`, { content })));
     });
   }
@@ -672,7 +703,7 @@ export class ConversationStore {
 
   /** Deletes a message. Resolves false and sets `actionError` on failure. */
   remove(message: Message): Promise<boolean> {
-    return this.act(async () => {
+    return this.changeMessage(async () => {
       await firstValueFrom(this.api.delete<null>(`/messages/${message.id}`));
       this.dropMessage(message.id);
     });
@@ -683,7 +714,7 @@ export class ConversationStore {
    * It streams in as the active variant.
    */
   regenerate(message: Message, direction?: Direction): Promise<boolean> {
-    return this.act(async () => {
+    return this.changeMessage(async () => {
       const result = await firstValueFrom(this.api.post<RegenerateResult>(`/messages/${message.id}/regenerate`, direction));
       this.receive(result.message);
     });
@@ -797,6 +828,41 @@ export class ConversationStore {
     }
   }
 
+  /**
+   * Answers the photo that the character offers (`POST /image-proposals/{id}/accept` or `/reject`). A yes puts the photo
+   * that waits to be drawn into the list. Resolves false and sets `actionError` on failure; the offer is then read again,
+   * because a full queue leaves it waiting, and one that has expired or was answered elsewhere is gone. False too with no
+   * offer, and while an answer is on its way.
+   */
+  async answerProposal(yes: boolean): Promise<boolean> {
+    const proposal = this.proposal();
+    if (proposal === null || this.answeringState()) {
+      return false;
+    }
+    const ticket = this.generation;
+    const path = `/image-proposals/${encodeURIComponent(proposal.id)}`;
+    this.answeringState.set(true);
+    const answered = await this.act(async () => {
+      if (yes) {
+        this.receiveRound(await firstValueFrom(this.api.post<SendResult>(`${path}/accept`, {})));
+      } else {
+        await firstValueFrom(this.api.post<ImageProposal>(`${path}/reject`, {}));
+      }
+    });
+    if (ticket !== this.generation) {
+      return answered;
+    }
+    if (answered) {
+      this.closeProposal(proposal.id);
+    } else {
+      await this.readProposal();
+    }
+    if (ticket === this.generation) {
+      this.answeringState.set(false);
+    }
+    return answered;
+  }
+
   /** Shows the previous (-1) or next (1) alternative of the latest reply that can be shown. */
   stepAlternative(direction: -1 | 1): Promise<boolean> {
     const reply = this.latestReply();
@@ -814,7 +880,7 @@ export class ConversationStore {
     if (start < 0 || target === undefined) {
       return Promise.resolve(false);
     }
-    return this.act(async () => {
+    return this.changeMessage(async () => {
       this.receive(
         await firstValueFrom(this.api.post<Message>(`/messages/${reply.id}/variants/${target.id}/activate`)),
       );
@@ -873,6 +939,53 @@ export class ConversationStore {
     return done;
   }
 
+  /** Runs a change of a message. It can close the offer that followed the message, so one on screen is read again. */
+  private async changeMessage(work: () => Promise<void>): Promise<boolean> {
+    const done = await this.act(work);
+    if (done && this.proposal() !== null) {
+      void this.readProposal();
+    }
+    return done;
+  }
+
+  /**
+   * Reads the offer of the open chat again. An answer overtaken by another read, by an event or by another chat is dropped.
+   * Never rejects: when it cannot be read the one on screen stays.
+   */
+  private async readProposal(): Promise<void> {
+    const ticket = ++this.latestProposalRead;
+    try {
+      const chat = await firstValueFrom(this.api.get<Conversation>(`/conversations/${this.conversationId}`));
+      this.takeProposal(chat, ticket);
+    } catch {
+      // The next trigger tries again, and the server refuses an answer to an offer that is gone.
+    }
+  }
+
+  /**
+   * Takes the offer from `chat`, read while `latestProposalRead` was `ticket`; one read before a later change is dropped.
+   * A chat without the field comes from an older backend and says nothing about offers, so the one on screen stays.
+   */
+  private takeProposal(chat: Conversation, ticket: number): void {
+    if (ticket === this.latestProposalRead && chat.image_proposal !== undefined) {
+      this.proposalState.set(toPendingProposal(chat.image_proposal));
+    }
+  }
+
+  /** Shows the offer that has just come. A read on its way was sent before it, so its answer must not undo it. */
+  private showProposal(proposal: ImageProposal | null): void {
+    if (proposal?.conversation_id === this.conversationId) {
+      this.latestProposalRead += 1;
+      this.proposalState.set(proposal);
+    }
+  }
+
+  /** Takes the offer `id` away; a read on its way must not bring it back. */
+  private closeProposal(id: unknown): void {
+    this.latestProposalRead += 1;
+    this.proposalState.update((proposal) => (proposal?.id === id ? null : proposal));
+  }
+
   private async act(work: () => Promise<void>): Promise<boolean> {
     const ticket = this.generation;
     this.actionErrorState.set(null);
@@ -893,6 +1006,7 @@ export class ConversationStore {
     this.conversationId = conversationId;
     this.openedState.set(conversationId);
     this.latestProactiveRead += 1;
+    this.latestProposalRead += 1;
     this.reportedRead = 0;
     this.backTo = null;
     this.inbox = [];
@@ -913,6 +1027,8 @@ export class ConversationStore {
     this.imageProgressState.set({});
     this.noModelState.set(new Set());
     this.proactiveState.set(null);
+    this.proposalState.set(null);
+    this.answeringState.set(false);
     this.stoppingState.set(new Set());
   }
 
@@ -957,13 +1073,24 @@ export class ConversationStore {
     on('message.restarted', (event) => this.restart(event.data['message_id']));
     on('image.progress', (event) => this.setImageProgress(event.data));
     on('image.completed', (event) => this.endImage(event.data['message_id']));
+    on('image.proposed', (event) => this.showProposal(toPendingProposal(event.data['proposal'])));
+    on('image.proposal_closed', (event) => {
+      if (event.data['conversation_id'] === this.conversationId) {
+        this.closeProposal(event.data['proposal_id']);
+      }
+    });
     on('typing.started', (event) => this.setTyping(event.data, true));
     on('typing.stopped', (event) => this.setTyping(event.data, false));
     on('gpu.state', (event) => {
       const label = event.data['label_key'];
       this.gpuImageWorkState.set(typeof label === 'string' && IMAGE_WORK_LABELS.has(label));
     });
-    this.subscriptions.push(this.socket.resync$.subscribe(() => void this.refresh()));
+    this.subscriptions.push(
+      this.socket.resync$.subscribe(() => {
+        void this.refresh();
+        void this.readProposal();
+      }),
+    );
   }
 
   private messageId(value: unknown): string | null {
@@ -1019,7 +1146,12 @@ export class ConversationStore {
     if (message === null || message.conversation_id !== this.conversationId) {
       return;
     }
+    const known = this.messagesState().some((item) => item.id === message.id);
     this.messagesState.update((list) => [...list.filter((item) => item.id !== message.id), message].sort((a, b) => a.seq - b.seq));
+    if (!known && message.author === 'character' && isPhoto(message) && this.proposal() !== null && !this.answeringState()) {
+      // The words that asked for this photo have answered the offer, or closed it.
+      void this.readProposal();
+    }
     if (message.status !== 'streaming') {
       this.endStream(message.id);
     }

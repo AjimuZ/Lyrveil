@@ -77,6 +77,24 @@ export interface NoteResult {
   readonly others?: readonly Message[];
 }
 
+/**
+ * A photo that the character offers (`image.proposed`, ADR 0117). While it is `pending` it waits for **Sì** or **No**;
+ * nothing is drawn before a yes. `scene` is what the photo would show, in the language of the chat.
+ */
+export interface ImageProposal {
+  readonly id: string;
+  readonly conversation_id: string;
+  /** The message after which it was offered. */
+  readonly message_id: string;
+  readonly scene: string;
+  readonly reason: string;
+  readonly status: 'pending' | 'accepted' | 'rejected' | 'expired';
+  /** The job that draws the photo, once it is accepted. */
+  readonly job_id: string | null;
+  readonly created_at: string;
+  readonly decided_at: string | null;
+}
+
 /** The answer of `POST /messages/{id}/voice`: the message, whose `voice` is being made or was there already. */
 export interface SpokenResult {
   readonly message: Message;

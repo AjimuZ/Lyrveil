@@ -5,7 +5,7 @@ import { provideApi } from '../../core/api/providers';
 import { EVENTS_SOCKET_FACTORY, EVENTS_SOCKET_URL, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
 import { CATCH_UP_MS, ConversationStore, JUMP_PAGE_SIZE, PAGE_SIZE, applyDelta } from './conversation-store';
-import { Message, MessagePage, Variant, Voice } from './conversation.model';
+import { ImageProposal, Message, MessagePage, Variant, Voice } from './conversation.model';
 import { ProactiveSettings } from './proactive-settings.model';
 import { VoiceOutbox } from './voice-outbox';
 
@@ -267,6 +267,7 @@ describe('ConversationStore', () => {
     expect(store.hasOlder()).toBe(false);
 
     socket.receive({ v: 1, id: 99, type: 'resync.required', ts: '2026-11-07T10:00:00Z', data: {} });
+    backend.expectOne(isChat).flush(chat);
     backend.expectOne(isNewest).flush(page([message('m3', 3), message('m4', 4, { content: 'Corretto' }), message('m5', 5)], 3));
     await vi.advanceTimersByTimeAsync(0);
     expect(store.messages().map((item) => item.id)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
@@ -279,6 +280,7 @@ describe('ConversationStore', () => {
     await openWith([message('u1', 1, { author: 'user' }), message('r1', 2, { status: 'queued', content: '' })]);
     const list = (): [string, number][] => store.messages().map((item) => [item.id, item.seq]);
     socket.receive({ v: 1, id: 99, type: 'resync.required', ts: '2026-11-07T10:00:00Z', data: {} });
+    backend.expectOne(isChat).flush(chat);
     const earlier = backend.expectOne(isNewest);
 
     const sending = store.send('E tu?');
@@ -653,6 +655,7 @@ describe('ConversationStore', () => {
 
       // It moves again, and this time only the newest page tells.
       socket.receive({ v: 1, id: 99, type: 'resync.required', ts: '2026-11-07T10:00:00Z', data: {} });
+      backend.expectOne(isChat).flush(chat);
       backend.expectOne(isNewest).flush(page([message('m20', 20), waiting(21)], 20));
       await vi.advanceTimersByTimeAsync(0);
       expect(list().filter(([id]) => id === 'n1')).toEqual([['n1', 21]]);
@@ -910,6 +913,327 @@ describe('ConversationStore', () => {
       expect([...store.waitingForImage()]).toEqual(['r2']);
       gpu('LLM_READY', null);
       expect(store.waitingForImage().size).toBe(0);
+    });
+  });
+
+  describe('the photo that the character offers (T-IMG-30)', () => {
+    const offer = (overrides: Partial<ImageProposal> = {}): ImageProposal => ({
+      id: 'p1',
+      conversation_id: 'c1',
+      message_id: 'r1',
+      scene: 'il porto al tramonto',
+      reason: 'Ne ha appena parlato.',
+      status: 'pending',
+      job_id: null,
+      created_at: '2026-12-26T10:00:00.000Z',
+      decided_at: null,
+      ...overrides,
+    });
+    /** The chat as the server describes it while `proposal` waits. */
+    const offering = (proposal: ImageProposal | null): Conversation => ({ ...chat, image_proposal: proposal });
+    const drawing = message('i1', 3, { kind: 'image', status: 'queued', content: '', job_id: 'j1' });
+    const sent = { message: drawing, reply: drawing, job: { id: 'j1', kind: 'image_request', status: 'queued', queue_position: 1 } };
+    const isAnswer = (answer: 'accept' | 'reject') => (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === `/api/v1/image-proposals/p1/${answer}`;
+    const isSend = (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === '/api/v1/conversations/c1/messages';
+    const conflict = { status: 409, statusText: 'Conflict' };
+    const down = { status: 503, statusText: 'Service Unavailable' };
+    const ids = (): string[] => store.messages().map((item) => item.id);
+    const proposed = (proposal: ImageProposal): void => socket.receive(event('image.proposed', { proposal }));
+    const closed = (id: string, conversationId = 'c1'): void =>
+      socket.receive(event('image.proposal_closed', { proposal_id: id, conversation_id: conversationId, status: 'rejected' }));
+
+    it('comes with the chat, while it waits and the chat is active', async () => {
+      const shown = async (conversation: Conversation): Promise<string | undefined> => {
+        const opened = store.open('c1');
+        backend.expectOne(isChat).flush(conversation);
+        backend.expectOne(isNewest).flush(page([message('r1', 1)]));
+        await opened;
+        return store.proposal()?.id;
+      };
+      expect(await shown(offering(offer()))).toBe('p1');
+      // An older backend says nothing about it.
+      expect(await shown(chat)).toBeUndefined();
+      expect(await shown(offering(null))).toBeUndefined();
+      expect(await shown(offering(offer({ status: 'expired' })))).toBeUndefined();
+      expect(await shown({ ...offering(offer()), status: 'archived' })).toBeUndefined();
+    });
+
+    it('comes and goes with the events of this chat, and with no others', async () => {
+      await openWith([message('r1', 1)]);
+      proposed(offer({ id: 'p9', conversation_id: 'c2' }));
+      expect(store.proposal()).toBeNull();
+      proposed(offer());
+      expect(store.proposal()).toEqual(offer());
+      closed('p1', 'c2');
+      closed('p0');
+      expect(store.proposal()?.id).toBe('p1');
+      closed('p1');
+      expect(store.proposal()).toBeNull();
+    });
+
+    it('is not brought back by the chat that was on its way when it was answered elsewhere', async () => {
+      const opened = store.open('c1');
+      const chatRead = backend.expectOne(isChat);
+      const messagesRead = backend.expectOne(isNewest);
+      socket = sockets[0] as FakeSocket;
+      socket.open();
+      closed('p1');
+      chatRead.flush(offering(offer()));
+      messagesRead.flush(page([message('r1', 1)]));
+      await opened;
+      expect(store.conversation()?.id).toBe('c1');
+      expect(store.proposal()).toBeNull();
+    });
+
+    it('is read again after a resync, and an event that comes meanwhile wins', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      socket.receive(event('resync.required', {}));
+      backend.expectOne(isNewest).flush(page([message('r1', 1)]));
+      const read = backend.expectOne(isChat);
+      closed('p1');
+      proposed(offer({ id: 'p2' }));
+      read.flush(offering(offer()));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.proposal()?.id).toBe('p2');
+    });
+
+    it('goes when a resync finds none', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      socket.receive(event('resync.required', {}));
+      backend.expectOne(isNewest).flush(page([message('r1', 1)]));
+      backend.expectOne(isChat).flush(offering(null));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.proposal()).toBeNull();
+    });
+
+    describe('with the answer of a read mark', () => {
+      const isMark = (request: { method: string; url: string }): boolean =>
+        request.method === 'POST' && request.url === '/api/v1/conversations/c1/read';
+
+      it.each<[string, Conversation, string | undefined]>([
+        ['goes when it has expired', offering(null), undefined],
+        ['stays while it waits', offering(offer()), 'p1'],
+        ['stays when an older backend says nothing about it', chat, 'p1'],
+      ])('%s', async (_what, answer, left) => {
+        await openWith([message('r1', 1)], null, offering(offer()));
+        socket.receive(event('message.completed', { message: message('r2', 2) }));
+        const marking = store.markRead();
+        backend.expectOne(isMark).flush(answer);
+        await marking;
+        expect(store.proposal()?.id).toBe(left);
+      });
+
+      it('is not undone by a mark that was sent before its event', async () => {
+        await openWith([message('r1', 1)]);
+        const first = store.markRead();
+        const before = backend.expectOne(isMark);
+        proposed(offer());
+        before.flush(offering(null));
+        await first;
+        expect(store.proposal()?.id).toBe('p1');
+
+        socket.receive(event('message.completed', { message: message('r2', 2) }));
+        const second = store.markRead();
+        const whileWaiting = backend.expectOne(isMark);
+        closed('p1');
+        whileWaiting.flush(offering(offer()));
+        await second;
+        expect(store.proposal()).toBeNull();
+      });
+    });
+
+    describe('after a message changes', () => {
+      const VARIANTS = '/api/v1/messages/r1/variants';
+      const reply = (overrides: Partial<Message> = {}): Message =>
+        message('r1', 2, { variant_count: 2, active_variant_id: 'v2', ...overrides });
+
+      it.each<[string, () => Promise<boolean>, string, object | null]>([
+        ['an edit', () => store.edit(reply(), 'Dopo'), 'PATCH /api/v1/messages/r1', reply({ content: 'Dopo' })],
+        ['a deletion', () => store.remove(reply()), 'DELETE /api/v1/messages/r1', null],
+        [
+          'a new version',
+          () => store.regenerate(reply()),
+          'POST /api/v1/messages/r1/regenerate',
+          { message: reply({ status: 'queued', content: '', variant_count: 3 }), variant_id: 'v3', job: {} },
+        ],
+        [
+          'an earlier version',
+          () => store.stepAlternative(-1),
+          'POST /api/v1/messages/r1/variants/v1/activate',
+          reply({ active_variant_id: 'v1' }),
+        ],
+      ])('is read again after %s, and goes when the server has closed it', async (_change, change, request, answer) => {
+        const versions = ['v1', 'v2'].map(
+          (id, index): Variant => ({
+            id,
+            message_id: 'r1',
+            variant_no: index + 1,
+            content: `Versione ${id}`,
+            source: 'generated',
+            status: 'complete',
+            created_at: '2026-12-26T10:00:00.000Z',
+          }),
+        );
+        await openWith([message('u1', 1, { author: 'user' }), reply()], null, offering(offer()));
+        backend.expectOne(VARIANTS).flush({ items: versions });
+        await vi.advanceTimersByTimeAsync(0);
+
+        const done = change();
+        backend.expectOne(({ method, url }) => `${method} ${url}` === request).flush(answer);
+        expect(await done).toBe(true);
+        backend.expectOne(isChat).flush(offering(null));
+        for (const read of backend.match(VARIANTS)) {
+          read.flush({ items: versions });
+        }
+        await vi.advanceTimersByTimeAsync(0);
+        expect(store.proposal()).toBeNull();
+      });
+
+      it('stays when it cannot be read again, and is not read after a change that was refused', async () => {
+        await openWith([message('u1', 1, { author: 'user' })], null, offering(offer()));
+        const isDelete = (request: { method: string }): boolean => request.method === 'DELETE';
+        const refused = store.remove(message('u1', 1));
+        backend.expectOne(isDelete).flush({ code: 'CONFLICT' }, conflict);
+        expect(await refused).toBe(false);
+        backend.expectNone(isChat);
+
+        const removed = store.remove(message('u1', 1));
+        backend.expectOne(isDelete).flush(null);
+        expect(await removed).toBe(true);
+        backend.expectOne(isChat).flush({ code: 'NETWORK' }, down);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(store.proposal()?.id).toBe('p1');
+      });
+    });
+
+    it.each<[string, (photo: Message) => Promise<void>]>([
+      [
+        'the answer of a send',
+        async (photo) => {
+          const sending = store.send('Sì, mandamela');
+          backend.expectOne(isSend).flush({ ...sent, message: message('u1', 2, { author: 'user' }), reply: photo });
+          await sending;
+        },
+      ],
+      [
+        'an event',
+        (photo) => {
+          socket.receive(event('message.updated', { message: photo }));
+          return Promise.resolve();
+        },
+      ],
+    ])('is read again, once, when a new photo comes with %s', async (_origin, arrive) => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      await arrive(drawing);
+      backend.expectOne(isChat).flush(offering(null));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids()).toContain('i1');
+      expect(store.proposal()).toBeNull();
+      // Neither another photo with no card on screen, nor the same photo once it is drawn, reads the chat.
+      socket.receive(event('message.updated', { message: { ...drawing, id: 'i2', seq: 4 } }));
+      proposed(offer({ id: 'p2' }));
+      socket.receive(event('message.completed', { message: { ...drawing, kind: 'mixed', status: 'complete' } }));
+      backend.expectNone(isChat);
+      expect(store.proposal()?.id).toBe('p2');
+    });
+
+    it('is not read again for a new message without a photo, nor while its answer is on its way', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      socket.receive(event('message.updated', { message: message('r2', 2) }));
+      const answered = store.answerProposal(true);
+      socket.receive(event('message.updated', { message: drawing }));
+      backend.expectOne(isAnswer('accept')).flush(sent);
+      expect(await answered).toBe(true);
+      backend.expectNone(isChat);
+      expect(store.proposal()).toBeNull();
+    });
+
+    it('puts the photo that waits into the list with a yes, sent once', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      const answered = store.answerProposal(true);
+      expect(store.answering()).toBe(true);
+      expect(await store.answerProposal(true)).toBe(false);
+      expect(await store.answerProposal(false)).toBe(false);
+      const request = backend.expectOne(isAnswer('accept'));
+      expect(request.request.body).toEqual({});
+      request.flush(sent);
+      expect(await answered).toBe(true);
+      expect(ids()).toEqual(['r1', 'i1']);
+      expect([store.proposal(), store.answering(), store.actionError()]).toEqual([null, false, null]);
+    });
+
+    it('goes with a no, also when its event comes before the answer', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      const answered = store.answerProposal(false);
+      closed('p1');
+      expect(store.proposal()).toBeNull();
+      const request = backend.expectOne(isAnswer('reject'));
+      expect(request.request.body).toEqual({});
+      request.flush(offer({ status: 'rejected' }));
+      expect(await answered).toBe(true);
+      expect(ids()).toEqual(['r1']);
+      expect([store.proposal(), store.answering()]).toEqual([null, false]);
+      // Nothing is left to answer.
+      expect(await store.answerProposal(true)).toBe(false);
+    });
+
+    it('stays with a full queue, says why, and can be accepted again', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      const refused = store.answerProposal(true);
+      const detail = 'Troppe richieste in coda: riprova tra poco.';
+      backend.expectOne(isAnswer('accept')).flush({ code: 'CONFLICT', detail }, conflict);
+      await vi.advanceTimersByTimeAsync(0);
+      // The buttons wait until it is known whether the offer is still there.
+      expect(store.answering()).toBe(true);
+      backend.expectOne(isChat).flush(offering(offer()));
+      expect(await refused).toBe(false);
+      expect(store.actionError()?.detail).toBe(detail);
+      expect([store.proposal()?.id, store.answering()]).toEqual(['p1', false]);
+
+      const accepted = store.answerProposal(true);
+      expect(store.actionError()).toBeNull();
+      backend.expectOne(isAnswer('accept')).flush(sent);
+      expect(await accepted).toBe(true);
+      expect(store.proposal()).toBeNull();
+    });
+
+    it('goes with the reason when it has expired', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      const refused = store.answerProposal(true);
+      backend.expectOne(isAnswer('accept')).flush({ code: 'CONFLICT', detail: 'La proposta è scaduta.' }, conflict);
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isChat).flush(offering(null));
+      expect(await refused).toBe(false);
+      expect(store.actionError()?.detail).toBe('La proposta è scaduta.');
+      expect([store.proposal(), store.answering()]).toEqual([null, false]);
+    });
+
+    it('stays, ready for another answer, while the server cannot be reached', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      const refused = store.answerProposal(false);
+      backend.expectOne(isAnswer('reject')).flush({ code: 'NETWORK' }, down);
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isChat).flush({ code: 'NETWORK' }, down);
+      expect(await refused).toBe(false);
+      expect([store.proposal()?.id, store.answering()]).toEqual(['p1', false]);
+    });
+
+    it('is not touched by the answer of another chat that was left meanwhile', async () => {
+      await openWith([message('r1', 1)], null, offering(offer()));
+      const answered = store.answerProposal(true);
+      const request = backend.expectOne(isAnswer('accept'));
+      const other = store.open('c2');
+      expect([store.proposal(), store.answering()]).toEqual([null, false]);
+      const second = offer({ id: 'p2', conversation_id: 'c2' });
+      backend.expectOne('/api/v1/conversations/c2').flush({ ...offering(second), id: 'c2' });
+      backend.expectOne((r) => r.url === '/api/v1/conversations/c2/messages').flush(page([]));
+      await other;
+      request.flush(sent);
+      expect(await answered).toBe(true);
+      expect(store.proposal()?.id).toBe('p2');
+      expect(ids()).toEqual([]);
     });
   });
 

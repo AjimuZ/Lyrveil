@@ -21,6 +21,7 @@ export const EVENT_TYPES = [
   'image.progress',
   'image.completed',
   'image.proposed',
+  'image.proposal_closed',
   'memory.updated',
   'memory.conflict',
   'notification.created',

@@ -1,0 +1,52 @@
+// The offer of a photo stands at the end of the chat, in the column of the messages and on the side of the character. It
+// is a raised surface like the question before a deletion, not a bubble, because it is not a message.
+:host {
+  flex: none;
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  margin: var(--ob-sp-3) auto 0;
+}
+
+.card {
+  width: fit-content;
+  max-width: min(640px, 86%);
+  padding: var(--ob-sp-3) var(--ob-sp-3-5);
+  border-radius: var(--ob-r-xl);
+  background: var(--ob-surface);
+  box-shadow: inset 0 0 0 1px var(--ob-line-strong), var(--ob-shadow-md);
+}
+
+.title {
+  margin: 0;
+  color: var(--ob-lavender);
+  font-size: var(--ob-fs-small);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+// The words of the character have the size that the user chose for the messages.
+.scene {
+  margin: var(--ob-sp-1) 0 0;
+  font-size: var(--ob-fs-message);
+  line-height: 1.44;
+  overflow-wrap: anywhere;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-3);
+}
+
+@media (max-width: 639.98px) {
+  .card {
+    max-width: 100%;
+  }
+
+  .scene {
+    font-size: var(--ob-fs-phone-message);
+  }
+}

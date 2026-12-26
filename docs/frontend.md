@@ -42,8 +42,8 @@ frontend/
       features/
         chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
                               list store, unread-total.ts (the navigation's unread total)
-        conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen); details/ holds
-                              the details (P13.9)
+        conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen), proposal-card.ts
+                              (the photo that the character offers, ADR 0117); details/ holds the details (P13.9)
         characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
                               the import of a character file or picture (character-import.ts, ADR 0073), the look
                               read in a picture (look-from-picture.ts, look-reading.ts, look-face.ts, ADR 0116)
@@ -401,6 +401,33 @@ provides its own `ConversationStore` and opens the chat named by the route.
   `image-request.spec.ts` and the "image requests" block of `conversation-store.spec.ts` (unit), and
   `tests/e2e/specs/image-request.spec.mjs`, which passed in the P05 exit
   ([evidence](verification/2026-11-07-p05-exit.md)).
+- **A photo that the character offers** (P30, T-IMG-30,
+  [ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)) (`proposal-card.ts`). While an offer waits, the last
+  thing in the chat is a card, **{nome} vorrebbe mandarti una foto**, with what the photo would show and **Sì** and
+  **No**. It is not a message: it stands after the list, with no time and no tools, and an archived chat does not show
+  it.
+  - **Where it comes from.** `ConversationStore.proposal` is the `image_proposal` of `GET /conversations/{id}`, so a
+    reload and a second device show it, then `image.proposed` and `image.proposal_closed`. After a resync, and after a
+    message is edited, deleted, regenerated or shown in another version while the card is there, the store reads the
+    chat again and takes only the offer from it, because the server closes an offer whose words have changed. It does
+    the same when a photo that the list did not hold comes and no answer to the card is on its way, because a photo
+    asked for in words answers the offer or closes it. No event says that an offer has expired, so the store also takes
+    it from the answer of the read mark (`POST /conversations/{id}/read`), and an old card leaves a chat that stays open
+    after the next reply. An event that comes during a read wins over it, and an answer without the field, from an older
+    backend, leaves the card as it is.
+  - **The answer** (`ConversationStore.answerProposal`). **Sì** posts `/image-proposals/{id}/accept`, and the photo that
+    waits enters the list as after **Chiedi una foto**; **No** posts `/image-proposals/{id}/reject`. While `answering`
+    both buttons are `aria-disabled` and nothing is sent twice. A refusal shows its reason in the screen's alert, and
+    the offer is read again: with a full queue the card stays and can be pressed again, an offer that has expired
+    leaves. The **Ferma** of the photo stands where **Sì** was, so for half a second after a yes every **Ferma** of the
+    chat ignores a tap, and a double tap does not stop the photo just accepted. The ignored tap gives the focus back to
+    the composer.
+  - **Focus and speech.** The card is a group named by its title. An offer that comes is announced once, whole, and one
+    that was there when the chat opened is not. It scrolls into view only while the reader follows the bottom, and it
+    never takes the focus. After an answer the focus goes to the composer; if the card stays, it stays on the button.
+  - Its switch is **Foto proposte dal personaggio**, in [General settings](#8-general-settings). Tests: the blocks "the
+    photo that the character offers" of `conversation-store.spec.ts` and `conversation-screen.spec.ts` (unit), and
+    `photo-proposal.spec.mjs` (E2E), where the browser's side plays the offer.
 - **Ferma (P22.6, T-MSG-15, [ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)).** A reply or a
   drawing that is queued or running has **Ferma** under its bubble (**Ferma la risposta** or **Ferma il disegno** for a
   screen reader). It needs the message's `job_id`, so it works after a reload too, and it is not drawn while an image is
@@ -692,8 +719,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
     `voice-input.spec.ts`, `voice-recorder-bar.spec.ts`, `voice-help.spec.ts`, `conversation-composer.spec.ts`, `conversation-store.spec.ts` and
     `conversation-screen.spec.ts` (unit), and `voice-message.spec.mjs` (E2E), with the microphone that Chromium has for
     tests.
-- **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list
-  does not navigate to a new chat after **Inizia conversazione**.
+- **Not delivered:** the chat list does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
   `base-uri 'none'` and the browser refused it, so a reload on `/chats/:conversationId` loaded the assets from
   `/chats/` and showed an empty page. The build now writes absolute asset URLs (`deployUrl: "/"` in `angular.json`) and

@@ -1,6 +1,7 @@
 // Shapes of the conversation and character routes. The committed OpenAPI document does not hold these routes yet;
 // once `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
 
+import { ImageProposal } from '../conversation/conversation.model';
 import { VoiceReplies } from '../settings/app-settings.model';
 
 /** The states a conversation can be in. A deleted conversation is gone for good: no route returns it again. */
@@ -79,6 +80,11 @@ export interface Conversation {
    * has it: the list always gives null.
    */
   readonly written_language?: string | null;
+  /**
+   * The photo the character offers while it waits for an answer, null (or absent) with none. Only an open chat has it: the
+   * list always gives null. `ConversationStore.proposal` follows it live.
+   */
+  readonly image_proposal?: ImageProposal | null;
 }
 
 const NOBODY: readonly ChatMember[] = [];

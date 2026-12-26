@@ -49,6 +49,7 @@ import { loadDraft, saveDraft } from './draft-storage';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
 import { LanguageNotice } from './language-notice';
 import { startsGroup } from './message-group';
+import { ProposalCard } from './proposal-card';
 import { RememberMessage } from './remember-message';
 import { ReplyMemories } from './reply-memories';
 import { PickedDirection, RegenerateMenu } from './regenerate-menu';
@@ -101,7 +102,10 @@ const FIND_CONTEXT = 20;
  */
 const CENTRE_TURNS = 8;
 
-/** How long the microphone ignores a tap once the composer is empty again: it takes the place of the button just used. */
+/**
+ * How long a button ignores a tap when it has just taken the place of the button used, so that a double tap does one
+ * thing: the microphone once the composer is empty again, and **Ferma** once the offer of a photo is accepted.
+ */
 const SECOND_TAP_MS = 500;
 
 /** How long the banner of **Ricorda questo** stays: one of its sentences names a place to go to. */
@@ -197,6 +201,9 @@ export interface DayRow {
  * details page or to another screen (`VoiceInput`). Where the microphone does not open, `lyr-voice-help` says why.
  * **Ascolta** on a written message of the character asks for its sound, which starts once it is there (`VoiceRequest`).
  *
+ * A photo that the character offers (ADR 0117) waits under the last message, in `lyr-proposal-card`, until **Sì** or
+ * **No**. It scrolls with the messages and is not one of them.
+ *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
  * the rows drawn so far and an estimate for the others. A shorter list is drawn whole.
@@ -213,9 +220,9 @@ export interface DayRow {
  * page, hidden, with its live store, draft and scroll position.
  *
  * Keyboard and assistive technology (P08.3): the messages are a `role="log"` that is not live itself, so a streaming
- * reply is never read piece by piece; the finished reply is announced once through `Announcer`. ArrowUp in an empty
- * composer edits the user's latest message, and Esc leaves the selection, the find bar, the editor or a delete
- * confirmation.
+ * reply is never read piece by piece; the finished reply is announced once through `Announcer`, and so is the offer of a
+ * photo that comes while the chat is open. ArrowUp in an empty composer edits the user's latest message, and Esc leaves
+ * the selection, the find bar, the editor or a delete confirmation.
  */
 @Component({
   selector: 'lyr-conversation-screen',
@@ -236,6 +243,7 @@ export interface DayRow {
     ObIcon,
     ObLongPress,
     ObSkeleton,
+    ProposalCard,
     RememberMessage,
     ReplyMemories,
     RegenerateMenu,
@@ -310,6 +318,8 @@ export class ConversationScreen {
   private rememberedTimer: ReturnType<typeof setTimeout> | undefined;
   /** When the button of the composer last became the microphone under the finger. */
   private emptiedAt = 0;
+  /** When the user last accepted the photo that the character offered. */
+  private acceptedAt = 0;
 
   /** The key of the message selected by a long press (phones and touch screens), or null. */
   protected readonly selected = signal<string | null>(null);
@@ -593,6 +603,23 @@ export class ConversationScreen {
         }
       });
     });
+    // The offer of a photo is news when it comes, and not when the chat opens with it.
+    let offered: string | null | undefined;
+    effect(() => {
+      const loading = this.store.loading();
+      const proposal = this.store.proposal();
+      untracked(() => {
+        if (loading) {
+          offered = undefined;
+          return;
+        }
+        if (proposal !== null && offered !== undefined && proposal.id !== offered) {
+          const { name } = this.store.character(null);
+          this.announcer.announce(this.translator.t('conv.proposal.arrived', { name, scene: proposal.scene }));
+        }
+        offered = proposal?.id ?? offered ?? null;
+      });
+    });
     // The end of a stop is announced once the store no longer waits for it: the message left the chat, kept the words
     // it had, or shows an earlier version again. One that came out whole is announced above; a failed one says why.
     effect(() => {
@@ -729,10 +756,12 @@ export class ConversationScreen {
       this.store.newestFinishedReply();
       untracked(() => void this.store.markRead());
     });
-    // New rows, a growing reply and a pending message scroll into view while the user stays at the bottom.
+    // New rows, a growing reply, a pending message and the offer of a photo scroll into view while the user stays at the
+    // bottom.
     effect(() => {
       this.rows();
       this.store.pending();
+      this.store.proposal();
       if (this.follow()) {
         afterNextRender(() => this.scrollToBottom(), { injector: this.injector });
       }
@@ -1068,16 +1097,39 @@ export class ConversationScreen {
   /**
    * **Ferma**: stops the reply, the drawing or the transcription the message waits for. A screen reader hears that a
    * running one is stopping, and then how each one ended. The control leaves with what it stops, so the focus goes back
-   * to the composer at once.
+   * to the composer at once. The second of two quick taps on the **Sì** of an offered photo stops nothing, and gives the
+   * focus back too: a space typed after it would press the control.
    */
   protected async stop(message: Message): Promise<void> {
     this.returnToComposer();
+    if (Date.now() - this.acceptedAt < SECOND_TAP_MS) {
+      return;
+    }
     // A stopped transcription says so itself, as the reason why the recording has no text.
     if (!isRecording(message)) {
       this.ending.set(message.id, message);
     }
     if ((await this.store.stop(message)) === 'stopping') {
       this.announcer.announce(this.translator.t('conv.stopping'));
+    }
+  }
+
+  /**
+   * **Sì** or **No** under the photo that the character offers. The two buttons leave with the offer, so the focus then
+   * goes to the composer; an offer that stays, because the queue is full, keeps it.
+   */
+  protected async answerProposal(yes: boolean): Promise<void> {
+    const id = this.conversationId();
+    const answered = await this.store.answerProposal(yes);
+    if (id !== this.conversationId()) {
+      return;
+    }
+    if (answered && yes) {
+      this.acceptedAt = Date.now();
+      this.follow.set(true);
+    }
+    if (this.store.proposal() === null) {
+      this.returnToComposer();
     }
   }
 

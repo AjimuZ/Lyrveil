@@ -322,6 +322,14 @@
             }
           </ol>
         </div>
+        @if (store.proposal(); as proposal) {
+          <lyr-proposal-card
+            [name]="store.character(null).name"
+            [scene]="proposal.scene"
+            [answering]="store.answering()"
+            (answered)="answerProposal($event)"
+          />
+        }
       </div>
 
       @if (voice.notice(); as notice) {

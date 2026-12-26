@@ -4,6 +4,7 @@
 // The header's menu pins the chat, stops its spontaneous messages, opens the question of its download and deletes it
 // after one confirmation, and its pill tells that debug mode is on. The latest reply can be written again with a
 // direction, ready or in the user's words. A finished text says which memories were behind it, and becomes one itself.
+// The photo that the character offers waits under the messages until it is answered.
 import { Location } from '@angular/common';
 import { HttpEventType } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -26,7 +27,7 @@ import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { downloadable, overview } from '../models/model-downloads.testing';
 import { FIND_DELAY_MS } from './chat-find-store';
 import { ConversationScreen, SELECT_QUERY } from './conversation-screen';
-import { Message, Voice } from './conversation.model';
+import { ImageProposal, Message, Voice } from './conversation.model';
 import { SOUND_DECODER } from './voice-input';
 import { VoiceOutbox } from './voice-outbox';
 
@@ -1040,6 +1041,174 @@ describe('ConversationScreen', () => {
       await show('m1');
       expect(viewer().open).toBe(true);
       expect(viewer().querySelector('button[aria-label="Rigenera"]')).toBeNull();
+    });
+  });
+
+  describe('the photo that the character offers (T-IMG-30)', () => {
+    const now = new Date().toISOString();
+    const offer = (overrides: Partial<ImageProposal> = {}): ImageProposal => ({
+      id: 'p1',
+      conversation_id: 'c1',
+      message_id: 'm1',
+      scene: 'il porto al tramonto',
+      reason: 'Ne ha appena parlato.',
+      status: 'pending',
+      job_id: null,
+      created_at: now,
+      decided_at: null,
+      ...overrides,
+    });
+    const offering = (proposal: ImageProposal | null): Conversation => ({ ...chat, image_proposal: proposal });
+    const card = (): Element | null => root().querySelector('[data-testid="photo-proposal"]');
+    const button = (name: 'Sì' | 'No'): HTMLButtonElement =>
+      Array.from(card()?.querySelectorAll('button') ?? []).find((item) => item.textContent?.trim() === name) as HTMLButtonElement;
+    const disabled = (): (string | null)[] => [button('Sì'), button('No')].map((item) => item.getAttribute('aria-disabled'));
+    const ACCEPT = '/api/v1/image-proposals/p1/accept';
+    const REJECT = '/api/v1/image-proposals/p1/reject';
+    const conflict = { status: 409, statusText: 'Conflict' };
+    const closed = (id: string): void =>
+      receive('image.proposal_closed', { proposal_id: id, conversation_id: 'c1', status: 'rejected' });
+
+    /** Presses a button of the card as the keyboard does, with the focus on it. */
+    const press = async (name: 'Sì' | 'No'): Promise<void> => {
+      button(name).focus();
+      button(name).click();
+      await settle();
+    };
+
+    it('stands under the last message, shows the scene as text and is not announced at the opening', async () => {
+      const announce = vi.spyOn(Announcer.prototype, 'announce');
+      await open([message('m1', 1, now)], offering(offer({ scene: 'il porto con <b>tre</b> barche' })));
+      expect(card()?.getAttribute('role')).toBe('group');
+      const words = (attribute: string): string | undefined =>
+        root().querySelector(`#${card()?.getAttribute(attribute) ?? 'none'}`)?.textContent?.trim();
+      expect(words('aria-labelledby')).toBe('Alba vorrebbe mandarti una foto');
+      expect(words('aria-describedby')).toBe('il porto con <b>tre</b> barche');
+      expect(card()?.querySelector('b')).toBeNull();
+      expect(root().querySelector('.scroller > .log')?.nextElementSibling?.contains(card())).toBe(true);
+      expect(Array.from(card()?.querySelectorAll('button') ?? []).map((item) => item.textContent?.trim())).toEqual(['Sì', 'No']);
+      expect(disabled()).toEqual([null, null]);
+      expect(announce).not.toHaveBeenCalled();
+    });
+
+    it('is announced once when it comes, and goes when another device has answered', async () => {
+      await open([message('m1', 1, now)]);
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      expect(card()).toBeNull();
+      receive('image.proposed', { proposal: offer() });
+      await settle();
+      expect(card()).not.toBeNull();
+      receive('image.proposed', { proposal: offer() });
+      await settle();
+      expect(announce.mock.calls).toEqual([['Alba vorrebbe mandarti una foto: il porto al tramonto']]);
+      closed('p1');
+      await settle();
+      expect(card()).toBeNull();
+      expect(announce).toHaveBeenCalledTimes(1);
+    });
+
+    it('scrolls into view only while the reader follows the bottom', async () => {
+      await open([message('m1', 1, now)]);
+      const scroller = root().querySelector('.scroller') as HTMLElement;
+      // jsdom has no layout: the heights are the test's.
+      const heightOf = (value: number): void => {
+        Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value });
+      };
+      const scrollTo = async (top: number): Promise<void> => {
+        scroller.scrollTop = top;
+        scroller.dispatchEvent(new Event('scroll'));
+        await settle();
+      };
+      heightOf(1000);
+      await scrollTo(500);
+      receive('image.proposed', { proposal: offer() });
+      await settle();
+      expect(card()).not.toBeNull();
+      expect(scroller.scrollTop).toBe(500);
+
+      closed('p1');
+      await scrollTo(1000);
+      heightOf(1100);
+      receive('image.proposed', { proposal: offer({ id: 'p2' }) });
+      await settle();
+      expect(scroller.scrollTop).toBe(1100);
+    });
+
+    it('sends a yes once, shows the photo that waits and gives the caret back to the composer', async () => {
+      await open([message('m1', 1, now)], offering(offer()));
+      await press('Sì');
+      expect(disabled()).toEqual(['true', 'true']);
+      // The button that was pressed keeps the focus meanwhile, which a disabled one would lose.
+      expect(button('Sì').disabled).toBe(false);
+      expect(document.activeElement).toBe(button('Sì'));
+      button('Sì').click();
+      button('No').click();
+      const drawing = message('i1', 2, now, { kind: 'image', status: 'queued', content: '', job_id: 'j1' });
+      backend.expectOne(ACCEPT).flush({ message: drawing, reply: drawing, job: { id: 'j1' } });
+      await settle();
+      backend.expectNone(REJECT);
+      expect(card()).toBeNull();
+      expect(root().querySelector('#msg-i1 .drawing')?.textContent?.trim()).toBe("In coda: l'immagine arriverà a breve.");
+      expect(document.activeElement?.id).toBe('composer');
+    });
+
+    it('does not stop the photo with the second of two quick taps on Sì, where Ferma then stands', async () => {
+      await open([message('m1', 1, now)], offering(offer()));
+      const stop = async (): Promise<void> => {
+        const ferma = root().querySelector<HTMLButtonElement>('li.message button[aria-label="Ferma il disegno"]');
+        // As the press of a pointer does in a browser.
+        ferma?.focus();
+        expect(document.activeElement).toBe(ferma);
+        ferma?.click();
+        await settle();
+      };
+      // The clock moves only when the test says so, so the taps are quick however slow the test is.
+      const pressed = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(pressed);
+      await press('Sì');
+      const drawing = message('i1', 2, now, { kind: 'image', status: 'queued', content: '', job_id: 'j1' });
+      // The half second counts from the answer, which brings Ferma, and not from the first tap.
+      clock.mockReturnValue(pressed + 2000);
+      backend.expectOne(ACCEPT).flush({ message: drawing, reply: drawing, job: { id: 'j1' } });
+      await settle();
+      clock.mockReturnValue(pressed + 2499);
+      await stop();
+      backend.expectNone('/api/v1/jobs/j1/cancel');
+      expect(root().querySelector('#msg-i1')).not.toBeNull();
+      expect(document.activeElement?.id).toBe('composer');
+
+      clock.mockReturnValue(pressed + 2500);
+      await stop();
+      backend.expectOne('/api/v1/jobs/j1/cancel');
+    });
+
+    it('leaves with a no, and the chat stays as it was', async () => {
+      await open([message('m1', 1, now)], offering(offer()));
+      await press('No');
+      backend.expectOne(REJECT).flush(offer({ status: 'rejected' }));
+      await settle();
+      expect(card()).toBeNull();
+      expect(root().querySelectorAll('li.message')).toHaveLength(1);
+      expect(document.activeElement?.id).toBe('composer');
+    });
+
+    it('stays with the focus on its button while the queue is full, and leaves once it has expired', async () => {
+      await open([message('m1', 1, now)], offering(offer()));
+      const refuse = async (detail: string, left: ImageProposal | null): Promise<void> => {
+        await press('Sì');
+        backend.expectOne(ACCEPT).flush({ code: 'CONFLICT', detail }, conflict);
+        await settle();
+        backend.expectOne('/api/v1/conversations/c1').flush(offering(left));
+        await settle();
+        expect(root().querySelector('.banner.error')?.textContent).toContain(detail);
+      };
+      await refuse('Troppe richieste in coda: riprova tra poco.', offer());
+      expect(disabled()).toEqual([null, null]);
+      expect(document.activeElement).toBe(button('Sì'));
+
+      await refuse('La proposta è scaduta.', null);
+      expect(card()).toBeNull();
+      expect(document.activeElement?.id).toBe('composer');
     });
   });
 
