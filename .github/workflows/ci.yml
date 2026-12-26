@@ -136,6 +136,13 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
+      # The test project has a file of its own, so nothing else would notice a mistake in the one the application uses.
+      - name: Check the compose file of the application
+        shell: bash
+        run: |
+          cp .env.example .env
+          docker compose --profile https --profile ai --profile tools config --quiet 2>&1 | tee -a "$RUNNER_TEMP/job.log"
+          rm .env
       - name: Start the test project
         shell: bash
         run: >
