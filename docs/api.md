@@ -396,8 +396,9 @@ Delivered in P03.4a, all but `generate`, and not in `backend/openapi.json`:
 
 [ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md). A picture of a character becomes words for its
 card. The routes know no character: the answer fills a form, and only a save keeps it. Built in P29.5 (`api/look.py`,
-`services/look_reading.py`, `images/look.py`), not in `backend/openapi.json`. Written, not yet run (T-CHR-24). What is
-read, and by which rules, is in [Character system](character-system.md#the-look-from-a-picture).
+`services/look_reading.py`, `images/look.py`), not in `backend/openapi.json`. Its tests (T-CHR-24) [passed on
+2026-12-26](verification/2026-12-26-look-from-a-picture.md). What is read, and by which rules, is in [Character
+system](character-system.md#the-look-from-a-picture).
 
 | Method and path | Purpose |
 | --- | --- |

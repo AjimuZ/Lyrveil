@@ -902,7 +902,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   (unit), and `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13, T-CHR-19); see
   [Testing](testing.md#character-creator). The look from a picture (T-CHR-25) has `look-reading.spec.ts`,
   `look-face.spec.ts`, `look-from-picture.spec.ts`, cases in `character-creator-screen.spec.ts` and
-  `tests/e2e/specs/look-from-picture.spec.mjs`. Written, not yet run.
+  `tests/e2e/specs/look-from-picture.spec.mjs`, which [passed on
+  2026-12-26](verification/2026-12-26-look-from-a-picture.md).
 
 Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
 reduced to Lyrveil's own format on 2026-12-17 by
@@ -1301,7 +1302,7 @@ come from the download overview, and a missing one does not warn, because nothin
 Since P29.3 ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)) **Lettura delle immagini**, below it,
 is the same list for the optional model that reads the look of a character in a picture. The template draws both from
 one loop, a section for each optional kind that the overview has, and the license of each row is now a link to its text.
-Written, not yet run (T-MOD-11).
+Its tests (T-MOD-11) [passed on 2026-12-26](verification/2026-12-26-look-from-a-picture.md).
 
 Since P27.4 ([ADR 0107](decisions/0107-download-models-from-the-app.md)) a model is downloaded from its row. The states
 of a file are **Pronto**, **File non valido** and **Da scaricare**, and the command with **Copia il comando** is gone: it

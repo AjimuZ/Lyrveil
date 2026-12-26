@@ -9,7 +9,8 @@ All notable user-visible changes are recorded here. The format follows
 Not released. This section records the design documentation and, from phase P01, the application as it is built. Where
 an entry says "not yet run", the test was written and had not run then. The automated tests of all these entries passed
 on 2026-12-25 with stand-ins for the models
-([record](docs/verification/2026-12-25-automated-levels.md)). For P07.7, P07.8 and P21 to P28, the tests that need
+([record](docs/verification/2026-12-25-automated-levels.md)), and those of P29 on 2026-12-26
+([record](docs/verification/2026-12-26-look-from-a-picture.md)). For P07.7, P07.8 and P21 to P29, the tests that need
 Docker on Windows or the graphics card, and the app with the real models, have still not run.
 
 ### Added

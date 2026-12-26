@@ -589,9 +589,10 @@ twice, and with both your usual model and Rocinante X where the line says **both
   clothes is filled ([P29.7](roadmap.md#p29-the-look-of-a-character-from-a-picture),
   [ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)).
 - [ ] **The look from a picture, the whole way.** In **Nuovo personaggio** choose a drawing and write a short
-  description. The words of the picture are in the card before the portrait is drawn, the portrait has that look and
-  another face, and after the save no line says that the English tags are being written. Then in **Aspetto** of a stored
-  character: a locked field stays, and **Torna alla scheda di prima** undoes the rest. Once from the phone too
+  description. The words of the picture are in the card before the portrait is drawn, the life that the model invented
+  does not contradict them, the portrait has that look and another face, and after the save no line says that the
+  English tags are being written. Then in **Aspetto** of a stored character: a locked field stays, and **Torna alla
+  scheda di prima** undoes the rest. Once from the phone too
   ([P29.6](roadmap.md#p29-the-look-of-a-character-from-a-picture), [T-CHR-25](testing.md#character-creator)).
 - [ ] **The look from a picture, the service.** Read a picture, record a voice message and hear one, all within five
   minutes: `docker stats lyrveil-speech` stays under 3 GB with the three models loaded. Press **Annulla** during a

@@ -317,9 +317,9 @@ instead of describing it. A small model on the processor reads the picture, and 
 a text and the English tags of each field. Only the words pass. No picture is drawn from the pixels, so the portrait
 has the same look and another face.
 
-Written in P29.5, not yet run: the rules (`lyrveil.images.look`) and the [routes](api.md#the-look-from-a-picture)
-(T-CHR-24). How well the model reads the pictures of Lyrveil is not measured, and it learned from drawings, not from
-photographs.
+Written in P29.5: the rules (`lyrveil.images.look`) and the [routes](api.md#the-look-from-a-picture). Their tests
+(T-CHR-24) [passed on 2026-12-26](verification/2026-12-26-look-from-a-picture.md). How well the model reads the pictures
+of Lyrveil is not measured, and it learned from drawings, not from photographs.
 
 1. The picture is decoded with the checks of an upload. The model gets it whole, upright and centred on a white square
    of 448 pixels.
