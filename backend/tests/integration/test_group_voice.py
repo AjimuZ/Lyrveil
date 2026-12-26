@@ -1,6 +1,6 @@
 """The voice messages of a group on a real database (T-GRP-07; ADR 0090, ADR 0094, ADR 0095): only the transcript of a
 note tells who answers it, and each member speaks with its own voice. Then a group of four, where two answer at a time
-(T-GRP-14; ADR 0120).
+(T-GRP-14; ADR 0120), with a member that is asked something while a note waits (T-GRP-16).
 
 The services and the two workers are those of test_spoken_replies.py, with fake runtimes for the speech and the text.
 """
@@ -357,6 +357,26 @@ async def test_the_member_that_the_user_chooses_stays_when_the_note_calls_anothe
     assert group.awaited() == waiting
     await group.hear()
     assert group.awaited() == [FOURTH_NAME, FIRST_NAME]
+
+
+@pytest.mark.anyio
+async def test_a_note_that_arrives_before_the_question_ends_comes_first(migrated: Engine, media: MediaStore) -> None:
+    """T-GRP-16: the member that is asked something waits for the note as everybody does, and gets no second reply."""
+    group = group_of_four(migrated, media, "Chiara, ci sei?")
+    group.write("Ciao!")
+
+    def speak_up(_index: int) -> None:
+        group.runtime.after_token = None
+        group.note()
+
+    group.runtime.answer = lambda name: "Bruno, tu che fai?" if name == FIRST_NAME else f"Sono {name}."
+    group.runtime.after_token = speak_up
+    assert await group.main.run_once() is not None
+    assert group.seen()[1] == (FIRST_NAME, "Bruno, tu che fai?")
+    assert group.awaited() == [SECOND_NAME, FIRST_NAME, THIRD_NAME, FOURTH_NAME]
+    await group.hear()
+    assert group.awaited() == [SECOND_NAME]
+    assert "message.created" not in [kind for kind, _ in group.told()]
 
 
 @pytest.mark.anyio

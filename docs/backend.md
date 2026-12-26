@@ -604,6 +604,12 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   an ordinary `chat_reply` job, so a full queue leaves nothing behind. The record of the reply says `"turn": "user"`,
   which a voice note that calls others does not touch. `MAX_ROUND_REPLIES` (12) is the most messages of characters after
   the user's newest one, those that wait included: the prompt keeps all of them whatever they cost.
+- Since P33.3 a finished reply that asks another member something gets the answer of that one, once for each message of
+  the user. Right after `message.completed`, `answer_question` in `services/rounds.py` reads the stored chat again and,
+  when nothing forbids it, adds the empty reply with an ordinary job, in one transaction, and `message.created`
+  announces it. Its record says `"turn": "member"`, which the finished reply keeps: that mark, also on a deleted message
+  or on an earlier version, is what stops a second one. A failure there is logged as `cross_reply_failed` and never
+  fails the reply. The caption of a photo, a new version and a reply that was cut short start nothing.
 - Since P24.7 a reply can be a voice message
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)), which `SpokenReplies` decides at the
   start of each run and when a message joins. It goes through the table above with these differences:

@@ -590,9 +590,9 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 - Since P33.2 a group holds two choices of the user ([ADR 0120](decisions/0120-larger-groups.md)), which `PATCH` takes.
   `group_reply_mode` says who answers a message that calls nobody by name: `all`, or `some`, two at a time
   ([Groups](prompting.md#groups)). `group_cross_replies` says whether a character answers another one that asks it
-  something; it changes nothing until P33.3 writes those answers. A conversation gives what is in force: the choice of
-  the user, or `all` and `false` with two characters and `some` and `true` from three. `null` in `PATCH` goes back to
-  that rule. In a chat with one character both are null, and `PATCH` answers `409 CONFLICT`.
+  something, once for each message of the user (P33.3). A conversation gives what is in force: the choice of the user,
+  or `all` and `false` with two characters and `some` and `true` from three. `null` in `PATCH` goes back to that rule.
+  In a chat with one character both are null, and `PATCH` answers `409 CONFLICT`.
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
 - Since P22.6 a message has `job_id`: the queued or running job that produces it while it is `queued` or `streaming`,
@@ -1541,7 +1541,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `gpu.state` | `state`, `label_key`, `queue`, `blocked_reason` | Every transition the backend sees. Delivered in P06.1, see below the table. |
 | `job.updated` | `job_id`, `kind`, `status`, `stage`, `queue_position`, `error_code` | Every job change. |
 | `typing.started`, `typing.stopped` | `conversation_id`, `character_id` | Real generation start and end. Since P24.7 `typing.started` also holds `"recording": true` when the reply is a [voice message](#voice-messages); the key is missing for a written one. |
-| `message.created` | `message` | New message or placeholder. |
+| `message.created` | `message` | A new message that no request of the client has made. Published since P33.3 for the reply of a character that [another one asked something](prompting.md#groups): `queued`, with its `job_id` and no text yet. |
 | `message.delta` | `message_id`, `variant_id`, `offset`, `text` | Streaming text, after the [reply normalizer](consistency-engine.md#reply-normalization). |
 | `message.restarted` | `message_id`, `variant_id`, `check` | A [corrected check](consistency-engine.md#corrected) stopped the reply. The client clears the streamed text, and new deltas start again from offset 0. |
 | `message.completed` | `message` | Reply finished. |

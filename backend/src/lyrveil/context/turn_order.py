@@ -1,11 +1,12 @@
-"""Which members of a group answer a message, and in which order (ADR 0090 and ADR 0120, Who answers). Code decides and
-never the model, with no chance in it, so the same chat always gives the same answer."""
+"""Which members of a group answer a message, and in which order, and which one answers another member (ADR 0090 and
+ADR 0120, Who answers). Code decides and never the model, with no chance in it, so the same chat always gives the same
+answer."""
 
 import re
 from collections.abc import Collection, Mapping
 from types import MappingProxyType
 
-from lyrveil.consistency.checks import fold
+from lyrveil.consistency.checks import fold, split_sentences
 from lyrveil.domain.conversations import GroupReplyMode
 from lyrveil.memory.request_words import languages_to_read, phrases, sentences, spans
 
@@ -28,6 +29,24 @@ def called(text: str, members: Mapping[str, str]) -> tuple[str, ...]:
     listed = "|".join(re.escape(name) for name in sorted(by_name, key=len, reverse=True))
     found = re.findall(rf"(?<!\w)(?:{listed})(?!\w)", fold(text))
     return tuple(dict.fromkeys(by_name[name] for name in found))
+
+
+def asked(text: str, members: Mapping[str, str], user: str) -> str | None:
+    """Returns the id of the member to whom `text`, which another one wrote, asks something: the first that it names in
+    a sentence with a question mark. A sentence that also names `user`, by the whole name or by its first word, is a
+    question for the user, and what stands between quotation marks is nobody's question. None when it asks nobody.
+
+    `members` gives the first name of every other member under its id. "Have you heard Tessa?" counts as a question to
+    Tessa: only the meaning would tell that it is not."""
+    yours = {f"user-{place}": name for place, name in enumerate((user, *user.split()[:1])) if name.strip()}
+    for sentence in split_sentences(text):
+        if "?" not in sentence.masked:
+            continue
+        # One search for all the names, so that the longest wins also between the user's and a member's.
+        named = called(sentence.masked, {**members, **yours})
+        if named and yours.keys().isdisjoint(named):
+            return named[0]
+    return None
 
 
 def calls_everyone(text: str, language: str | None) -> bool:

@@ -287,6 +287,12 @@ changed.
   for another one or says the same thing again, and the last replies are neither cut nor much slower. In the
   **Diagnostica** of the last one the tokens of the prompt are within its limit. Decides whether 12 stays, or how many
   the prompt can hold ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-15](testing.md#group-chats)).
+- [ ] **Let the characters answer each other** in that group of three. Write 20 messages of a usual evening without
+  naming anybody, and count three things: the replies that ask another character something, those that got its answer,
+  and the answers that nobody needed, as after "hai sentito Tessa?". Then ask one of them "chiedi a Tessa cosa fa
+  domani": Tessa answers, and nobody answers Tessa. Decides whether these answers are too many, too few or right, so
+  whether they stay on by themselves from three characters
+  ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-16](testing.md#group-chats)).
 
 ### Text models
 

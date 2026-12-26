@@ -15,8 +15,8 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection
 
-from lyrveil.context.turn_order import SOME, called, calls_everyone, who_answers
-from lyrveil.domain.conversations import Conversation
+from lyrveil.context.turn_order import SOME, asked, called, calls_everyone, who_answers
+from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.identifiers import new_id
 from lyrveil.domain.messages import (
     PENDING,
@@ -29,7 +29,9 @@ from lyrveil.domain.messages import (
 )
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
+from lyrveil.persistence import personas as persona_repository
 from lyrveil.services.generation_record import TURN, Turn, recorded_turn, turn_record
 
 # The most messages of characters after one message of the user (ADR 0120). The prompt of a reply keeps all of them,
@@ -172,6 +174,50 @@ def mark_as_chosen(connection: Connection, reply: Message) -> None:
     (called_for_nothing). One that another member asked for keeps its own mark, which holds it as well."""
     if _turn_of(connection, reply) is not Turn.MEMBER:
         _mark(connection, reply, Turn.USER)
+
+
+def answer_question(connection: Connection, queue: JobQueue, message_id: str, now: str) -> Message | None:
+    """Adds the reply of the member to whom `message_id`, which another one has just finished, asks something by name
+    (lyrveil.context.turn_order.asked), queues its job and returns it, or None when nobody has to answer (ADR 0120).
+
+    There is one such answer at most after each message of the user, also when it was deleted, has failed or was written
+    again, so it never starts another one. Nobody answers a new version of a message or one that was cut short, in a
+    chat that is archived or that has these answers off, once the user has written again, after MAX_ROUND_REPLIES, or
+    when the queue is full. A member that already waits gets no second reply: it reads the question before it writes."""
+    message = repository.get_message(connection, message_id)
+    if (
+        message is None
+        or message.deleted_at is not None
+        or message.status is not MessageStatus.COMPLETE
+        or message.variant_count > 1
+    ):
+        return None
+    conversation = conversation_repository.get(connection, message.conversation_id)
+    if (
+        conversation is None
+        or conversation.status is not ConversationStatus.ACTIVE
+        or not conversation.is_group
+        or not conversation.cross_replies
+    ):
+        return None
+    # A voice note that waits for its transcript is not found here, but it calls every member, so all of them wait.
+    answered = repository.newest_user_text(connection, conversation.id)
+    if answered is None or answered.seq > message.seq:
+        return None
+    if repository.has_turn_after(connection, conversation.id, answered.seq, Turn.MEMBER):
+        return None
+    others = {member: name for member, name in _first_names(conversation).items() if member != message.character_id}
+    member = asked(message.content, others, persona_repository.chat_persona(connection, conversation.id).name)
+    if (
+        member is None
+        or reply_in_progress(connection, conversation.id, member) is not None
+        or is_round_full(connection, conversation.id, answered.seq)
+        or not queue.has_room(connection)
+    ):
+        return None
+    reply = insert_reply(connection, conversation.id, member, now, turn=Turn.MEMBER)
+    queue_reply(connection, queue, reply, answered.id)
+    return _reload(connection, reply.id)
 
 
 def queue_reply(connection: Connection, queue: JobQueue, reply: Message, user_message_id: str) -> Job:

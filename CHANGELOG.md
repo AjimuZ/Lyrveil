@@ -41,6 +41,10 @@ still not run.
   until you close the tab, and ends by itself when the world is archived or deleted. Written, not yet run.
 - A scenario has a **Persona** (P31.2, [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): who you are in
   it. **Nuova conversazione** finds it already chosen, and there you can change it. Written, not yet run.
+- In a group a character can answer another one (P33.3, [ADR 0120](docs/decisions/0120-larger-groups.md)): when a reply
+  asks somebody else something by name, that one answers, once for each message of yours. It happens by itself from
+  three characters on. With two it is off, and for now only the API turns it on or off: the app follows. Written, not
+  yet run.
 - Make one character of a group write without sending a message (P33.3,
   [ADR 0120](docs/decisions/0120-larger-groups.md)): it goes on from what the others have just said. At most 12 messages
   of characters follow each of yours. For now only the API does it: the button in the app follows. Written, not yet run.

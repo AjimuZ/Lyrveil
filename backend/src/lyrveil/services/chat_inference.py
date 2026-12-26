@@ -36,6 +36,10 @@ runs (lyrveil.services.memory_extraction.queue_extraction_if_due), each in its o
 never undoes the reply. A regenerated reply that extraction had already passed also queues its re-evaluation
 (queue_reevaluation), since its regeneration invalidated what the earlier variant supported. Last comes the question
 whether the character would like to send a photo (lyrveil.services.image_proposal_rules.queue_proposal_if_due).
+
+Before all that, a reply of a group that asks another member something gets the answer of that one: an empty message of
+its own, announced with `message.created`, that an ordinary job fills (lyrveil.services.rounds.answer_question, ADR
+0120).
 """
 
 import json
@@ -82,7 +86,7 @@ from lyrveil.context.photo_context import SentPhoto, photo_lines, proposal_line
 from lyrveil.context.time_context import day_markers, time_lines
 from lyrveil.domain.conversations import Conversation, ConversationStatus, MemberKey
 from lyrveil.domain.errors import ContentPolicyBlockedError
-from lyrveil.domain.identifiers import from_utc_text
+from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import (
     PENDING,
     Author,
@@ -121,6 +125,7 @@ from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence import summaries as summary_repository
 from lyrveil.ports.events import (
     MESSAGE_COMPLETED,
+    MESSAGE_CREATED,
     MESSAGE_DELTA,
     MESSAGE_FAILED,
     MESSAGE_RESTARTED,
@@ -153,6 +158,7 @@ from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.lore_matcher import active_lore
 from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation, topic_of_the_moment
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever, user_profile
+from lyrveil.services.rounds import answer_question
 from lyrveil.services.shown_jobs import remove_placeholder
 from lyrveil.services.spoken_replies import SpokenReplies
 from lyrveil.services.summaries import queue_summary_if_due
@@ -635,7 +641,8 @@ class ChatInferenceService:
     - finished: variant and message `complete` with the whole normalized text, the variant's `checks_json`
       (`_checks_record`) and its `generation_params_json` (lyrveil.services.generation_record), or `interrupted` when
       the runtime reports that someone else aborted the generation; then
-      `message.completed`, then the use of its memories, then a
+      `message.completed`, then `message.created` with the empty message of the member of a group that answers it, when
+      one does, then the use of its memories, then a
       `memory_extraction` job when the chat is due, a `summary_checkpoint` job when a summary is due and an
       `image_proposal` job when it is time to ask for one;
     - failed with a retry coming (a retryable failure with attempts left, a lost lease, a preemption):
@@ -770,8 +777,8 @@ class ChatInferenceService:
 
     async def _deliver(self, job: Job, reply: _Reply, generated: _Generated) -> None:
         """Stores the finished reply, records its assembly, queues the sound of a voice message, announces the reply,
-        counts the use of its memories and queues the memory work that is now due. Raises only a failure to store it;
-        the others are logged."""
+        makes the member of a group that it asks something answer, counts the use of its memories and queues the memory
+        work that is now due. Raises only a failure to store it; the others are logged."""
         message = await to_thread.run_sync(self._finish, reply, generated)
         try:
             kept_prompt = await to_thread.run_sync(self._record_assembly, reply, generated)
@@ -804,6 +811,13 @@ class ChatInferenceService:
             reply_chars=len(generated.text),
             prompt_tokens=generated.prompt_tokens,
         )
+        try:
+            answer = await to_thread.run_sync(self._answer_question, reply.message_id)
+            if answer is not None:
+                self._events.publish(MESSAGE_CREATED, {"message": message_document(answer)})
+        except Exception:
+            # The reply is stored and announced: all that is lost is what another member would have said to it.
+            logger.error("cross_reply_failed", job_id=job.id, exc_info=True)
         self._previous_memories[reply.member] = frozenset(generated.memory_ids)
         if generated.memory_ids:
             try:
@@ -830,6 +844,15 @@ class ChatInferenceService:
             variant_id=reply.variant_id,
             notes=generated.notes,
         )
+
+    def _answer_question(self, message_id: str) -> Message | None:
+        """Adds the answer of another member to the finished reply `message_id`, when it asks for one, in a transaction
+        of its own (lyrveil.services.rounds.answer_question). Blocks: run it in a thread."""
+
+        def work(connection: Connection) -> Message | None:
+            return answer_question(connection, self._queue, message_id, to_utc_text(self._clock()))
+
+        return write(self._engine, work)
 
     def _queue_extraction(self, conversation_id: str, seq: int) -> None:
         """The extraction trigger of docs/backend.md (Job handlers), in its own transaction after the reply's commit:

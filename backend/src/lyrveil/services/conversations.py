@@ -326,10 +326,10 @@ class ConversationService:
         `pinned` (a new pin takes the current time and an existing one is kept), `archived`, `language` (None
         inherits), `shares_memory` (ADR 0079), `persona_note` (blank clears it), `debug_mode` (ADR 0063) and
         `voice_replies`, a ChatVoiceReplies (ADR 0095). These four apply from the next reply. `group_reply_mode`, a
-        GroupReplyMode, and `group_cross_replies` apply from the next message, and None gives the choice back to the
-        number of characters (ADR 0120). Raises ValidationFailedError for `persona_id`, which never changes, or an
-        invalid note, ConflictError for a choice of the groups in a chat with one character, and ValueError for any
-        other key.
+        GroupReplyMode, applies from the next message and `group_cross_replies` from the next reply that ends, and None
+        gives the choice back to the number of characters (ADR 0120). Raises ValidationFailedError for `persona_id`,
+        which never changes, or an invalid note, ConflictError for a choice of the groups in a chat with one character,
+        and ValueError for any other key.
         """
         if "persona_id" in changes:
             raise ValidationFailedError("La persona di una conversazione non si cambia dopo la creazione.")

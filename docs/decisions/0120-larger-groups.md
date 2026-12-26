@@ -23,8 +23,8 @@ in the group, scenarios). The owner asked for groups with more characters on 202
   the prompt keeps all of them. A character that already waits gets no second reply. When the message that it answers
   asks another one by name for a voice message, it writes.
 - **A character can answer another one, once for each message of the user.** When a reply asks a question to another
-  character by name, that one answers, and the answer starts nothing more. A switch of the chat, on from three characters
-  and off for two.
+  character by name, that one answers, and the answer starts nothing more. One that already waits only reads the
+  question before it writes. A switch of the chat, on from three characters and off for two.
 - **Characters can be added and removed.**
   - Who is added has read the chat and does not claim to remember it: its memories and its relationship start then. No
     message from before is ever extracted for it, not even when it is edited later.

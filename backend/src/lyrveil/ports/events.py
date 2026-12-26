@@ -7,6 +7,7 @@ from typing import Any, Protocol
 GPU_STATE = "gpu.state"
 TYPING_STARTED = "typing.started"
 TYPING_STOPPED = "typing.stopped"
+MESSAGE_CREATED = "message.created"
 MESSAGE_DELTA = "message.delta"
 MESSAGE_RESTARTED = "message.restarted"
 MESSAGE_COMPLETED = "message.completed"

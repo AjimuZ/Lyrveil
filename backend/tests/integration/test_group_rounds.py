@@ -1,7 +1,7 @@
 """The rounds of a group on a real database (T-GRP-05; ADR 0090): each member that a message calls gets its reply and
 its job, a message joins the replies that still wait, the replies are written in the order of the chat, and each is cut
-and checked as one of its own member. Then a group of three, where two answer at a time (T-GRP-13; ADR 0120), and the
-member that the user makes write (T-GRP-15)."""
+and checked as one of its own member. Then a group of three, where two answer at a time (T-GRP-13; ADR 0120), the
+member that the user makes write (T-GRP-15), and the one that answers another member (T-GRP-16)."""
 
 import re
 from collections.abc import Callable
@@ -13,6 +13,7 @@ from integration.chats import SECOND, Group
 from integration.test_job_queue import LLM_ONLY
 from integration.test_reply_streaming import Clock, FakeRuntime, checks_of, events, params_of, stored, worker_for
 from lyrveil.domain.errors import ConflictError, DomainError, NotFoundError
+from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.domain.messages import JobRef, Message, MessageStatus
 from lyrveil.events.hub import EventHub
 from lyrveil.jobs.policy import JobKind, JobStatus
@@ -22,10 +23,11 @@ from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.text_runtime import RuntimeUnavailableError
+from lyrveil.services import chat_inference
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.generation_record import Turn
 from lyrveil.services.messages import MessageService
-from lyrveil.services.rounds import MAX_ROUND_REPLIES, insert_reply, who_sends_photo
+from lyrveil.services.rounds import MAX_ROUND_REPLIES, answer_question, insert_reply, who_sends_photo
 
 # What closes the prompt of a reply of a group (lyrveil.context.chat_words): it names the member that writes.
 TURN = re.compile(r"Adesso tocca a te, (\w+):")
@@ -287,6 +289,120 @@ def test_a_message_of_the_user_has_twelve_messages_of_characters_at_most(migrate
     assert speak(group, SECOND)[0].character_id == SECOND
 
 
+def answers(group: Group, reply: Message) -> str | None:
+    """Does what the job of `reply` does once it is finished, and returns the first name of the member that answers it,
+    or None."""
+    now = to_utc_text(group.queue.now())
+    found = write(group.engine, lambda connection: answer_question(connection, group.queue, reply.id, now))
+    return None if found is None else group.names[found.character_id]
+
+
+def newest(group: Group) -> Message:
+    return group.messages.history(group.conversation_id).items[-1]
+
+
+def test_one_member_answers_another_after_each_message_of_the_user(migrated: Engine) -> None:
+    group = Group(migrated)
+    members = {group.first, SECOND, group.join("Tessa")}
+    dario, chiara = group.send("Che bella serata.")
+    group.finish(dario, "Tessa, tu che ne pensi?")
+    assert answers(group, dario) == "Tessa"
+    # It writes after whoever was already waiting, with a job like any other.
+    assert group.shown()[2:] == [("Chiara", "…"), ("Tessa", "…")]
+    tessa = newest(group)
+    assert params_of(migrated, tessa.id) == {"turn": "member"}
+    assert jobs(migrated)[-1] == ("chat_reply", "queued", tessa.character_id)
+    assert tessa.job_id is not None
+
+    # Neither another question nor one in the answer itself starts a second one.
+    group.finish(chiara, "Dario, tu che fai?")
+    assert answers(group, chiara) is None
+    group.finish(tessa, "Bella. Dario, vieni anche tu?")
+    assert answers(group, tessa) is None
+    assert len(jobs(migrated)) == 3
+    # It stays the one answer also when it is written again, or deleted.
+    group.messages.regenerate(tessa.id)
+    group.finish(newest(group), "Bella davvero.")
+    assert answers(group, chiara) is None
+    group.messages.delete(tessa.id)
+    assert answers(group, chiara) is None
+    assert [name for name, _ in group.shown()] == ["Io", "Dario", "Chiara"]
+
+    # The next message of the user can have one of its own, from whoever does not answer it already.
+    replies = group.send("E domani?")
+    [left] = members - {reply.character_id for reply in replies}
+    group.finish(replies[0], f"Lavoro. {group.names[left]}, tu che fai?")
+    assert answers(group, replies[0]) == group.names[left]
+
+
+def switch_off(group: Group) -> None:
+    ConversationService(group.engine).update(group.conversation_id, {"group_cross_replies": False})
+
+
+def ask_again(group: Group) -> None:
+    write_again(group)
+    group.finish(newest(group), "Tessa, tu che ne pensi?")
+
+
+def cut_short(group: Group) -> None:
+    reply = newest(group)
+    write(group.engine, lambda c: message_repository.update_message(c, reply.id, status="interrupted"))
+
+
+def let_tessa_wait(group: Group) -> None:
+    [tessa] = [member for member, name in group.names.items() if name == "Tessa" and member is not None]
+    speak(group, tessa)
+
+
+def fill_the_round(group: Group) -> None:
+    while len(group.shown()) < 1 + MAX_ROUND_REPLIES:
+        group.finish(speak(group, group.first)[0], "Vero.")
+
+
+def ask_the_user(group: Group) -> None:
+    group.finish(newest(group), "Utente, hai sentito Tessa?")
+
+
+def leave_no_room(group: Group) -> None:
+    group.queue = JobQueue(max_active=0)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        switch_off,
+        archive,
+        ask_again,
+        cut_short,
+        let_tessa_wait,
+        fill_the_round,
+        ask_the_user,
+        leave_no_room,
+        lambda group: group.send("Ci siete?"),
+        lambda group: group.messages.delete(newest(group).id),
+    ],
+)
+def test_a_question_that_nobody_answers(migrated: Engine, change: Callable[[Group], object]) -> None:
+    group = Group(migrated)
+    group.join("Tessa")
+    dario, chiara = group.send("Che bella serata.")
+    group.finish(dario, "Vero.")
+    group.finish(chiara, "Tessa, tu che ne pensi?")
+    change(group)
+    shown, queued = group.shown(), jobs(migrated)
+    assert answers(group, chiara) is None
+    assert (group.shown(), jobs(migrated)) == (shown, queued)
+
+
+def test_two_characters_answer_each_other_only_when_the_user_wants_it(migrated: Engine) -> None:
+    group = Group(migrated)
+    [dario] = group.send("Dario, che fai?")
+    group.finish(dario, "Niente. E tu, Chiara?")
+    assert answers(group, dario) is None
+    ConversationService(migrated).update(group.conversation_id, {"group_cross_replies": True})
+    assert answers(group, dario) == "Chiara"
+
+
 def test_a_retry_queues_every_job_that_a_full_queue_or_a_crash_left_out(migrated: Engine) -> None:
     group = Group(migrated, JobQueue(max_active=1))
     with pytest.raises(ConflictError):
@@ -391,6 +507,61 @@ async def test_the_member_that_the_user_chose_reads_the_replies_before_its_own(m
         assert f"{name}: Sono {name} e resto a casa." in prompt
     assert stored(migrated, chosen.id)[:2] == ("complete", "Sono Tessa e resto a casa.")
     assert params_of(migrated, chosen.id)["turn"] == "user"
+
+
+@pytest.mark.anyio
+async def test_a_member_that_is_asked_something_reads_the_question_and_answers_it(migrated: Engine) -> None:
+    group = Group(migrated)
+    tessa = group.join("Tessa")
+    group.send("Che bella serata.")
+    lines = {
+        "Dario": "Vero. Tessa, tu che fai domani?",
+        "Chiara": "Io lavoro. E tu, Dario?",
+        "Tessa": "Dormo fino a tardi. E tu, Chiara?",
+    }
+    runtime = FakeRuntime(lambda name: lines[name], whose_turn)
+    hub = EventHub("boot")
+    _, scheduler = worker_for(migrated, runtime, hub)
+    while await scheduler.run_once() is not None:
+        pass
+    assert group.shown() == [("Io", "Che bella serata."), *lines.items()]
+    assert "Dario: Vero. Tessa, tu che fai domani?" in runtime.requests[-1].prompt
+    # The mark of the finished reply is what stops the next question, so it survives the run.
+    answer = newest(group)
+    assert params_of(migrated, answer.id)["turn"] == "member"
+    assert "turn" not in params_of(migrated, group.messages.history(group.conversation_id).items[1].id)
+
+    # The empty message is announced once, right after the reply that asks.
+    told = events(hub)
+    kinds = [kind for kind, _ in told]
+    assert kinds.count("message.created") == 1
+    place = kinds.index("message.created")
+    assert kinds[place - 1] == "message.completed"
+    created = told[place][1]["message"]
+    assert (created["id"], created["character_id"]) == (answer.id, tessa)
+    assert (created["status"], created["content"]) == ("queued", "")
+    assert created["job_id"] is not None
+
+
+@pytest.mark.anyio
+async def test_a_reply_is_finished_also_when_its_question_cannot_be_passed_on(
+    migrated: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> None:
+        raise RuntimeError("no room on the disk")
+
+    monkeypatch.setattr(chat_inference, "answer_question", broken)
+    group = Group(migrated)
+    group.join("Tessa")
+    dario, _ = group.send("Che bella serata.")
+    hub = EventHub("boot")
+    _, scheduler = worker_for(migrated, FakeRuntime(lambda _name: "Tessa, tu che ne pensi?", whose_turn), hub)
+    done = await scheduler.run_once()
+    assert done is not None
+    assert done.status is JobStatus.COMPLETED
+    assert stored(migrated, dario.id)[0] == "complete"
+    assert "message.created" not in [kind for kind, _ in events(hub)]
+    assert [name for name, _ in group.shown()] == ["Io", "Dario", "Chiara"]
 
 
 @pytest.mark.anyio

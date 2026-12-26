@@ -398,6 +398,20 @@ def count_replies_after(connection: Connection, conversation_id: str, seq: int) 
     return count
 
 
+def has_turn_after(connection: Connection, conversation_id: str, seq: int, turn: str) -> bool:
+    """Tells whether a message of a character numbered above `seq` has a version whose record says `turn`
+    (lyrveil.services.generation_record). A deleted message counts as well."""
+    row = connection.execute(
+        text(
+            "SELECT 1 FROM messages AS m JOIN message_variants AS v ON v.message_id = m.id "
+            "WHERE m.conversation_id = :id AND m.author = 'character' AND m.seq > :seq "
+            "AND json_extract(v.generation_params_json, '$.turn') = :turn LIMIT 1"
+        ),
+        {"id": conversation_id, "seq": seq, "turn": turn},
+    ).first()
+    return row is not None
+
+
 def message_of_job(connection: Connection, idempotency_key: str) -> Message | None:
     """Returns the message, deleted included, of the job stored under `idempotency_key`, or None."""
     row = (

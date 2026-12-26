@@ -1,11 +1,13 @@
 """Tests of lyrveil/context/turn_order.py: who answers a message of a group, and in which order (T-GRP-05; ADR 0090),
-then two at a time in a larger group and the words that call everybody (T-GRP-13; ADR 0120)."""
+then two at a time in a larger group and the words that call everybody (T-GRP-13; ADR 0120), and whom a member asks
+something (T-GRP-16)."""
 
 import pytest
 
 from lyrveil.context.turn_order import (
     EVERYONE_CANCEL_FILE,
     EVERYONE_FILE,
+    asked,
     called,
     calls_everyone,
     in_turn,
@@ -177,6 +179,51 @@ def test_a_group_of_two_that_keeps_its_rule_answers_as_before() -> None:
     for text in ("Che bella serata.", "Ciao ragazzi!", ""):
         for opener, order in ((None, ("d", "c")), ("d", ("c", "d")), ("c", ("d", "c"))):
             assert who_answers(text, PAIR, opener, last_wrote={"d": 4, "c": 5}, language="it") == order
+
+
+@pytest.mark.parametrize(
+    ("text", "member"),
+    [
+        ("Tessa, tu che ne pensi?", "t"),
+        ("Io resto a casa. E tu, TESSA?", "t"),
+        ("Tessa arriva dopo. Nerea, tu a che ora?", "n"),
+        ("Non so\nilario tu lo sai?", "i"),
+        ("Ilario, Nerea, venite?", "i"),
+        ("*sbadiglia* E tu, Nerea?! 😊", "n"),
+        # The question that names the user leaves the next one to the member.
+        ("Marco, come stai? Nerea, tu lo sapevi?", "n"),
+        # Only the meaning would tell that this one is not for Tessa.
+        ("Hai sentito Tessa?", "t"),
+    ],
+)
+def test_a_member_asks_the_first_one_that_a_question_names(text: str, member: str) -> None:
+    assert asked(text, THREE, "Marco Aurelio") == member
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "Che bella serata!",
+        "Tessa, vieni.",
+        "Tessa arriva dopo. Tu a che ora?",
+        "Marco, hai sentito Tessa?",
+        "Tessa lo sa. E tu, Marco Aurelio, lo dici a Tessa?",
+        'Mi ha scritto "Tessa, vieni?" e basta.',
+        "Mi ha chiesto «Tessa, vieni?»",
+        "Contessa, ci sei?",
+    ],
+)
+def test_what_is_no_question_to_a_member_asks_nobody(text: str) -> None:
+    assert asked(text, THREE, "Marco Aurelio") is None
+
+
+def test_the_longest_name_tells_a_member_from_the_user() -> None:
+    assert asked("Maria Grazia, vieni?", {"g": "Grazia"}, "Maria Grazia") is None
+    assert asked("Maria Grazia, vieni?", {"g": "Maria Grazia"}, "Maria") == "g"
+    assert asked("Maria, vieni?", {"g": "Maria Grazia"}, "Maria") is None
+    assert asked("Tessa, vieni?", THREE, "") == "t"
+    assert asked("Tessa, vieni?", {}, "Marco") is None
 
 
 @pytest.mark.parametrize("text", EVERYBODY_IT + EVERYBODY_EN)
