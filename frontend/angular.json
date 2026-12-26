@@ -106,6 +106,7 @@
           "options": {
             "tsConfig": "tsconfig.spec.json",
             "runner": "vitest",
+            "providersFile": "tools/spec-providers.ts",
             "setupFiles": ["tools/spec-setup.ts"]
           }
         }

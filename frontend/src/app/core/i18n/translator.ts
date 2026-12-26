@@ -1,9 +1,10 @@
 // Resolves interface text from the catalog of the interface language, with typed keys, placeholders and Intl plural
-// rules. Italian is bundled; English is a lazy chunk loaded only when chosen (ADR 0059).
+// rules. Italian is a chunk that main.ts loads before the app starts, so its size never delays the code of the shell;
+// English is another one, loaded only when chosen (ADR 0059).
 import { DOCUMENT } from '@angular/common';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
 
-import italian from '../../../i18n/it.json';
+import type italian from '../../../i18n/it.json';
 import { DEFAULT_LANGUAGE, InterfaceLanguage, LANGUAGE_LOCALES } from './language';
 
 /** The shape of every catalog: the Italian one is the reference, so another language must provide the same keys. */
@@ -23,6 +24,12 @@ export type TextParams = Readonly<Record<string, string | number>>;
 
 type CatalogEntries = Readonly<Record<string, string | PluralForms>>;
 
+/**
+ * The Italian catalog, the reference and the one that is always there. main.ts provides it to the app and
+ * tools/spec-providers.ts to the specs: an import here would put every text in the first bundle.
+ */
+export const ITALIAN_CATALOG = new InjectionToken<CatalogEntries>('The Italian catalog');
+
 /** Loads the English catalog. Its own chunk, so the Italian interface never downloads it. */
 async function loadEnglish(): Promise<CatalogEntries> {
   return (await import('../../../i18n/en.json')).default;
@@ -33,8 +40,9 @@ const PLACEHOLDER = /\{(\w+)\}/g;
 @Injectable({ providedIn: 'root' })
 export class Translator {
   private readonly document = inject(DOCUMENT);
+  private readonly italian = inject(ITALIAN_CATALOG);
   // Signals, so that templates reading text re-render when the catalog or the locale changes.
-  private readonly entries = signal<CatalogEntries>(italian);
+  private readonly entries = signal<CatalogEntries>(this.italian);
   /** The interface language in use. */
   readonly language = signal<InterfaceLanguage>(DEFAULT_LANGUAGE);
   /** The BCP 47 locale of the language in use, for Intl formatting. */
@@ -49,7 +57,7 @@ export class Translator {
    * say so; the app's start catches that and starts in Italian.
    */
   async use(language: InterfaceLanguage): Promise<void> {
-    const entries = language === 'en' ? await loadEnglish() : italian;
+    const entries = language === 'en' ? await loadEnglish() : this.italian;
     this.entries.set(entries);
     this.language.set(language);
     this.document.documentElement.lang = language;
