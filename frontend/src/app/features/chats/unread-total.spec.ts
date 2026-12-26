@@ -89,15 +89,18 @@ describe('UnreadTotal', () => {
   });
 
   it('sums the unread replies of the active chats', async () => {
-    expect([total.total(), total.counts()]).toEqual([0, null]);
+    expect([total.total(), total.lastRead()]).toEqual([0, null]);
+    const asked = Date.now();
     total.start();
     const request = backend.expectOne(isList);
     // The default status of the API is the active chats; the total asks for nothing else.
     expect(request.request.params.keys()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(80);
     request.flush({ items: [chat('a', 2), chat('b', 0), chat('c', 1)] });
     await vi.advanceTimersByTimeAsync(0);
     expect(total.total()).toBe(3);
-    expect([...(total.counts() ?? [])]).toEqual([['a', 2], ['b', 0], ['c', 1]]);
+    // The time is the one of the question: a message that came while the answer was on its way is later (T-SND-03).
+    expect(total.lastRead()).toEqual({ at: asked, chats: [chat('a', 2), chat('b', 0), chat('c', 1)] });
   });
 
   it('reads again once per burst of unread events and after a resync, and stops after stop', async () => {

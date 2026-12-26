@@ -229,12 +229,17 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   `/characters`, the characters list since P13.10.
 - **Unread total** (`features/chats/unread-total.ts`, root): the sum of `unread_count` over `GET /conversations` (the
   active chats). The navigation starts it; it reads again 300 ms after a burst of message or image events or a resync,
-  and after a view reports a change (the conversation marking a chat read, the list archiving a chat or bringing one
-  back, a chat or a character deleted). A failed read keeps the last total. `counts` has the number of each chat.
+  and after a view reports a change (the conversation marking a chat read, a chat started, the list archiving a chat or
+  bringing one back, a chat or a character deleted). A failed read keeps the last total. `lastRead` has the chats of the
+  last read and the time when it was asked for.
 - **A message in another chat** (P34, T-SND-03, [ADR 0121](decisions/0121-sound-effects.md)) (`arrival-cue.ts`, root).
   `ArrivalCue` starts with the [sound effects](#sound) and plays `arrived` when the unread replies of a chat grow. The
   chat on screen has its own sounds. With the page hidden every chat is heard on a computer and none on a phone.
-  - The first counts are no news, and neither is a chat that comes back from the archive with the replies it had.
+  - The first counts are no news. A chat that is in the counts for the first time is news only when its last message is
+    later than the counts before: a chat that comes back from the archive with the replies it had, or whose character
+    does, is silent. So is one that has only the opening message of its scenario, whose `last_message_at` is the
+    `created_at` of the chat. The clocks of the server and of the device are compared for this and for nothing else, and
+    a chat started on this device is counted at once, before anything can come in it.
   - A chat whose unread replies have been heard is heard again only when none came for 30 seconds, so a round of a group
     is one sound. A reply whose sound was dropped leaves the next one to be heard.
   - Of several tabs or windows of one browser one is heard: they compete for a Web Lock, which the one that plays keeps

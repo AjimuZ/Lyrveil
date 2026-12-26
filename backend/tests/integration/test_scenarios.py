@@ -141,6 +141,8 @@ def test_a_conversation_starts_from_a_scenario_and_keeps_its_own_copy(client: Te
     assert [(item["author"], item["status"], item["content"]) for item in history] == [
         ("character", "complete", LIGHTHOUSE["opening_message"])
     ]
+    # The app tells an opening message from one that arrives by this (T-SND-03).
+    assert (chat["unread_count"], chat["last_message_at"]) == (1, chat["created_at"])
 
     client.put(f"{API}/scenarios/{scenario['id']}", json={**LIGHTHOUSE, "title": "Cambiato", "opening_message": "No"})
     assert client.get(f"{API}/conversations/{chat['id']}").json()["scenario_title"] == "Sera al faro"

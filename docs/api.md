@@ -525,7 +525,8 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 
 - `unread_count` is the number of the character's messages after the read mark that are finished (`complete` or
   `interrupted`) and not deleted. The user's own messages, a reply still queued or streaming, and a failed one never
-  count. A chat from a scenario with an opening message starts with 1 unread.
+  count. A chat from a scenario with an opening message starts with 1 unread, and its `last_message_at` is then its
+  `created_at`: so a client knows that nothing has arrived yet.
 - `POST /conversations/{id}/read` takes `{"up_to_seq": n}` (`n` of 0 or more, no other field) and answers the
   conversation with its new `unread_count`. The mark only moves forward: a smaller `n` changes nothing, and a larger one is
   cut to the last message number taken, so a message that arrives later is unread. Reading does not change `updated_at`

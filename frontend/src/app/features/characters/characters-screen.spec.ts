@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { provideApi } from '../../core/api/providers';
 import { Announcer } from '../../core/shell/announcer';
 import { Character, Conversation } from '../chats/chats.model';
+import { UnreadTotal } from '../chats/unread-total';
 import { CharactersScreen, foldForSearch, matchesCharacter } from './characters-screen';
 
 function character(id: string, overrides: Partial<Character> = {}): Character {
@@ -192,8 +193,10 @@ describe('CharactersScreen', () => {
       backend.expectOne((request) => request.method === 'POST' && request.url === '/api/v1/conversations'),
     );
     expect(start.request.body).toEqual({ character_id: 'c1', language: null });
+    const counted = vi.spyOn(TestBed.inject(UnreadTotal), 'changed');
     start.flush(conversation('k9', 'c1'));
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/chats', 'k9']));
+    expect(counted).toHaveBeenCalledOnce();
 
     button('Chatta').click();
     (await vi.waitFor(() => backend.expectOne('/api/v1/conversations?character_id=c1'))).flush(

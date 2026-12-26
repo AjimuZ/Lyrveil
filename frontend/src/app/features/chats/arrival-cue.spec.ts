@@ -6,10 +6,12 @@ import { SoundEffects } from '../../core/audio/sound-effects';
 import { SoundName } from '../../core/audio/sound-recipes';
 import { setPageHidden } from '../../core/audio/voice-recorder.testing';
 import { ARRIVAL_HOLD_MS, ArrivalCue, ROUND_MS } from './arrival-cue';
-import { UnreadTotal } from './unread-total';
+import { UnreadRead, UnreadTotal } from './unread-total';
+
+type CountedChat = UnreadRead['chats'][number];
 
 describe('ArrivalCue (T-SND-03)', () => {
-  const counts = signal<ReadonlyMap<string, number> | null>(null);
+  const lastRead = signal<UnreadRead | null>(null);
   const router = { url: '/chats' };
   /** `ready` and `drops` are what `SoundEffects` says before a sound and what it does with it. */
   const sounds = {
@@ -27,14 +29,14 @@ describe('ArrivalCue (T-SND-03)', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    counts.set(null);
+    lastRead.set(null);
     router.url = '/chats';
     sounds.ready = true;
     sounds.drops = false;
     sounds.start.mockClear();
     TestBed.configureTestingModule({
       providers: [
-        { provide: UnreadTotal, useValue: { counts } },
+        { provide: UnreadTotal, useValue: { lastRead } },
         { provide: Router, useValue: router },
         { provide: SoundEffects, useValue: sounds },
       ],
@@ -52,10 +54,26 @@ describe('ArrivalCue (T-SND-03)', () => {
     vi.useRealTimers();
   });
 
-  /** The server counts these unread replies, by chat; returns what was heard for it. */
-  async function read(unread: Readonly<Record<string, number>>): Promise<SoundName[]> {
+  const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
+
+  /**
+   * The server counts these unread replies, by chat; returns what was heard for it. A chat is an hour old and its last
+   * message came now, unless `facts` says otherwise.
+   */
+  async function read(
+    unread: Readonly<Record<string, number>>,
+    facts: Readonly<Record<string, Partial<CountedChat>>> = {},
+  ): Promise<SoundName[]> {
     heard = [];
-    counts.set(new Map(Object.entries(unread)));
+    const chats = Object.entries(unread).map(([id, count]) => ({
+      id,
+      unread_count: count,
+      created_at: ago(3_600_000),
+      last_message_at: ago(0),
+      ...facts[id],
+    }));
+    // The answer comes a moment after the question.
+    lastRead.set({ at: Date.now() - 1, chats });
     TestBed.tick();
     await vi.advanceTimersByTimeAsync(0);
     return heard;
@@ -96,6 +114,25 @@ describe('ArrivalCue (T-SND-03)', () => {
     expect(await read({})).toEqual([]);
     expect(await read({ c1: 1 })).toEqual([]);
     expect(await read({ c1: 2 })).toEqual(['arrived']);
+  });
+
+  it('is silent for a chat that was in the archive before the page was loaded, until something comes in it', async () => {
+    await read({ c1: 0 });
+    const old = { c2: { last_message_at: ago(60_000) } };
+    expect(await read({ c1: 0, c2: 2 }, old)).toEqual([]);
+    expect(await read({ c1: 0, c2: 2 }, old)).toEqual([]);
+    expect(await read({ c1: 0, c2: 3 })).toEqual(['arrived']);
+    // It comes back, and a message with it.
+    expect(await read({ c1: 0, c2: 3, c3: 4 })).toEqual(['arrived']);
+  });
+
+  it('takes the opening message of a new chat for no news, and hears the one after it', async () => {
+    await read({ c1: 0 });
+    const opened = { created_at: ago(0), last_message_at: ago(0) };
+    expect(await read({ c1: 0, c2: 1 }, { c2: opened })).toEqual([]);
+    expect(await read({ c1: 0, c2: 2 }, { c2: { created_at: opened.created_at } })).toEqual(['arrived']);
+    // The same when the first count comes after the message that follows the opening one.
+    expect(await read({ c1: 0, c2: 2, c3: 2 }, { c3: { created_at: ago(1) } })).toEqual(['arrived']);
   });
 
   it('hears the next reply of a round when the first one was not heard', async () => {

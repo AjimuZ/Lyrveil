@@ -6,6 +6,7 @@ import { EVENTS_SOCKET_FACTORY, EVENTS_SOCKET_URL, SocketLike } from '../../core
 import { VoiceOutbox } from '../conversation/voice-outbox';
 import { ChatsStore, LIVE_DELAY_MS, SEARCH_DELAY_MS } from './chats-store';
 import { Conversation } from './chats.model';
+import { UnreadTotal } from './unread-total';
 
 function chat(id: string, overrides: Partial<Conversation> = {}): Conversation {
   return {
@@ -134,6 +135,23 @@ describe('ChatsStore', () => {
     await vi.advanceTimersByTimeAsync(0);
     backend.expectOne(isList).flush({ items: [] });
     expect((await sharing).shares_memory).toBe(true);
+  });
+
+  it('has the unread total read again once a chat has started, and not for one that is refused', async () => {
+    const changed = vi.spyOn(TestBed.inject(UnreadTotal), 'changed');
+    const refused = store.startChat('c1', null).catch((failure: unknown) => failure);
+    backend
+      .expectOne((request) => request.method === 'POST' && isList(request))
+      .flush({ code: 'CONFLICT', detail: 'Il personaggio è archiviato.' }, { status: 409, statusText: 'Conflict' });
+    expect(await refused).toMatchObject({ code: 'CONFLICT' });
+    expect(changed).not.toHaveBeenCalled();
+
+    const starting = store.startChat('c1', null, 's1');
+    backend.expectOne((request) => request.method === 'POST' && isList(request)).flush(chat('a', { unread_count: 1 }));
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isList).flush({ items: [chat('a', { unread_count: 1 })] });
+    await starting;
+    expect(changed).toHaveBeenCalledOnce();
   });
 
   it('requests a search once typing rests and drops an answer that a newer request overtook', async () => {

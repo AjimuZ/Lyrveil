@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { SoundEffects } from '../../core/audio/sound-effects';
 import { conversationIdOf } from '../../core/shell/shortcuts';
 import { TOUCH_QUERY, matchesMedia } from '../../core/shell/viewport';
-import { UnreadTotal } from './unread-total';
+import { UnreadRead, UnreadTotal } from './unread-total';
 
 /** The lock that the pages of one browser compete for, and how long the page that got it keeps the others silent. */
 export const ARRIVAL_LOCK = 'lyrveil.arrival';
@@ -17,8 +17,9 @@ export const ROUND_MS = 30_000;
 /**
  * Plays `arrived` when the unread replies of a chat grow. They are counted by the server, so a message that another device
  * is showing is read before the count comes and is not heard here; devices that show other chats are heard, each one as
- * its own user set it. The open chat has its own sounds (`ChatCues`) while the page is visible. The first count is no news,
- * and neither is a chat that comes back from the archive as it had left.
+ * its own user set it. The open chat has its own sounds (`ChatCues`) while the page is visible. The first count is no
+ * news. A chat that was not in the counts before is news only for a message that is later than they are: it can be back
+ * from the archive, or have nothing but the opening message of its scenario.
  *
  * A page out of sight is heard on a computer only: a phone in a pocket has no reason to ring for a web page, and stops it
  * soon anyway. Of several pages of one browser only one is heard. The lock for that exists where the page is secure
@@ -32,8 +33,10 @@ export class ArrivalCue {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
 
-  /** The last known count of each chat, also of one that has left the active ones; null before the first read. */
-  private known: ReadonlyMap<string, number> | null = null;
+  /** The last known count of each chat, also of one that has left the active ones. */
+  private readonly known = new Map<string, number>();
+  /** When the last counts were asked for; null before the first ones. */
+  private countedAt: number | null = null;
   /** The chats whose unread replies the user has heard come, with when the last of them did. */
   private readonly rounds = new Map<string, number>();
 
@@ -42,36 +45,48 @@ export class ArrivalCue {
     this.sounds.start();
     effect(
       () => {
-        const counts = this.unread.counts();
-        if (counts !== null) {
-          untracked(() => this.follow(counts));
+        const read = this.unread.lastRead();
+        if (read !== null) {
+          untracked(() => this.follow(read));
         }
       },
       { injector: this.injector },
     );
   }
 
-  private follow(counts: ReadonlyMap<string, number>): void {
-    const { known } = this;
-    this.known = new Map([...(known ?? []), ...counts]);
+  private follow({ at, chats }: UnreadRead): void {
+    const before = this.countedAt;
+    this.countedAt = at;
     const now = Date.now();
     const hidden = this.document.visibilityState === 'hidden';
     const open = hidden ? null : conversationIdOf(this.router.url);
     const due: string[] = [];
-    for (const [chat, count] of counts) {
-      const grew = known !== null && count > (known.get(chat) ?? 0);
-      if (count === 0) {
-        this.rounds.delete(chat);
-      } else if (grew && (chat === open || now - (this.rounds.get(chat) ?? 0) < ROUND_MS)) {
-        this.rounds.set(chat, now);
+    for (const chat of chats) {
+      const grew = before !== null && this.grew(chat, before);
+      this.known.set(chat.id, chat.unread_count);
+      if (chat.unread_count === 0) {
+        this.rounds.delete(chat.id);
+      } else if (grew && (chat.id === open || now - (this.rounds.get(chat.id) ?? 0) < ROUND_MS)) {
+        this.rounds.set(chat.id, now);
       } else if (grew) {
-        due.push(chat);
+        due.push(chat.id);
       }
     }
     // A page that nobody has touched cannot play, and must not keep the others from it.
     if (due.length > 0 && !(hidden && matchesMedia(TOUCH_QUERY)) && this.sounds.ready) {
       void this.ring(due);
     }
+  }
+
+  /** Whether `chat` has an unread reply that came after the counts of the moment `before`. */
+  private grew(chat: UnreadRead['chats'][number], before: number): boolean {
+    const known = this.known.get(chat.id);
+    if (known !== undefined) {
+      return chat.unread_count > known;
+    }
+    // The opening message of a scenario is as old as its chat, to the millisecond.
+    const last = chat.last_message_at;
+    return chat.unread_count > 0 && last !== null && last !== chat.created_at && Date.parse(last) > before;
   }
 
   /** Plays `arrived` for `chats`, in one page of the browser where the pages can agree on one. */

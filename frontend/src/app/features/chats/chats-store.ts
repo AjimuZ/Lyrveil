@@ -196,7 +196,8 @@ export class ChatsStore {
    * the scenario `scenarioId`, as the persona `personaId` (null lets the server take the scenario's or the default
    * one) and with `personaNote`, what the character knows of the user at the start (blank means none). With
    * `sharesMemory` it and the character's other chats that share theirs read each other's memories. It switches to the
-   * active tab so the new row is visible. A character may have any number of chats. Rejects with an ApiError.
+   * active tab so the new row is visible, and the navigation's unread total is read again. A character may have any
+   * number of chats. Rejects with an ApiError.
    */
   async startChat(
     characterId: string,
@@ -218,6 +219,8 @@ export class ChatsStore {
         shares_memory: sharesMemory,
       }),
     );
+    // Its opening message is unread. Counted at once, it is no news later on (`ArrivalCue`).
+    this.unreadTotal.changed();
     this.queryState.set('');
     await this.showTab('active');
     return created;

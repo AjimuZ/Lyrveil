@@ -4,7 +4,7 @@ import { Subscription, firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { DataEventType, EventsSocket } from '../../core/realtime/events-socket';
-import { ConversationList } from './chats.model';
+import { Conversation, ConversationList } from './chats.model';
 
 /** How long the total waits after an event or a change before it reads again, so a burst costs one request. */
 export const UNREAD_DELAY_MS = 300;
@@ -18,15 +18,22 @@ const UNREAD_EVENTS: readonly DataEventType[] = [
   'image.completed',
 ];
 
+/** What a read of the active chats says about them. */
+export interface UnreadRead {
+  /** When the page asked for it, in milliseconds. What the server wrote before that moment is in it. */
+  readonly at: number;
+  readonly chats: readonly Pick<Conversation, 'id' | 'unread_count' | 'created_at' | 'last_message_at'>[];
+}
+
 /**
  * Holds the number the navigation shows on **Chat**: the sum of `unread_count` over `GET /conversations` (the active
  * chats, which the API does not page). `start`, called by the shell, reads it and keeps it live: an unread event or a
  * resync reads it again after UNREAD_DELAY_MS, once per burst. A view that changes a count itself (marking a chat read,
- * archiving or deleting one) calls `changed`, which does the same and does nothing before `start`, so a store under
- * test never sends a request nobody asked for. A read that a newer one overtook is dropped; a failed read keeps the
- * last total, because the badge is a hint and the list shows each chat's own count.
+ * starting, archiving or deleting one) calls `changed`, which does the same and does nothing before `start`, so a store
+ * under test never sends a request nobody asked for. A read that a newer one overtook is dropped; a failed read keeps
+ * the last total, because the badge is a hint and the list shows each chat's own count.
  *
- * `counts` has the numbers it is made of, for who wants to know in which chat something came (`ArrivalCue`).
+ * `lastRead` has the chats it is made of, for who wants to know in which one something came (`ArrivalCue`).
  */
 @Injectable({ providedIn: 'root' })
 export class UnreadTotal {
@@ -36,12 +43,14 @@ export class UnreadTotal {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private subscriptions: Subscription[] = [];
 
-  private readonly countsState = signal<ReadonlyMap<string, number> | null>(null);
+  private readonly readState = signal<UnreadRead | null>(null);
 
-  /** The unread replies of each active chat, by its id, at the last read; null until the first one answers. */
-  readonly counts = this.countsState.asReadonly();
+  /** The last read that has answered; null before the first one. */
+  readonly lastRead = this.readState.asReadonly();
   /** The unread replies over all active chats; 0 until the first read answers. */
-  readonly total = computed(() => [...(this.counts()?.values() ?? [])].reduce((sum, count) => sum + count, 0));
+  readonly total = computed(() =>
+    (this.lastRead()?.chats ?? []).reduce((sum, chat) => sum + Math.max(0, chat.unread_count), 0),
+  );
 
   /** Reads the total and starts following. Does nothing while already following. */
   start(): void {
@@ -76,10 +85,11 @@ export class UnreadTotal {
   /** Reads the total now. */
   async refresh(): Promise<void> {
     const ticket = ++this.latestRead;
+    const at = Date.now();
     try {
       const list = await firstValueFrom(this.api.get<ConversationList>('/conversations'));
       if (ticket === this.latestRead) {
-        this.countsState.set(new Map(list.items.map((chat) => [chat.id, Math.max(0, chat.unread_count)])));
+        this.readState.set({ at, chats: list.items });
       }
     } catch {
       // The last total stays; the next event, resync or change reads again.
