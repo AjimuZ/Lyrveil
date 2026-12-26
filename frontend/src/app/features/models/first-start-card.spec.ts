@@ -20,6 +20,7 @@ function files(overrides: Partial<DownloadOverview> = {}): DownloadOverview {
       downloadable('altro'),
       downloadable('anime', { kind: 'image', needed: true, bytes: 7 * GIGABYTE }),
       downloadable('voce', { kind: 'speech' }),
+      downloadable('occhio', { kind: 'vision' }),
     ],
     ...overrides,
   });

@@ -44,8 +44,10 @@ def catalog_files(catalog: dict[str, Any]) -> dict[str, Files]:
             ]
         else:
             files[profile["id"]] = [(f"image/checkpoints/{profile['file']}", profile["bytes"])]
-    for profile in catalog["speech"]:
-        files[profile["id"]] = [(f"speech/{profile['id']}/{item['file']}", item["bytes"]) for item in profile["files"]]
+    for kind in ("speech", "vision"):
+        for profile in catalog[kind]:
+            folder = f"{kind}/{profile['id']}"
+            files[profile["id"]] = [(f"{folder}/{item['file']}", item["bytes"]) for item in profile["files"]]
     return files
 
 

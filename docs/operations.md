@@ -29,8 +29,9 @@ Both tiers have the same default text profile, `rocinante-x-12b` ([Model catalog
 | KoboldCpp image | About 1.9 GB (1.89 GB measured on 2026-11-07) |
 | ComfyUI image with PyTorch and CUDA | About 8 to 12 GB |
 | Frontend, backend and orchestrator images | Under 1 GB |
-| Speech image, optional | Not measured. The packages it installs are about 60 MB to download |
+| Speech image, optional | Not measured. The packages it installs are about 88 MB to download |
 | The two optional speech models | 0.67 GB, only after `scripts\lyrveil.cmd models -Speech` |
+| The optional model that reads pictures | 0.47 GB, only after `scripts\lyrveil.cmd models -Vision` |
 | Application data | Grows with use. About 2 to 3 MB per **Rapida** image and 4 to 6 MB per **Alta** image |
 | Exported backups | One file per day in the Windows backup folder, which keeps the newest 14 |
 
@@ -362,16 +363,18 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
 one of the [downloads from the app](#downloads-from-the-app) are the only ones that download, and it mounts only the
 models volume. URLs, sizes and hashes come from
 `config/model-catalog.json`, which is part of the backend image ([Model catalog](models.md#catalog-file)). Text files go
-to `llm/` in the volume, image checkpoints to `image/checkpoints/`, and each speech profile to a folder of its own,
-`speech/<profile>/`. The files of an [image profile that has several](models.md#image-profiles-with-several-files) go to
-`image/diffusion_models/<profile>/`, `image/text_encoders/<profile>/` and `image/vae/<profile>/`.
+to `llm/` in the volume, image checkpoints to `image/checkpoints/`, and each speech or vision profile to a folder of its
+own, `speech/<profile>/` or `vision/<profile>/`. The files of an [image profile that has
+several](models.md#image-profiles-with-several-files) go to `image/diffusion_models/<profile>/`,
+`image/text_encoders/<profile>/` and `image/vae/<profile>/`.
 
 | Option | Downloads |
 | --- | --- |
 | None | The default text and anime image profiles of the machine's tier: 14.58 GB on both tiers |
 | `-Model <id>` | One profile from the catalog. Repeatable. Asks for license acceptance unless `-AcceptModelLicenses` is given. It is the way to the realistic image model, 7.11 GB: `-Model juggernaut-xl-ragnarok`, and to the second choices, `-Model anima-aesthetic-v1.1` for anime, 5.63 GB, and `-Model juggernaut-moss-v1` for realistic characters, 13.01 GB |
 | `-Speech` | The two optional [speech profiles](models.md#speech-profiles), 0.67 GB. Asks for license acceptance like `-Model` |
-| `-All` | Every profile allowed on the machine's tier, every image profile and the speech profiles included |
+| `-Vision` | The optional [vision profile](models.md#vision-profile), 0.47 GB. Asks for license acceptance like `-Model` |
+| `-All` | Every profile allowed on the machine's tier, every image profile, the speech profiles and the vision profile included |
 | `-List` | Prints the catalog with sizes, licenses and local state. Downloads nothing |
 | `-Verify` | Recomputes the hash of every present file. Downloads nothing |
 | `-Remove <id>` | Deletes the files of a profile that is not active. Asks for confirmation |
@@ -416,20 +419,23 @@ against the real catalog: the behavior below was verified only with a test catal
   the process, so there is nothing to clean after a crash.
 - `-List` prints every catalog profile with kind, size, state (`missing`, `present, verified`, `present, not verified`
   or `present, wrong size`) and license, and marks the tier's defaults and the profiles above the tier. It reads the
-  sizes and `.verified.json` only and hashes nothing. A speech profile is marked as optional, and one that has only
-  some of its files shows `some files missing`.
+  sizes and `.verified.json` only and hashes nothing. A speech or vision profile is marked as optional, and a profile
+  that has only some of its files shows `some files missing`.
 - `-Verify` hashes every present catalog file and rewrites `.verified.json`. A file that differs loses its record, is
   kept for the user to replace, and makes the command exit 4.
 - `-Remove <id>` refuses the active profiles with exit status 1. Until the launch file (P02) and the image setting
   (P05) exist, the active profiles are the defaults of the tier. For any other profile with a file it asks, then
   deletes the file, its `.part` file and its record; no answer exits 5 and deletes nothing. Since P27.3 it also removes
   what an unfinished download left of a profile that has no file yet.
-- `-List`, `-Verify`, `-Remove`, `-Model`, `-Speech` and `-All` exclude each other, except that `-Model` can be
-  repeated. A conflict, an unknown option or an unknown profile exits 1.
+- `-List`, `-Verify`, `-Remove`, `-Model`, `-Speech`, `-Vision` and `-All` exclude each other, except that `-Model` can
+  be repeated. A conflict, an unknown option or an unknown profile exits 1.
 - `-Speech` (P24.3, [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) downloads each file of a
   profile by itself: a file already verified is skipped, and an interrupted one resumes. Without `-Speech`, `-Model` or
   `-All` no speech profile is downloaded. Its unit tests passed on 2026-12-25; the `docker` test has not run, and the
   real files have not been downloaded with the command.
+- `-Vision` (P29.3, [ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)) does the same with the one
+  file of the vision profile, which comes only with `-Vision`, `-Model wd-swinv2-tagger-v3` or `-All`. Written, not yet
+  run: neither its tests (T-MOD-11) nor a download of the real file.
 
 #### A model that left the catalog
 
@@ -1027,8 +1033,8 @@ Notes:
   backend, so the backend has written both launch files before the orchestrator loads the text runtime
   ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)).
 - Nothing depends on the speech service, and it depends on nothing, so no other service waits for it or fails with it.
-  It mounts the whole models volume and not its folder `speech/`, because a volume subpath must exist before the
-  container starts, and that folder exists only after the models are downloaded. It gets no `.env`, only
+  It mounts the whole models volume and not its folders `speech/` and `vision/`, because a volume subpath must exist
+  before the container starts, and those folders exist only after the models are downloaded. It gets no `.env`, only
   `LYRVEIL_LOG_LEVEL`. It keeps nothing: `/tmp` is its only writable path.
 - `lyrveil-downloader` downloads a model that the app asks for ([ADR 0107](decisions/0107-download-models-from-the-app.md)).
   It is the tool of `lyrveil-models` with the command `requested`, in a container that setup creates and only the
@@ -1199,6 +1205,7 @@ Volume lyrveil-models, mounted read-only at /models in the backend
   image/diffusion_models/<profile>/, image/text_encoders/<profile>/, image/vae/<profile>/
                              The files of an image profile that has several
   speech/<profile>/          The files of an optional speech profile, for example supertonic-3
+  vision/<profile>/          The file of the optional vision profile, wd-swinv2-tagger-v3
   .verified.json             Size, modification time and hash of each verified file
   .download.json, .lock      How far a download from the app is, and the lock of whoever changes the volume
   <file>.part                What an unfinished download left. The next download of the profile goes on from it

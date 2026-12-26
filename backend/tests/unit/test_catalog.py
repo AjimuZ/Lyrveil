@@ -1,4 +1,5 @@
-"""Tests the model catalog file and its validator (T-MOD-01): the shipped file, docs/models.md and every refusal."""
+"""Tests the model catalog file and its validator (T-MOD-01, T-MOD-11 for the vision profile): the shipped file,
+docs/models.md and every refusal."""
 
 import copy
 import json
@@ -86,6 +87,7 @@ def test_the_shipped_catalog_validates() -> None:
         ("cohere-transcribe-2.0-nano", "transcription"),
         ("supertonic-3", "speech"),
     ]
+    assert [profile.id for profile in catalog.vision] == ["wd-swinv2-tagger-v3"]
 
 
 def test_tier_defaults_follow_adr_0045_and_adr_0051() -> None:
@@ -180,9 +182,10 @@ def test_every_file_of_a_split_image_profile_equals_the_documented_table() -> No
     ]
 
 
-def test_every_speech_file_equals_the_documented_table() -> None:
+@pytest.mark.parametrize(("title", "kind"), [("Speech profiles", "speech"), ("Vision profile", "vision")])
+def test_every_file_of_an_optional_profile_equals_the_documented_table(title: str, kind: str) -> None:
     page = find("docs", MODELS_PAGE).read_text(encoding="utf-8")
-    section = page.split("## Speech profiles\n", 1)[1].split("\n## ", 1)[0]
+    section = page.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
     # The rows "| `<profile>` | `<file>` | `<repo>` at `<revision>` | <bytes> | `<sha256>` |".
     rows = re.findall(
         r"^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` at `([0-9a-f]{40})` \| ([\d,]+) \| `([0-9a-f]{64})` \|$",
@@ -193,13 +196,11 @@ def test_every_speech_file_equals_the_documented_table() -> None:
         (profile, file, f"https://huggingface.co/{repo}/resolve/{revision}/{file}", int(size.replace(",", "")), digest)
         for profile, file, repo, revision, size, digest in rows
     ]
-    catalog = load_catalog(find("config", CATALOG_NAME))
+    profiles = getattr(load_catalog(find("config", CATALOG_NAME)), kind)
     assert documented == [
-        (profile.id, item.file, item.url, item.bytes, item.sha256)
-        for profile in catalog.speech
-        for item in profile.files
+        (profile.id, item.file, item.url, item.bytes, item.sha256) for profile in profiles for item in profile.files
     ]
-    for profile in catalog.speech:
+    for profile in profiles:
         assert profile.license_url in section, profile.id
 
 
@@ -253,6 +254,72 @@ def test_a_speech_profile_cannot_claim_a_tier(document: dict[str, Any]) -> None:
 
 def test_a_speech_identifier_cannot_repeat_a_text_one(document: dict[str, Any]) -> None:
     document["speech"][0]["id"] = document["text"][0]["id"]
+    refused(document, "identifiers must be unique")
+
+
+def test_the_vision_profile_is_one_pinned_file_in_a_folder_of_its_own() -> None:
+    """T-MOD-11: what the user downloads is the file whose license and hash were checked."""
+    (profile,) = load_catalog(find("config", CATALOG_NAME)).vision
+    assert (profile.display_name, profile.license) == ("WD SwinV2 Tagger v3", "Apache-2.0")
+    assert profile.license_url == "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3"
+    assert profile.files[0].url == (
+        "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3/resolve/627aef95638667ddcaa3ac8ae625e88ea5b02f51"
+        "/model.onnx"
+    )
+    assert [(item.path, item.bytes, item.sha256) for item in stored_files(profile)] == [
+        (
+            "vision/wd-swinv2-tagger-v3/model.onnx",
+            467460978,
+            "e6774bff34d43bd49f75a47db4ef217dce701c9847b546523eb85ff6dbba1db1",
+        )
+    ]
+
+
+def test_the_catalog_has_exactly_one_vision_profile(document: dict[str, Any]) -> None:
+    second = {**document["vision"][0], "id": "another-reader"}
+    refused({**document, "vision": [*document["vision"], second]}, "the vision list needs exactly one profile, found 2")
+    refused({**document, "vision": []}, "the vision list needs exactly one profile, found 0")
+    refused({key: value for key, value in document.items() if key != "vision"}, "vision: Field required")
+
+
+def test_the_vision_profile_has_exactly_one_file(document: dict[str, Any]) -> None:
+    broken = copy.deepcopy(document)
+    broken["vision"][0]["files"] *= 2
+    refused(broken, "vision.0.files")
+    document["vision"][0]["files"] = []
+    refused(document, "vision.0.files")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("file", "../model.onnx"),
+        ("file", "model.safetensors"),
+        ("file", "model.pt"),
+        ("file", ".onnx"),
+        ("file", "other.onnx"),
+        ("url", "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3/resolve/main/model.onnx"),
+        ("bytes", 0),
+        ("sha256", "ab"),
+    ],
+)
+def test_an_invalid_file_of_the_vision_profile_is_refused(document: dict[str, Any], field: str, value: object) -> None:
+    document["vision"][0]["files"][0][field] = value
+    refused(document, "vision.0.files.0")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("default_tiers", ["target"]), ("min_tier", "reduced"), ("task", "transcription"), ("realistic_default", True)],
+)
+def test_the_vision_profile_claims_no_tier_and_no_task(document: dict[str, Any], field: str, value: object) -> None:
+    # It is optional and runs on every machine, so nothing downloads it without being asked.
+    document["vision"][0][field] = value
+    refused(document, f"vision.0.{field}")
+
+
+def test_the_vision_identifier_cannot_repeat_a_speech_one(document: dict[str, Any]) -> None:
+    document["vision"][0]["id"] = document["speech"][0]["id"]
     refused(document, "identifiers must be unique")
 
 

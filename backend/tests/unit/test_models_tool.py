@@ -8,6 +8,7 @@ import io
 import itertools
 import json
 import os
+import re
 import ssl
 import sys
 import urllib.error
@@ -130,6 +131,12 @@ def speech_entry(profile_id: str, task: str, files: dict[str, bytes], **fields: 
     return entry
 
 
+def vision_entry(profile_id: str, files: dict[str, bytes]) -> dict[str, Any]:
+    entry = speech_entry(profile_id, "", files, license="Look-License")
+    del entry["task"]
+    return entry
+
+
 def image_files_entry(profile_id: str, files: dict[str, tuple[str, bytes]], **fields: Any) -> dict[str, Any]:
     """An image profile with several files: a (name, content) for each role."""
     entry = catalog_entry(profile_id, "", b"", default_tiers=[], **fields)
@@ -149,11 +156,10 @@ def image_files_entry(profile_id: str, files: dict[str, tuple[str, bytes]], **fi
 
 
 def write_catalog(
-    path: Path, text: list[dict[str, Any]], image: list[dict[str, Any]], speech: list[dict[str, Any]] | None = None
+    path: Path, text: list[dict[str, Any]], image: list[dict[str, Any]], **optional: list[dict[str, Any]]
 ) -> Path:
-    document: dict[str, Any] = {"schema_version": 1, "text": text, "image": image}
-    if speech is not None:
-        document["speech"] = speech
+    """Writes a catalog with the two lists and with the ones of `optional`, `speech` and `vision`."""
+    document: dict[str, Any] = {"schema_version": 1, "text": text, "image": image, **optional}
     path.write_text(json.dumps(document), encoding="utf-8")
     return path
 
@@ -182,10 +188,26 @@ def speech_context(context: Context) -> Context:
         context.catalog_path,
         [catalog_entry("text-model", "text.gguf", CONTENT)],
         [catalog_entry("image-model", "image.safetensors", OTHER)],
-        [
+        speech=[
             speech_entry("words-model", "transcription", {words: SPEECH_FILES[words]}),
             speech_entry("voice-model", "speech", {name: SPEECH_FILES[name] for name in voice}),
         ],
+    )
+    return context
+
+
+LOOK_FILES = {"look.onnx": b"l" * 6000}
+
+
+@pytest.fixture
+def look_context(context: Context) -> Context:
+    """The catalog of `context` with a transcription profile and a vision profile, of one file each."""
+    write_catalog(
+        context.catalog_path,
+        [catalog_entry("text-model", "text.gguf", CONTENT)],
+        [catalog_entry("image-model", "image.safetensors", OTHER)],
+        speech=[speech_entry("words-model", "transcription", {"words.gguf": SPEECH_FILES["words.gguf"]})],
+        vision=[vision_entry("look-model", LOOK_FILES)],
     )
     return context
 
@@ -464,6 +486,44 @@ def test_remove_deletes_every_file_of_a_speech_profile(speech_context: Context) 
     assert set(load_records(context.root)) == {"speech/words-model/words.gguf"}
 
 
+def test_the_vision_profile_is_downloaded_only_when_asked(
+    look_context: Context, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-MOD-11: neither the defaults nor --speech bring the model that reads pictures, and its license comes first."""
+    asked: list[str] = []
+    everything = {"text.gguf": CONTENT, "image.safetensors": OTHER, **SPEECH_FILES, **LOOK_FILES}
+    context = answering(look_context, everything, asked)
+    assert run(["download", "--tier", "reduced", "--accept-licenses"], context) == 0
+    assert run(["download", "--tier", "reduced", "--speech", "--accept-licenses"], context) == 0
+    assert asked == ["text.gguf", "image.safetensors", "words.gguf"]
+    assert not (context.root / "vision").exists()
+
+    asked.clear()
+    assert run(["download", "--tier", "reduced", "--vision"], context) == EXIT_DECLINED
+    assert asked == []
+    assert run(["download", "--tier", "reduced", "--vision", "--accept-licenses"], context) == 0
+    assert asked == ["look.onnx"]
+    assert (context.root / "vision/look-model/look.onnx").read_bytes() == LOOK_FILES["look.onnx"]
+    assert "vision/look-model/look.onnx" in load_records(context.root)
+    capsys.readouterr()
+    assert run(["list", "--tier", "reduced"], context) == 0
+    assert re.search(
+        r"look-model +vision +0\.00 GB +present, verified +Look-License \(optional\)", capsys.readouterr().out
+    )
+
+    assert run(["remove", "look-model"], context) == 0
+    assert not (context.root / "vision/look-model").exists()
+    assert not [name for name in load_records(context.root) if name.startswith("vision/")]
+
+
+def test_all_brings_the_vision_profile_too(look_context: Context) -> None:
+    asked: list[str] = []
+    everything = {"text.gguf": CONTENT, "image.safetensors": OTHER, **SPEECH_FILES, **LOOK_FILES}
+    context = answering(look_context, everything, asked)
+    assert run(["download", "--tier", "reduced", "--all", "--accept-licenses"], context) == 0
+    assert asked == ["text.gguf", "image.safetensors", "words.gguf", "look.onnx"]
+
+
 # An image profile without a single checkpoint. Two of its files have the same name, in the folders of their roles.
 SPLIT_FILES = {
     "diffusion_model": ("model.safetensors", b"d" * 9000),
@@ -569,9 +629,23 @@ def test_the_plan_never_names_a_speech_profile_as_a_default(
     assert "Voice-License (optional)" in capsys.readouterr().out
 
 
-def test_a_catalog_without_speech_profiles_says_so(context: Context, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run(["plan", "--tier", "target", "--speech"], context) == 1
-    assert "no speech profile" in capsys.readouterr().err
+def test_the_plan_names_the_vision_profile_by_its_file_and_never_as_a_default(
+    look_context: Context, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(["plan", "--tier", "reduced", "--vision"], look_context) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["defaults"] == ["text-model", "image-model"]
+    (item,) = plan["profiles"]
+    assert (item["id"], item["kind"], item["file"]) == ("look-model", "vision", "vision/look-model/look.onnx")
+    assert (item["state"], item["above_tier"], item["bytes"]) == ("missing", False, len(LOOK_FILES["look.onnx"]))
+
+
+@pytest.mark.parametrize("kind", ["speech", "vision"])
+def test_a_catalog_without_an_optional_profile_says_so(
+    context: Context, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    assert run(["plan", "--tier", "target", f"--{kind}"], context) == 1
+    assert f"no {kind} profile" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -588,20 +662,42 @@ def test_a_catalog_without_speech_profiles_says_so(context: Context, capsys: pyt
 def test_the_catalog_refuses_invalid_speech_entries(tmp_path: Path, fields: dict[str, Any], message: str) -> None:
     entry = speech_entry("voice-model", "speech", {"voice.bin": b"v"}) | fields
     with pytest.raises(CatalogError, match=message):
-        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], [entry]))
+        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], speech=[entry]))
 
 
 def test_a_file_named_twice_in_a_speech_profile_is_refused(tmp_path: Path) -> None:
     entry = speech_entry("voice-model", "speech", {"voice.bin": b"v"})
     entry["files"] *= 2
     with pytest.raises(CatalogError, match="twice"):
-        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], [entry]))
+        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], speech=[entry]))
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        ([], "one or more"),
+        ([{"file": "look.gguf"}], "does not match"),
+        ([{"file": "../look.onnx"}], "does not match"),
+        ([{"file": "look.onnx", "url": "http://models.example/look.onnx"}], "https"),
+    ],
+)
+def test_the_catalog_refuses_an_invalid_vision_entry(tmp_path: Path, files: list[dict[str, Any]], message: str) -> None:
+    entry = vision_entry("look-model", LOOK_FILES) | {"files": files}
+    with pytest.raises(CatalogError, match=message):
+        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], vision=[entry]))
+
+
+def test_a_vision_profile_has_one_file(tmp_path: Path) -> None:
+    entry = vision_entry("look-model", {"look.onnx": b"l", "more.onnx": b"m"})
+    with pytest.raises(CatalogError, match="exactly one file"):
+        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], vision=[entry]))
 
 
 def test_an_unknown_profile_or_option_exits_1(context: Context) -> None:
     assert run(["plan", "--tier", "target", "--model", "nope"], context) == 1
     assert run(["download", "--tier", "target", "--model", "text-model", "--all"], context) == 1
     assert run(["download", "--tier", "target", "--speech", "--all"], context) == 1
+    assert run(["download", "--tier", "target", "--speech", "--vision"], context) == 1
 
 
 REQUEST_ID = "0b0b5f0e-9f5c-4a53-8a55-1a6f3f0d2c11"

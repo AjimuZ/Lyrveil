@@ -36,8 +36,8 @@ interface MissingModel {
 /**
  * Nothing when the chosen text model and the chosen image model are there, or while that is not known. Otherwise each
  * one that is missing, what it is for and how much is left to fetch, and one button that asks for their licenses and
- * downloads them one after the other. The realistic and the speech models are never here: they are offered where they
- * are needed.
+ * downloads them one after the other. The realistic model and the optional ones, for the voice and for reading a picture,
+ * are never here: they are offered where they are needed.
  *
  * While a download is open the button gives way to a line that says how far it is, that it stands still or that it is
  * about other models, and to the link to **Modelli AI**, which has the commands. The shell holds `ModelDownloadsStore`;

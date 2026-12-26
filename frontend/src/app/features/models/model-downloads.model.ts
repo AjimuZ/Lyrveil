@@ -39,7 +39,8 @@ export interface ModelDownload {
 /** A catalog profile as a download sees it. `present_bytes` counts also what an unfinished download left. */
 export interface DownloadableProfile {
   readonly id: string;
-  readonly kind: 'text' | 'image' | 'speech';
+  /** The speech models and the vision model, which reads a character's look in a picture, are optional. */
+  readonly kind: 'text' | 'image' | 'speech' | 'vision';
   /** What a speech model is for: it writes down a voice note, or reads a text aloud. Null for the other kinds. */
   readonly task: 'transcription' | 'speech' | null;
   readonly display_name: string;

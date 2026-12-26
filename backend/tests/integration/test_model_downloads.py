@@ -231,6 +231,10 @@ def test_the_overview_lists_every_catalog_profile_with_what_is_there(app: App) -
     assert [(item["default"], item["runs_here"]) for item in speech] == [(False, True)] * len(app.catalog.speech)
     # Only a speech model says what it is for: the page explains the two apart.
     assert [item["task"] for item in speech] == [profile.task for profile in app.catalog.speech]
+    # The model that reads pictures is optional too, and has no task (T-MOD-11).
+    (reader,) = (item for item in answer["profiles"] if item["kind"] == "vision")
+    assert (reader["id"], reader["task"], reader["state"]) == ("wd-swinv2-tagger-v3", None, "missing")
+    assert (reader["default"], reader["runs_here"], reader["needed"]) == (False, True, False)
     assert (text["task"], image["task"]) == (None, None)
     # What a new chat uses, present or not. A chosen custom file is not of the catalog, so nothing stands for it.
     assert [item["id"] for item in answer["profiles"] if item["needed"]] == [app.text, app.image]
@@ -266,6 +270,28 @@ def test_only_a_catalog_profile_that_is_not_there_and_whose_license_is_accepted_
     assert app.container.calls == []
     assert not (app.container.folder / REQUEST_FILE).exists()
     assert read(engine, lambda connection: get_value(connection, MODELS_ACCEPTED_LICENSES)) is None
+
+
+def test_the_vision_model_is_downloaded_like_any_other_also_on_a_small_machine(
+    tmp_path: Path, settings: Settings, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-MOD-11: its request names the identifier alone, its license is recorded, and once its file is there the
+    download is over."""
+    monkeypatch.setattr(ModelFiles, "free_bytes", lambda _self: 100 * GIGABYTE)
+    app = make_app(tmp_path, settings, engine, small_catalog(), tier="reduced")
+    (profile,) = app.catalog.vision
+    refusal = app.refused("POST", json={"profiles": [profile.id], "accept_licenses": False})
+    assert refusal == (422, "LICENSE_NOT_ACCEPTED")
+    download = app.start(profile.id)
+    assert [(item["id"], item["total_bytes"]) for item in download["profiles"]] == [
+        (profile.id, profile.files[0].bytes)
+    ]
+    assert app.container.request()["profiles"] == [profile.id]
+    assert app.entry(profile.id)["license_accepted_on"] == "2026-12-24"
+    place(app.models, app.catalog, profile.id)
+    app.container.tell("completed", ("ready", profile.files[0].bytes))
+    assert app.look(1)["state"] == "completed"
+    assert app.entry(profile.id)["state"] == "verified"
 
 
 def test_a_start_asks_for_what_is_missing_and_records_the_license(app: App, engine: Engine) -> None:

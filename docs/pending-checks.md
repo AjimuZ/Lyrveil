@@ -577,6 +577,27 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **A picture of your own, and no picture.** **Carica un'immagine come ritratto** and save: it is the avatar. Save
   another character while its portrait is still being drawn: its page draws an avatar by itself. With no image model on
   the PC the card still saves, and the page says what is missing ([P28.3](roadmap.md#p28-a-character-from-a-few-words)).
+- [ ] **The look from a picture, the model.** After `.\setup.cmd` has built the new images, download **WD SwinV2 Tagger
+  v3** from **Lettura delle immagini** in **Modelli AI**, or with `.\scripts\lyrveil.cmd models -Vision` (467,460,978
+  bytes). It is **Pronto** and works without a restart ([P29.3](roadmap.md#p29-the-look-of-a-character-from-a-picture),
+  [T-MOD-11](testing.md#models)).
+- [ ] **The look from a picture, the words.** Give the editor ten portraits that Lyrveil drew, five in each style, with
+  **Ricava l'aspetto da un'immagine**. For each write down the words that are wrong, those that are missing, and the
+  seconds of the first and of the second reading. The thresholds, 0.35 to propose and 0.2653 to refuse, come from the
+  card of the model and were never tried on these pictures. Then a drawing of an adult who is `petite` and one in a
+  childlike style: write down whether they are refused. With a school uniform in the picture everything but the
+  clothes is filled ([P29.7](roadmap.md#p29-the-look-of-a-character-from-a-picture),
+  [ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)).
+- [ ] **The look from a picture, the whole way.** In **Nuovo personaggio** choose a drawing and write a short
+  description. The words of the picture are in the card before the portrait is drawn, the portrait has that look and
+  another face, and after the save no line says that the English tags are being written. Then in **Aspetto** of a stored
+  character: a locked field stays, and **Torna alla scheda di prima** undoes the rest. Once from the phone too
+  ([P29.6](roadmap.md#p29-the-look-of-a-character-from-a-picture), [T-CHR-25](testing.md#character-creator)).
+- [ ] **The look from a picture, the service.** Read a picture, record a voice message and hear one, all within five
+  minutes: `docker stats lyrveil-speech` stays under 3 GB with the three models loaded. Press **Annulla** during a
+  reading: the processor is free again within a second or two. With `docker stop lyrveil-speech` the page says that the
+  service does not answer, and not that a model is missing
+  ([P29.4](roadmap.md#p29-the-look-of-a-character-from-a-picture), [T-CHR-23](testing.md#character-creator)).
 - [ ] **A look changed by hand.** Change the hair in **Aspetto** and save, with nobody chatting. After a few minutes a
   new picture has the new hair, and a tag you chose by hand is still there
   ([P28.1](roadmap.md#p28-a-character-from-a-few-words)).

@@ -80,7 +80,7 @@ def anyio_backend() -> str:
 def small_catalog() -> Catalog:
     """The shipped catalog with every size set to a few kilobytes."""
     document = json.loads(find_catalog().read_text(encoding="utf-8"))
-    for index, entry in enumerate(document["text"] + document["image"]):
+    for index, entry in enumerate(document["text"] + document["image"] + document["vision"]):
         for item in entry.get("files") or [entry]:
             item["bytes"] = 1000 + index
     return parse_catalog(document)

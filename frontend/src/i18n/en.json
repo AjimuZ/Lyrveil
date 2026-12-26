@@ -493,6 +493,8 @@
   "models.speech.hint": "Optional. They work on the computer's processor and without the internet, so they take no memory from the graphics card.",
   "models.speech.transcription": "Understands your voice messages and turns them into text.",
   "models.speech.speech": "Gives the characters a voice to answer with.",
+  "models.vision.title": "Reading pictures",
+  "models.vision.hint": "Optional. Turns a picture into the words for the look of a character: hair, eyes, skin, distinctive marks, accessories and clothes. It works on the computer's processor and without the internet, so it takes no memory from the graphics card.",
   "models.image.hint": "The chosen model is used from the next image: nothing needs reloading.",
   "models.imageQuality.title": "Image quality",
   "models.imageQuality.alta": "High",

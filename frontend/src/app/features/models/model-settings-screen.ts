@@ -83,6 +83,12 @@ interface Section {
   readonly activeId: string;
 }
 
+/** The lists of optional models under the three lists. Their models work on the processor, and none has to be chosen. */
+const OPTIONAL_LISTS = [
+  { kind: 'speech', title: 'models.speech.title', hint: 'models.speech.hint' },
+  { kind: 'vision', title: 'models.vision.title', hint: 'models.vision.hint' },
+] as const satisfies readonly { kind: DownloadableProfile['kind']; title: TextKey; hint: TextKey }[];
+
 /** What the row of a model shows while the open download holds the model. */
 interface DownloadPart {
   readonly text: TextKey;
@@ -111,8 +117,9 @@ const GIGABYTE = 1024 ** 3;
  * (**Alta** or **Rapida**, for both styles) hold from the next image, so they have nothing to apply (ADR 0088). The
  * video memory one model uses is not shown: no API gives it. **Aggiungi file locale** registers a file already in a
  * model folder as a custom profile, marked **non verificato**; a checkpoint asks which style it draws. **Modelli per i
- * vocali** lists the two optional speech models of the catalog with what each one is for (ADR 0092): there is one for
- * each task, so nothing is chosen, only downloaded.
+ * vocali** lists the two optional speech models of the catalog with what each one is for (ADR 0092), and **Lettura delle
+ * immagini** the optional model that reads a character's look in a picture (ADR 0116): there is one for each task, so
+ * nothing is chosen, only downloaded.
  */
 @Component({
   selector: 'lyr-model-settings-screen',
@@ -180,10 +187,12 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     ];
   });
 
-  /** The speech models of the catalog. Only the download overview tells them, so the list is empty until its answer. */
-  protected readonly speechModels = computed(() =>
-    (this.downloads.profiles() ?? []).filter((profile) => profile.kind === 'speech'),
-  );
+  /** The optional models of the catalog. Only the download overview tells them, so there is no list until its answer. */
+  protected readonly optionalLists = computed(() => {
+    const known = this.downloads.profiles() ?? [];
+    const lists = OPTIONAL_LISTS.map((list) => ({ ...list, models: known.filter((one) => one.kind === list.kind) }));
+    return lists.filter((list) => list.models.length > 0);
+  });
 
   /** The unregistered files of the folder of the chosen kind. */
   protected readonly candidates = computed<readonly LocalFile[]>(() =>
@@ -288,12 +297,12 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     return this.sizes.format(bytes / GIGABYTE);
   }
 
-  /** The size of a speech model, which is far below a gigabyte, in megabytes. */
-  protected speechSize(model: DownloadableProfile): string {
+  /** The size of an optional model, which is far below a gigabyte, in megabytes. */
+  protected optionalSize(model: DownloadableProfile): string {
     return sizeText(model.bytes, this.translator.locale());
   }
 
-  /** What the speech model is for, or null for a task this version does not know. */
+  /** What the speech model is for, or null for the vision model and for a task this version does not know. */
   protected taskText(model: DownloadableProfile): TextKey | null {
     return model.task === null ? null : (TASK_TEXT[model.task] ?? null);
   }
@@ -323,8 +332,8 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     );
   }
 
-  /** Whether the row of a speech model offers **Scarica**. */
-  protected canDownloadSpeech(model: DownloadableProfile): boolean {
+  /** Whether the row of an optional model offers **Scarica**. */
+  protected canDownloadOptional(model: DownloadableProfile): boolean {
     return model.state !== 'verified' && this.downloadOf(model) === null;
   }
 

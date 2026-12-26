@@ -84,6 +84,7 @@ function files(overrides: Partial<DownloadOverview> = {}): DownloadOverview {
       downloadable('assente', { kind: 'image' }),
       downloadable('orecchio', { kind: 'speech', task: 'transcription', bytes: 503 * 1024 ** 2 }),
       downloadable('voce', { ...ready, kind: 'speech', task: 'speech', bytes: 139 * 1024 ** 2 }),
+      downloadable('occhio', { kind: 'vision', bytes: 446 * 1024 ** 2 }),
     ],
     ...overrides,
   });
@@ -289,6 +290,37 @@ describe('ModelSettingsScreen', () => {
     await settle();
     expect(card('Profilo orecchio').textContent).toContain('In download 25%');
     expect(card('Profilo orecchio').querySelector('button')).toBeNull();
+  });
+
+  it('offers the model that reads pictures in a list of its own, with its license and download (T-MOD-11)', async () => {
+    const reader = card('Profilo occhio');
+    const section = reader.closest('section');
+    expect(section?.querySelector('h2')?.textContent).toBe('Lettura delle immagini');
+    const hint = section?.querySelector('.muted')?.textContent;
+    expect(hint).toMatch(/^Facoltativo\. .+aspetto di un personaggio.+ sul processore/);
+    expect([...(section?.querySelectorAll('h3') ?? [])].map((one) => one.textContent)).toEqual(['Profilo occhio']);
+    expect(reader.textContent).toContain('446 MB');
+    expect(reader.textContent).toContain('Da scaricare');
+    const license = reader.querySelector('a');
+    expect(license?.textContent).toBe('Licenza Apache-2.0');
+    expect(license?.getAttribute('href')).toBe('https://example.test/occhio');
+    // Optional, so it does not warn.
+    expect(reader.querySelector('.state')?.classList).toContain('moving');
+    // The voice list has the two speech models alone.
+    expect(root.querySelectorAll('[aria-labelledby="models-speech-title"] li.profile')).toHaveLength(2);
+
+    const buttons = [...reader.querySelectorAll('button')];
+    expect(buttons.map((one) => one.getAttribute('aria-label'))).toEqual(['Scarica Profilo occhio']);
+    buttons[0]?.click();
+    backend.expectOne(DOWNLOAD).flush(files());
+    await settle();
+    button(root, 'Accetto e scarico').click();
+    const post = backend.expectOne(DOWNLOAD);
+    expect(post.request.body).toEqual({ profiles: ['occhio'], accept_licenses: true });
+    post.flush(files({ download: download({ profiles: [item('occhio')] }) }));
+    await settle();
+    expect(card('Profilo occhio').textContent).toContain('In download 25%');
+    expect(card('Profilo occhio').querySelector('button')).toBeNull();
   });
 
   it('reads the settings again when a model arrives, so it can be chosen', async () => {

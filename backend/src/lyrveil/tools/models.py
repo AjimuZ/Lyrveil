@@ -7,19 +7,19 @@ only: none of the backend's dependencies runs next to an Internet connection.
 
 Commands, each returning an exit status of docs/operations.md (Scripts):
 
-    plan --tier TIER [--model ID ... | --all | --speech]      JSON of the chosen profiles, licenses and local state
-    download --tier TIER [--model ID ... | --all | --speech] --accept-licenses
+    plan --tier TIER [CHOICE]                     JSON of the chosen profiles, licenses and local state
+    download --tier TIER [CHOICE] --accept-licenses
     list --tier TIER                              the catalog with sizes, licenses and local state
     verify                                        recomputes the SHA-256 of every present file
     remove ID                                     deletes the files of one profile
     requested                                     does what the app's request file asks, and writes how far it is
 
-Without --model, --all or --speech, the chosen profiles are the default text and image profiles of TIER: the speech
-profiles are optional and come only with one of these options (ADR 0092). A speech profile can have several files, in
-the folder `speech/<id>/` of the volume; each one is downloaded, checked and recorded by itself. Statuses: 0 success,
-1 any other failure, 2 not enough free space, 4 a file whose size or SHA-256 differs from the catalog, 5 licenses
-not accepted. Human-readable lines go to standard output, failures to standard error; `plan` prints only its JSON to
-standard output, so the caller can parse it.
+CHOICE is one of --model ID (repeatable), --speech, --vision and --all. Without it, the chosen profiles are the default
+text and image profiles of TIER: the speech profiles and the vision profile are optional and come only with one of these
+options (ADR 0092, ADR 0116). Their files are in the folder `speech/<id>/` or `vision/<id>/` of the volume; each one is
+downloaded, checked and recorded by itself. Statuses: 0 success, 1 any other failure, 2 not enough free space, 4 a file
+whose size or SHA-256 differs from the catalog, 5 licenses not accepted. Human-readable lines go to standard output,
+failures to standard error; `plan` prints only its JSON to standard output, so the caller can parse it.
 
 `download`, `verify`, `remove` and `requested` hold one lock on the volume, so the command and the app never work on the
 files at the same time. The kernel ends it with the process, so a crash leaves nothing to clean.
@@ -85,8 +85,11 @@ IMAGE_ROLE_FOLDERS = {
     "text_encoder": "image/text_encoders",
     "vae": "image/vae",
 }
-# The third list of the catalog. Its profiles have a folder of their own, and are never a tier's default.
+# The last two lists of the catalog. Their profiles are optional: never a tier's default, on every tier, and each with a
+# folder of its own under the name of its list.
 SPEECH = "speech"
+VISION = "vision"
+OPTIONAL_KINDS = (SPEECH, VISION)
 SPEECH_TASKS = ("transcription", "speech")
 # Hardware tiers in increasing order of the memory they need (ADR 0027).
 TIERS = ("reduced", "target")
@@ -136,7 +139,10 @@ CODE_FAILED = "DOWNLOAD_FAILED"
 _REQUEST_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 _ID = re.compile(r"^[a-z0-9][a-z0-9.-]{1,47}$")
 _FILE = re.compile(r"^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$")
-_SPEECH_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$")
+_OPTIONAL_FILES = {
+    SPEECH: re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$"),
+    VISION: re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.onnx$"),
+}
 _IMAGE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.safetensors$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _CONTENT_RANGE = re.compile(r"^bytes (\d+)-(\d+)/(\d+|\*)$")
@@ -221,7 +227,7 @@ class ModelFile:
 class Profile:
     """One catalog entry, reduced to what downloads need. A text or image profile has one file, `llm/<file>` or
     `image/checkpoints/<file>`; an image profile can instead have one for each role, `<role folder>/<id>/<file>`; a
-    speech profile has one or more, `speech/<id>/<file>`."""
+    speech profile has one or more, `speech/<id>/<file>`, and a vision profile has one, `vision/<id>/<file>`."""
 
     id: str
     kind: str
@@ -400,16 +406,18 @@ def _parse_profile(kind: str, index: int, item: object) -> Profile:
     )
 
 
-def _parse_speech_profile(index: int, item: object) -> Profile:
-    """Returns the speech profile of one catalog entry, with all its files in `speech/<id>/`. It runs on every tier and
-    is the default of none. Raises CatalogError like _parse_profile."""
-    entry, profile_id, where = _parse_head(SPEECH, index, item)
-    if entry.get("task") not in SPEECH_TASKS:
+def _parse_optional_profile(kind: str, index: int, item: object) -> Profile:
+    """Returns the profile of one catalog entry of an optional kind, with all its files in `<kind>/<id>/`. It runs on
+    every tier and is the default of none. Raises CatalogError like _parse_profile."""
+    entry, profile_id, where = _parse_head(kind, index, item)
+    if kind == SPEECH and entry.get("task") not in SPEECH_TASKS:
         raise CatalogError(f"Catalog entry {where}: task must be one of {', '.join(SPEECH_TASKS)}.")
-    files = _parse_listed_files(entry, where, profile_id, _SPEECH_FILE, lambda _value: f"{SPEECH}/{profile_id}")
+    files = _parse_listed_files(entry, where, profile_id, _OPTIONAL_FILES[kind], lambda _value: f"{kind}/{profile_id}")
+    if kind == VISION and len(files) != 1:
+        raise CatalogError(f"Catalog entry {where}: files must hold exactly one file.")
     return Profile(
         id=profile_id,
-        kind=SPEECH,
+        kind=kind,
         display_name=_text_field(entry, where, "display_name", profile_id),
         files=files,
         license=_text_field(entry, where, "license"),
@@ -420,8 +428,8 @@ def _parse_speech_profile(index: int, item: object) -> Profile:
 
 
 def load_catalog(path: Path) -> list[Profile]:
-    """Returns the text profiles, then the image profiles, then the speech profiles of the catalog at path, in file
-    order. A catalog without a speech list has no speech profile.
+    """Returns the text profiles, then the image, the speech and the vision profiles of the catalog at path, in file
+    order. A catalog without one of the lists has no profile of that kind.
 
     Raises CatalogError when the file is missing or unreadable, is not JSON with `schema_version` 1, or holds an
     invalid entry or a repeated identifier.
@@ -442,12 +450,13 @@ def load_catalog(path: Path) -> list[Profile]:
         raise CatalogError(f"The model catalog {path} must be a JSON object with schema_version 1.")
     profiles: list[Profile] = []
     seen: set[str] = set()
-    for kind in (*KIND_FOLDERS, SPEECH):
+    for kind in (*KIND_FOLDERS, *OPTIONAL_KINDS):
         entries = document.get(kind, [])
         if not isinstance(entries, list):
             raise CatalogError(f"The model catalog {path}: {kind} must be a list.")
+        parse = _parse_optional_profile if kind in OPTIONAL_KINDS else _parse_profile
         for index, entry in enumerate(entries):
-            profile = _parse_speech_profile(index, entry) if kind == SPEECH else _parse_profile(kind, index, entry)
+            profile = parse(kind, index, entry)
             if profile.id in seen:
                 raise CatalogError(f"The model catalog {path} lists the profile {profile.id} twice.")
             seen.add(profile.id)
@@ -472,12 +481,12 @@ def default_profiles(profiles: Sequence[Profile], tier: str) -> list[Profile]:
 
 
 def select_profiles(
-    profiles: Sequence[Profile], tier: str, model_ids: Sequence[str], every: bool, speech: bool = False
+    profiles: Sequence[Profile], tier: str, model_ids: Sequence[str], every: bool, kind: str | None = None
 ) -> list[Profile]:
-    """Returns the profiles a command works on: model_ids in the given order without repeats, else every speech profile
-    when speech is set, else every profile allowed on tier, the speech ones included, when every is set, else the
-    defaults of tier. Raises UnknownProfileError for an unknown identifier, and ToolError when speech finds no
-    profile."""
+    """Returns the profiles a command works on: model_ids in the given order without repeats, else every profile of the
+    optional kind when one is given, else every profile allowed on tier, the optional ones included, when every is set,
+    else the defaults of tier. Raises UnknownProfileError for an unknown identifier, and ToolError when the catalog has
+    no profile of kind."""
     if model_ids:
         by_id = {profile.id: profile for profile in profiles}
         unknown = [model_id for model_id in model_ids if model_id not in by_id]
@@ -486,10 +495,10 @@ def select_profiles(
                 f"Unknown profile {', '.join(unknown)}. scripts\\lyrveil.cmd models -List shows the catalog."
             )
         return [by_id[model_id] for model_id in dict.fromkeys(model_ids)]
-    if speech:
-        chosen = [profile for profile in profiles if profile.kind == SPEECH]
+    if kind is not None:
+        chosen = [profile for profile in profiles if profile.kind == kind]
         if not chosen:
-            raise ToolError("The catalog has no speech profile.")
+            raise ToolError(f"The catalog has no {kind} profile.")
         return chosen
     if every:
         return [profile for profile in profiles if TIERS.index(profile.min_tier) <= TIERS.index(tier)]
@@ -840,7 +849,7 @@ def command_plan(args: argparse.Namespace, context: Context) -> int:
     """Prints, as one JSON object, the tier, the identifiers of its default profiles and the chosen profiles with their
     licenses and states. Reads only, and opens no connection."""
     profiles = load_catalog(context.catalog_path)
-    chosen = select_profiles(profiles, args.tier, args.model, args.all, args.speech)
+    chosen = select_profiles(profiles, args.tier, args.model, args.all, args.kind)
     records = load_records(context.root)
     states = [profile_state(context.root, profile, records) for profile in chosen]
     document = {
@@ -862,7 +871,7 @@ def command_download(args: argparse.Namespace, context: Context) -> int:
         _err("No model was downloaded: the licenses of the chosen profiles were not accepted (docs/licensing.md).")
         return EXIT_DECLINED
     profiles = load_catalog(context.catalog_path)
-    chosen = select_profiles(profiles, args.tier, args.model, args.all, args.speech)
+    chosen = select_profiles(profiles, args.tier, args.model, args.all, args.kind)
     with volume_lock(context.root):
         download_profiles(chosen, context)
     return EXIT_OK
@@ -930,7 +939,7 @@ def command_list(args: argparse.Namespace, context: Context) -> int:
             notes.append("default")
         if TIERS.index(profile.min_tier) > TIERS.index(args.tier):
             notes.append(f"needs the {profile.min_tier} tier")
-        if profile.kind == SPEECH:
+        if profile.kind in OPTIONAL_KINDS:
             notes.append("optional")
         if partial := _partial_bytes(context.root, profile):
             notes.append(f"{_gb(partial)} of an unfinished download")
@@ -1002,11 +1011,11 @@ def _delete_files(root: Path, profile: Profile) -> bool:
                 removed = True
         if records.pop(file.relative_path, None) is not None:
             save_records(root, records)
-    if profile.kind == SPEECH:
+    if profile.kind in OPTIONAL_KINDS:
         # The folder is this profile's own. It stays when it holds a file the catalog does not name. The folders of an
         # image profile always stay: ComfyUI cannot list its models again when a folder that it has read is gone.
         with contextlib.suppress(OSError):
-            (root / SPEECH / profile.id).rmdir()
+            (root / profile.kind / profile.id).rmdir()
     return removed
 
 
@@ -1174,7 +1183,8 @@ def _parser() -> _Parser:
         choice = command.add_mutually_exclusive_group()
         choice.add_argument("--model", action="append", default=[], metavar="ID")
         choice.add_argument("--all", action="store_true")
-        choice.add_argument("--speech", action="store_true")
+        for kind in OPTIONAL_KINDS:
+            choice.add_argument(f"--{kind}", dest="kind", action="store_const", const=kind)
         if name == "download":
             command.add_argument("--accept-licenses", action="store_true")
         command.set_defaults(handler=handler)

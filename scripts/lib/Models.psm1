@@ -133,12 +133,12 @@ function Get-ModelPlan {
 
 function Install-ModelFile {
     <#
-    Downloads the chosen profiles: the tier's defaults, the -Model profiles, the speech profiles with -Speech, or every
-    profile allowed on the tier with -All, the speech ones included. Without -Speech, -All or -Model no speech profile
-    is downloaded (ADR 0092). Profiles already verified need nothing. For the others, prints each license and asks for
-    acceptance unless AcceptLicense is set, and returns 5 without starting any download when the answer is no or nobody
-    can answer. Otherwise returns the status of the download: 0, 2 for too little space, 4 for a size or hash mismatch,
-    1 for any other failure.
+    Downloads the chosen profiles: the tier's defaults, the -Model profiles, the speech profiles with -Speech, the
+    vision profile with -Vision, or every profile allowed on the tier with -All, the speech and vision ones included.
+    Without one of these options no speech or vision profile is downloaded (ADR 0092, ADR 0116). Profiles already
+    verified need nothing. For the others, prints each license and asks for acceptance unless AcceptLicense is set, and
+    returns 5 without starting any download when the answer is no or nobody can answer. Otherwise returns the status of
+    the download: 0, 2 for too little space, 4 for a size or hash mismatch, 1 for any other failure.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -148,6 +148,7 @@ function Install-ModelFile {
         [AllowEmptyCollection()] [string[]]$Model = @(),
         [switch]$All,
         [switch]$Speech,
+        [switch]$Vision,
         [switch]$AcceptLicense
     )
 
@@ -155,6 +156,7 @@ function Install-ModelFile {
     foreach ($id in $Model) { $selection += @('--model', $id) }
     if ($All) { $selection += '--all' }
     if ($Speech) { $selection += '--speech' }
+    if ($Vision) { $selection += '--vision' }
     $planned = Get-ModelPlan -Context $Context -ToolArgument (@('--tier', $Tier) + $selection)
     if ($planned.Status -ne 0) { return $planned.Status }
 
@@ -223,10 +225,10 @@ function Invoke-LyrveilModel {
     or active profile or another failure, 2 when Docker is not running or the models volume or the image is missing,
     4 when a file's size or SHA-256 differs from the catalog, and 5 when licenses or a removal were not accepted.
 
-    Options: none (the defaults of the machine's tier), -Model <id> (repeatable), -Speech, -All, -List, -Verify,
-    -Remove <id> and -AcceptModelLicenses. -List, -Verify, -Remove and a download exclude each other, and so do -Model,
-    -Speech and -All. The tier comes from the memory Docker sees. ProjectName, ComposeFile, EnvPath and ExamplePath
-    default to the installation's; tests pass their own, and Tier to fix the machine's tier.
+    Options: none (the defaults of the machine's tier), -Model <id> (repeatable), -Speech, -Vision, -All, -List,
+    -Verify, -Remove <id> and -AcceptModelLicenses. -List, -Verify, -Remove and a download exclude each other, and so do
+    -Model, -Speech, -Vision and -All. The tier comes from the memory Docker sees. ProjectName, ComposeFile, EnvPath and
+    ExamplePath default to the installation's; tests pass their own, and Tier to fix the machine's tier.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -240,12 +242,12 @@ function Invoke-LyrveilModel {
         [string]$Tier = ''
     )
 
-    $options = Read-CommandOption -Command 'models' -Argument $Argument -Flag @('-All', '-Speech', '-List', '-Verify', '-AcceptModelLicenses') -Valued @('-Remove') -Repeated @('-Model')
+    $options = Read-CommandOption -Command 'models' -Argument $Argument -Flag @('-All', '-Speech', '-Vision', '-List', '-Verify', '-AcceptModelLicenses') -Valued @('-Remove') -Repeated @('-Model')
     if ($null -eq $options) { return 1 }
-    # -Model counts once however often it is given, so any two of the six are a conflict.
-    $actions = @($options.List, $options.Verify, [bool]$options.Remove, ($options.Model.Length -gt 0), $options.Speech, $options.All) | Where-Object { $_ }
+    # -Model counts once however often it is given, so any two of the seven are a conflict.
+    $actions = @($options.List, $options.Verify, [bool]$options.Remove, ($options.Model.Length -gt 0), $options.Speech, $options.Vision, $options.All) | Where-Object { $_ }
     if (@($actions).Length -gt 1) {
-        Write-Host 'models: -List, -Verify, -Remove, -Model, -Speech and -All exclude each other, except that -Model can be repeated.'
+        Write-Host 'models: -List, -Verify, -Remove, -Model, -Speech, -Vision and -All exclude each other, except that -Model can be repeated.'
         return 1
     }
     if ($Tier -and @('reduced', 'target') -notcontains $Tier) { throw "Unknown tier '$Tier'." }
@@ -263,7 +265,7 @@ function Invoke-LyrveilModel {
     if ($options.List) { return (Invoke-ModelTool -Context $context -ToolArgument @('list', '--tier', $Tier)).Status }
     if ($options.Verify) { return (Invoke-ModelTool -Context $context -ToolArgument @('verify')).Status }
     if ($options.Remove) { return (Remove-ModelFile -Context $context -Tier $Tier -Id $options.Remove) }
-    return (Install-ModelFile -Context $context -Tier $Tier -Model $options.Model -All:$options.All -Speech:$options.Speech -AcceptLicense:$options.AcceptModelLicenses)
+    return (Install-ModelFile -Context $context -Tier $Tier -Model $options.Model -All:$options.All -Speech:$options.Speech -Vision:$options.Vision -AcceptLicense:$options.AcceptModelLicenses)
 }
 
 Export-ModuleMember -Function Invoke-LyrveilModel

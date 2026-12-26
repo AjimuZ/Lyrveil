@@ -143,6 +143,24 @@ or both with `scripts\lyrveil.cmd models -Speech`. The files of a profile are in
 Sizes and hashes were read from the Hugging Face API on 2026-12-24, except the hash of `tts.json`, which the API does
 not give: it was computed from the file. The models themselves have not been downloaded or run yet.
 
+## Vision profile
+
+One optional model, which reads the look of a character in a picture
+([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)). It runs on the processor, in the speech service,
+so it belongs to no tier and is no tier's default.
+It is downloaded only when asked: from **Lettura delle immagini** in **Impostazioni > Modelli AI**, or with
+`scripts\lyrveil.cmd models -Vision`. Its file is in `vision/<profile>/` of the models volume.
+
+| Profile | File | Source, pinned revision | Bytes | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `wd-swinv2-tagger-v3` | `model.onnx` | `SmilingWolf/wd-swinv2-tagger-v3` at `627aef95638667ddcaa3ac8ae625e88ea5b02f51` | 467,460,978 | `e6774bff34d43bd49f75a47db4ef217dce701c9847b546523eb85ff6dbba1db1` |
+
+| Profile | What it is for |
+| --- | --- |
+| `wd-swinv2-tagger-v3` | Gives a probability to each word of a fixed list, and Lyrveil proposes from it the words for the look of a character. It writes no sentence and names nobody. WD SwinV2 Tagger v3, 467 MB in one ONNX file. License: Apache 2.0, <https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3> |
+
+The size and the hash were read from the Hugging Face API on 2026-12-26. The model has not been downloaded or run yet.
+
 ## Defaults and how they can change
 
 | Tier | Text | Anime image | Download at setup |
@@ -167,8 +185,9 @@ Lyrveil never changes the active profile by itself, not even after a failure. A 
 
 `config/model-catalog.json` is part of the repository and is reviewed like code. The backend validates it at startup with a Pydantic model and refuses to start on an error. `scripts\lyrveil.cmd models` reads it with the Python standard library. Delivered in P02.1a: the file and the validator `lyrveil.catalog` in the backend (`load_catalog`, `parse_catalog`).
 Since [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) the file holds the two text
-profiles, the image profiles and the two speech profiles. The backend's startup
-loads the catalog through the validator (`main.py`) and refuses to start on an error. One text entry, one image entry and one speech entry:
+profiles, the image profiles and the two speech profiles, and since
+[ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md) the vision profile. The backend's startup
+loads the catalog through the validator (`main.py`) and refuses to start on an error. One entry of each list:
 
 ```json
 {
@@ -231,6 +250,22 @@ loads the catalog through the validator (`main.py`) and refuses to start on an e
         }
       ]
     }
+  ],
+  "vision": [
+    {
+      "id": "wd-swinv2-tagger-v3",
+      "display_name": "WD SwinV2 Tagger v3",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3",
+      "files": [
+        {
+          "file": "model.onnx",
+          "url": "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3/resolve/627aef95638667ddcaa3ac8ae625e88ea5b02f51/model.onnx",
+          "bytes": 467460978,
+          "sha256": "e6774bff34d43bd49f75a47db4ef217dce701c9847b546523eb85ff6dbba1db1"
+        }
+      ]
+    }
   ]
 }
 ```
@@ -256,11 +291,14 @@ Rules checked by the validator:
 - A speech profile has a `task`, `transcription` or `speech`, and one or more `files`, each with its own URL, size and
   hash. The names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$` and are distinct. Exactly one
   profile exists for each task, and none has a tier.
+- The vision list has exactly one profile, with exactly one entry in `files`, whose name matches
+  `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.onnx$`. It has no task and no tier.
 
 `scripts\lyrveil.cmd models` (P01.6c) reads only `id`, `display_name`, `file`, `url`, `bytes`, `sha256`, `license`,
 `license_url`, `min_tier` and `default_tiers`, and refuses a catalog that breaks the identifier, file name, HTTPS,
 size, hash or default rules. It ignores the other fields, which the backend's validator checks. Of a speech profile it
-reads `task` and `files` as well, and of an image profile `files` with the `role` of each.
+reads `task` and `files` as well, of the vision profile `files`, and of an image profile `files` with the `role` of
+each.
 
 ## Selecting a profile
 
@@ -288,8 +326,8 @@ A profile whose files are missing is downloaded in one of two ways, by the same 
   the buttons of **Modelli AI** in P27.4. No real model has come this way yet.
 
 Either way only the profiles of the catalog can be named, and an unfinished download goes on from what arrived. A
-finished one is used without a restart: images take it from the next picture, voice messages from the next one, and the
-text runtime loads it when a reply needs it.
+finished one is used without a restart: images take it from the next picture, voice messages from the next one, the
+reading of a picture from the next request, and the text runtime loads it when a reply needs it.
 
 ## Custom profiles
 

@@ -493,6 +493,8 @@
   "models.speech.hint": "Facoltativi. Lavorano sul processore del computer e senza Internet, quindi non tolgono memoria alla scheda video.",
   "models.speech.transcription": "Capisce i tuoi messaggi vocali e li trasforma in testo.",
   "models.speech.speech": "Dà ai personaggi una voce per rispondere.",
+  "models.vision.title": "Lettura delle immagini",
+  "models.vision.hint": "Facoltativo. Ricava da un'immagine le parole per l'aspetto di un personaggio: capelli, occhi, pelle, segni particolari, accessori e vestiti. Lavora sul processore del computer e senza Internet, quindi non toglie memoria alla scheda video.",
   "models.image.hint": "Il modello scelto si usa dalla prossima immagine: non serve ricaricare niente.",
   "models.imageQuality.title": "Qualità immagini",
   "models.imageQuality.alta": "Alta",

@@ -226,12 +226,12 @@
         }
       </div>
 
-      @if (speechModels().length > 0) {
-        <section class="column" aria-labelledby="models-speech-title">
-          <h2 class="section-title" id="models-speech-title">{{ 'models.speech.title' | t }}</h2>
-          <p class="muted">{{ 'models.speech.hint' | t }}</p>
-          <ul class="catalog" role="list" aria-labelledby="models-speech-title">
-            @for (model of speechModels(); track model.id) {
+      @for (list of optionalLists(); track list.kind) {
+        <section class="column" [attr.aria-labelledby]="'models-' + list.kind + '-title'">
+          <h2 class="section-title" [id]="'models-' + list.kind + '-title'">{{ list.title | t }}</h2>
+          <p class="muted">{{ list.hint | t }}</p>
+          <ul class="catalog" role="list" [attr.aria-labelledby]="'models-' + list.kind + '-title'">
+            @for (model of list.models; track model.id) {
               <li class="profile">
                 <div class="profile-main">
                   <h3 class="profile-name">{{ model.display_name }}</h3>
@@ -244,7 +244,7 @@
                         <ob-icon [name]="part.icon" [size]="14" />{{ part.text | t: { percent: part.percent } }}
                       </span>
                     } @else {
-                      <!-- Optional: a voice that is not there is no warning. -->
+                      <!-- Optional: a model that is not there is no warning. -->
                       <span
                         class="state"
                         [class.ok]="model.state === 'verified'"
@@ -257,12 +257,14 @@
                       </span>
                     }
                     <span class="sep" aria-hidden="true">·</span>
-                    <span>{{ speechSize(model) }}</span>
+                    <span>{{ optionalSize(model) }}</span>
                     <span class="sep" aria-hidden="true">·</span>
-                    <span>{{ 'models.license' | t: { license: model.license } }}</span>
+                    <a class="ob-link" [href]="model.license_url" target="_blank" rel="noopener noreferrer">{{
+                      'models.license' | t: { license: model.license }
+                    }}</a>
                   </p>
                 </div>
-                @if (canDownloadSpeech(model)) {
+                @if (canDownloadOptional(model)) {
                   <div class="profile-actions">
                     <button
                       type="button"

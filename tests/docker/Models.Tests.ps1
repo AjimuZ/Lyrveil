@@ -1,9 +1,10 @@
 # Docker-level test of the models command, T-DCK-11: a download resumes with a range request, a size or hash mismatch
 # keeps nothing and exits 4, a file recorded in .verified.json is skipped, only HTTPS is followed, and -List, -Verify
 # and -Remove behave as documented. Licenses come first: with no console input and no -AcceptModelLicenses nothing is
-# downloaded and the command exits 5. The speech profiles are downloaded only with -Speech (T-VOC-03). The container of
-# the app's downloads does what its request file says, goes on after a stop and never works beside the command
-# (T-MOD-09); this test writes the request and starts the container in place of the backend and the orchestrator.
+# downloaded and the command exits 5. The speech profiles are downloaded only with -Speech (T-VOC-03), and the vision
+# profile only with -Vision (T-MOD-11). The container of the app's downloads does what its request file says, goes on
+# after a stop and never works beside the command (T-MOD-09); this test writes the request and starts the container in
+# place of the backend and the orchestrator.
 # The command runs against the project "lyrveil-models-test" of tests/docker/compose.models-test.yaml, with its own
 # volumes and image tags, a test catalog and a local HTTPS server, models-server, on the download network. A real
 # installation, its volumes "lyrveil-data" and "lyrveil-models", its .env and its backup folder are never touched, and
@@ -327,6 +328,22 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
         (@(Get-ServerRequest | Select-Object -Skip $before) -join ',') | Should -BeExactly 'REQUEST /files/voice.bin range=-'
     }
 
+    It 'downloads the vision profile only with -Vision and after its license, in the folder of the profile (T-MOD-11)' {
+        @(Get-ServerRequest | Where-Object { $_ -match 'look\.onnx' }).Length | Should -Be 0
+        $run = Invoke-ModelsCommand -Arguments @('-Vision')
+        $run.Status | Should -Be 5 -Because $run.Text
+        $run.Text | Should -Match 'License: Test-Vision-License-1\.0'
+        $run.Text | Should -Not -Match 'resume-model|voice-model'
+        @(Get-VolumeFile | Where-Object { $_ -like 'vision/*' }).Length | Should -Be 0
+
+        $run = Invoke-ModelsCommand -Arguments @('-Vision', '-AcceptModelLicenses')
+        $run.Status | Should -Be 0 -Because $run.Text
+        (@(Get-VolumeFile | Where-Object { $_ -like 'vision/*' }) -join ',') | Should -BeExactly 'vision/look-model/look.onnx'
+        Get-VerifiedPath | Should -Contain 'vision/look-model/look.onnx'
+        $run = Invoke-ModelsCommand -Arguments @('-List')
+        $run.Text | Should -Match 'look-model\s+vision\s+[\d.]+ GB\s+present, verified\s+Test-Vision-License-1\.0 \(optional\)'
+    }
+
     It 'downloads in the container of the app what its request names, and says how far it is (T-MOD-09)' {
         Write-AppRequest -Id '11111111-1111-4111-8111-111111111111' -Model 'redirect-model'
         (Invoke-Docker @('wait', (Invoke-AppDownload))) -join '' | Should -Be '0'
@@ -386,6 +403,7 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
         (Invoke-ModelsCommand -Arguments @('-Speech', '-All')).Status | Should -Be 1
         (Invoke-ModelsCommand -Arguments @('-Speech', '-Model', 'voice-model')).Status | Should -Be 1
         (Invoke-ModelsCommand -Arguments @('-Speech', '-List')).Status | Should -Be 1
+        (Invoke-ModelsCommand -Arguments @('-Vision', '-Speech')).Status | Should -Be 1
         (Invoke-ModelsCommand -Arguments @('-NoSuchOption')).Status | Should -Be 1
     }
 }

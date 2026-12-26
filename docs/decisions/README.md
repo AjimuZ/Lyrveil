@@ -94,7 +94,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0089](0089-backups-from-the-data-page.md) | The **Dati** page lists the backups and starts one, behind one lock with the daily backup; restoring stays a command | Accepted |
 | [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Accepted for building; T-QLT-11 decides whether it stays |
 | [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted; its rule for work without a GPU amended by [0094](0094-voice-notes-in-the-chat.md) |
-| [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
+| [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted; its service holds a third model, which reads a picture, since [0116](0116-the-look-of-a-character-from-a-picture.md) |
 | [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |
 | [0094](0094-voice-notes-in-the-chat.md) | Voice notes in the chat: a text message with a sound, a reply that waits for the transcripts of its chat, and a second worker for speech | Accepted |
 | [0095](0095-one-voice-for-each-character-and-replies-by-voice.md) | One voice for each character, proposed once by rules and changed only by the user; replies by voice as a written text with a sound that can only be added | Accepted; its habits amended by [0114](0114-a-voice-message-asked-for-in-words.md) |
@@ -117,3 +117,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0113](0113-recording-a-voice-message-in-the-browser.md) | One tap records with free hands; the microphone is on only while the page shows it, and what was said is always kept | Accepted |
 | [0114](0114-a-voice-message-asked-for-in-words.md) | A voice message asked for in words: word lists read the request, and every habit but `never` obeys | Accepted |
 | [0115](0115-no-word-for-a-young-look-in-any-picture.md) | No word for a young look in a picture of any image model, and nobody loses clothes by it | Accepted |
+| [0116](0116-the-look-of-a-character-from-a-picture.md) | The look of a character from a picture: a small model on the processor reads words, never the face, and nothing is kept | Accepted |

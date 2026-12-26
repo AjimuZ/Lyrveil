@@ -198,6 +198,7 @@ describe('ModelDownloadsStore', () => {
           downloadable('piccolo'),
           downloadable('ascolta', { kind: 'speech', task: 'transcription', state: 'size_mismatch' }),
           downloadable('parla', { kind: 'speech', task: 'speech', state: 'verified' }),
+          downloadable('guarda', { kind: 'vision' }),
         ],
       }),
     );

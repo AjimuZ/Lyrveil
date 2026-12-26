@@ -35,7 +35,7 @@ class Stack:
 
     def __init__(self, root: Path) -> None:
         self.catalog: dict[str, Any] = json.loads(shipped_catalog().read_text(encoding="utf-8"))
-        for profile in (item for kind in ("text", "image", "speech") for item in self.catalog[kind]):
+        for profile in (item for kind in ("text", "image", "speech", "vision") for item in self.catalog[kind]):
             for item in profile.get("files") or [profile]:
                 item["bytes"] = SIZE
         self.folder, self.models = root / "downloads", root / "models"

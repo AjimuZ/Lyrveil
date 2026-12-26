@@ -214,5 +214,21 @@
         }
       ]
     }
+  ],
+  "vision": [
+    {
+      "id": "wd-swinv2-tagger-v3",
+      "display_name": "WD SwinV2 Tagger v3",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3",
+      "files": [
+        {
+          "file": "model.onnx",
+          "url": "https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3/resolve/627aef95638667ddcaa3ac8ae625e88ea5b02f51/model.onnx",
+          "bytes": 467460978,
+          "sha256": "e6774bff34d43bd49f75a47db4ef217dce701c9847b546523eb85ff6dbba1db1"
+        }
+      ]
+    }
   ]
 }

@@ -35,7 +35,16 @@ import anyio
 from anyio import to_thread
 from sqlalchemy import Connection, Engine
 
-from lyrveil.catalog import Catalog, CatalogProfile, ImageProfile, SpeechProfile, TextProfile, Tier, stored_files
+from lyrveil.catalog import (
+    Catalog,
+    CatalogProfile,
+    ImageProfile,
+    SpeechProfile,
+    TextProfile,
+    Tier,
+    VisionProfile,
+    stored_files,
+)
 from lyrveil.domain.errors import ConflictError, DomainError, NotFoundError
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import read, write
@@ -170,7 +179,9 @@ def _size(profile: CatalogProfile) -> int:
 def _kind(profile: CatalogProfile) -> str:
     if isinstance(profile, TextProfile):
         return "text"
-    return "image" if isinstance(profile, ImageProfile) else "speech"
+    if isinstance(profile, ImageProfile):
+        return "image"
+    return "speech" if isinstance(profile, SpeechProfile) else "vision"
 
 
 class ModelDownloads:
@@ -199,7 +210,7 @@ class ModelDownloads:
     ) -> None:
         self._engine = engine
         self._profiles = {profile.id: profile for profile in catalog.profiles}
-        # The speech profiles are optional, so none is a default (ADR 0092).
+        # The speech profiles and the vision profile are optional, so none is a default (ADR 0092, ADR 0116).
         self._defaults = {
             catalog.default_text(tier).id,
             catalog.default_image(tier, "anime").id,
@@ -277,7 +288,7 @@ class ModelDownloads:
         }
 
     def _runs_here(self, profile: CatalogProfile) -> bool:
-        return isinstance(profile, SpeechProfile) or self._tier in profile.runs_on
+        return isinstance(profile, SpeechProfile | VisionProfile) or self._tier in profile.runs_on
 
     def _present_bytes(self, profile: CatalogProfile) -> int:
         """Returns the bytes of `profile` that a download need not fetch: its finished files and its unfinished ones."""

@@ -73,6 +73,7 @@ FILES = {
     "words.gguf": generated("words", MIB + 7),
     "graph.onnx": generated("graph", MIB + 8),
     "voice.bin": generated("voice", 4096),
+    "look.onnx": generated("look", MIB + 10),
     "slow.gguf": generated("slow", 4 * MIB + 9),
 }
 # Files whose first request without a range is cut halfway; the set records which ones were cut already.
@@ -101,14 +102,13 @@ def entry(profile_id: str, file: str, path: str, content: bytes, **fields: objec
     return item
 
 
-def speech_entry(profile_id: str, task: str, *names: str) -> dict[str, object]:
-    """A profile of the speech list, whose files are the generated ones of the same names."""
+def listed_entry(profile_id: str, kind: str, *names: str, **fields: object) -> dict[str, object]:
+    """A profile of the speech or the vision list, whose files are the generated ones of the same names."""
     return {
         "id": profile_id,
         "display_name": f"Test {profile_id}",
-        "task": task,
-        "license": "Test-Voice-License-1.0",
-        "license_url": f"https://{HOST}:{PORT}/voice-license",
+        "license": f"Test-{kind}-License-1.0",
+        "license_url": f"https://{HOST}:{PORT}/{kind.lower()}-license",
         "files": [
             {
                 "file": name,
@@ -118,6 +118,7 @@ def speech_entry(profile_id: str, task: str, *names: str) -> dict[str, object]:
             }
             for name in names
         ],
+        **fields,
     }
 
 
@@ -155,9 +156,10 @@ def catalog() -> dict[str, object]:
             )
         ],
         "speech": [
-            speech_entry("words-model", "transcription", "words.gguf"),
-            speech_entry("voice-model", "speech", "graph.onnx", "voice.bin"),
+            listed_entry("words-model", "Voice", "words.gguf", task="transcription"),
+            listed_entry("voice-model", "Voice", "graph.onnx", "voice.bin", task="speech"),
         ],
+        "vision": [listed_entry("look-model", "Vision", "look.onnx")],
     }
 
 

@@ -1274,13 +1274,14 @@ answers this document, `GET` with `200` and the others with `202`:
   they are not known.
 - `error` is `{"code", "detail"}` when the state is `failed`: a code of the [progress
   file](operations.md#downloads-from-the-app) and its Italian text.
-- `profiles` has every catalog profile, `kind` `text`, `image` or `speech`, in the order of the catalog. `task` is
-  `transcription` or `speech` for a speech profile and null for the others. `state` is that of `GET /settings/models`. `present_bytes` counts what need not be downloaded again, unfinished files included, so a
-  download needs `bytes` less `present_bytes`. `available_bytes` is what a download may use: the free space of Docker's
-  disk less 1 GiB, which stays for the chats, or null when it cannot be read. `default` marks the default text model of
-  this machine and the default image model of each style, `runs_here` is false for a profile that needs a larger one, `needed` marks the two profiles that a new
-  chat uses, the active text one and the active image one, and `license_accepted_on` is the day on which the user
-  accepted this license in the app, or null.
+- `profiles` has every catalog profile, `kind` `text`, `image`, `speech` or `vision`, in the order of the catalog.
+  `task` is `transcription` or `speech` for a speech profile and null for the others. `state` is that of `GET
+  /settings/models`. `present_bytes` counts what need not be downloaded again, unfinished files included, so a download
+  needs `bytes` less `present_bytes`. `available_bytes` is what a download may use: the free space of Docker's disk less
+  1 GiB, which stays for the chats, or null when it cannot be read. `default` marks the default text model of this
+  machine and the default image model of each style, `runs_here` is false for a profile that needs a larger one,
+  `needed` marks the two profiles that a new chat uses, the active text one and the active image one, and
+  `license_accepted_on` is the day on which the user accepted this license in the app, or null.
 - `POST /settings/models/download` takes `{"profiles": ["noobai-xl-1.1"], "accept_licenses": true}`, 1 to 16
   identifiers of the catalog and nothing else, and downloads them one after the other. Profiles that are there already
   are left out. It answers `404 NOT_FOUND` for an unknown identifier, `422 LICENSE_NOT_ACCEPTED`, or `409` with

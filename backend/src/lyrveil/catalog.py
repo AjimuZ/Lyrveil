@@ -1,5 +1,5 @@
-"""Validates config/model-catalog.json and resolves the default profile of each hardware tier. The speech profiles have
-no default and no tier: they are downloaded only on request (ADR 0092)."""
+"""Validates config/model-catalog.json and resolves the default profile of each hardware tier. The speech profiles and
+the vision profile have no default and no tier: they are downloaded only on request (ADR 0092, ADR 0116)."""
 
 import json
 import re
@@ -60,13 +60,14 @@ SPEECH_TASKS: tuple[SpeechTask, ...] = get_args(SpeechTask)
 # What each file of an image model without a single checkpoint is.
 ImageRole = Literal["diffusion_model", "text_encoder", "vae"]
 IMAGE_ROLES: tuple[ImageRole, ...] = get_args(ImageRole)
-# The folder of each role in the models volume, and of the speech profiles. A profile has a folder of its own in each,
-# so two models can use the same file name. compose.yaml mounts the three image folders where ComfyUI looks for them,
-# and it then knows a file as `<profile id>/<file>` (docs/runtime-contracts.md, ComfyUI).
+# The folder of each role in the models volume, and of the speech and the vision profiles. A profile has a folder of its
+# own in each, so two models can use the same file name. compose.yaml mounts the three image folders where ComfyUI looks
+# for them, and it then knows a file as `<profile id>/<file>` (docs/runtime-contracts.md, ComfyUI).
 IMAGE_ROLE_FOLDERS: Mapping[ImageRole, str] = MappingProxyType(
     {"diffusion_model": "image/diffusion_models", "text_encoder": "image/text_encoders", "vae": "image/vae"}
 )
 SPEECH_FOLDER = "speech"
+VISION_FOLDER = "vision"
 
 ID_PATTERN = r"^[a-z0-9][a-z0-9.-]{1,47}$"
 _FILE_STEM = r"[A-Za-z0-9._-]{1,128}"
@@ -76,6 +77,8 @@ _URL = re.compile(
 )
 # The files of a speech profile: a GGUF, or the ONNX graphs of a voice model with their tables.
 _SPEECH_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$")
+# The file of the vision profile: one ONNX graph that holds its weights.
+_VISION_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.onnx$")
 # A file of an image profile that has several.
 _IMAGE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.safetensors$")
 _EVIDENCE_ROOT = PurePosixPath("docs/verification")
@@ -315,7 +318,25 @@ class SpeechProfile(_Licensed):
         return self
 
 
-CatalogProfile = TextProfile | ImageProfile | SpeechProfile
+class VisionFile(_PinnedFile):
+    """The file of a vision profile, at its pinned revision."""
+
+    @model_validator(mode="after")
+    def _file_and_url_agree(self) -> Self:
+        if not _VISION_FILE.fullmatch(self.file):
+            raise ValueError(f"file {self.file!r} must match {_VISION_FILE.pattern}")
+        _check_pinned_url(self.url, self.file)
+        return self
+
+
+class VisionProfile(_Licensed):
+    """The model that reads the look of a character in a picture (ADR 0116), one file in `vision/<id>/` of the models
+    volume. The speech runtime runs it on the processor, so like a speech profile it is optional and has no tier."""
+
+    files: list[VisionFile] = Field(min_length=1, max_length=1)
+
+
+CatalogProfile = TextProfile | ImageProfile | SpeechProfile | VisionProfile
 
 
 @dataclass(frozen=True)
@@ -333,8 +354,8 @@ def stored_files(profile: CatalogProfile) -> tuple[StoredFile, ...]:
     only when all of them are there."""
     if isinstance(profile, TextProfile):
         return (StoredFile(f"{FOLDERS['text']}/{profile.file}", profile.bytes, profile.sha256),)
-    if isinstance(profile, SpeechProfile):
-        folder = f"{SPEECH_FOLDER}/{profile.id}"
+    if isinstance(profile, SpeechProfile | VisionProfile):
+        folder = f"{SPEECH_FOLDER if isinstance(profile, SpeechProfile) else VISION_FOLDER}/{profile.id}"
         return tuple(StoredFile(f"{folder}/{item.file}", item.bytes, item.sha256) for item in profile.files)
     if profile.files is not None:
         return tuple(
@@ -350,7 +371,7 @@ def stored_files(profile: CatalogProfile) -> tuple[StoredFile, ...]:
 
 class Catalog(BaseModel):
     """The whole catalog: unique identifiers, exactly one default text and anime image profile for each tier, exactly
-    one realistic default image profile, and exactly one speech profile for each task."""
+    one realistic default image profile, exactly one speech profile for each task, and exactly one vision profile."""
 
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
@@ -358,6 +379,7 @@ class Catalog(BaseModel):
     text: list[TextProfile]
     image: list[ImageProfile]
     speech: list[SpeechProfile]
+    vision: list[VisionProfile]
 
     @model_validator(mode="after")
     def _identifiers_and_defaults(self) -> Self:
@@ -390,12 +412,14 @@ class Catalog(BaseModel):
                     f"the speech list needs exactly one {task} profile, found {len(found)}"
                     + (f": {', '.join(found)}" if found else "")
                 )
+        if len(self.vision) != 1:
+            raise ValueError(f"the vision list needs exactly one profile, found {len(self.vision)}")
         return self
 
     @property
     def profiles(self) -> tuple[CatalogProfile, ...]:
-        """Every profile: the text ones, the image ones, then the speech ones, each in file order."""
-        return (*self.text, *self.image, *self.speech)
+        """Every profile: the text ones, the image ones, the speech ones, then the vision one, each in file order."""
+        return (*self.text, *self.image, *self.speech, *self.vision)
 
     def default_text(self, tier: Tier) -> TextProfile:
         """Returns the default text profile of tier. Exactly one exists, because validation requires it."""
