@@ -25,6 +25,7 @@ const SOUNDS = [
 async function countSounds(page) {
   await page.addInitScript(() => {
     window.playedNotes = [];
+    window.audioOpen = false;
     const nothing = () => undefined;
     const value = () => ({
       setValueAtTime: nothing,
@@ -41,6 +42,7 @@ async function countSounds(page) {
       }
 
       resume() {
+        window.audioOpen = true;
         return Promise.resolve();
       }
 
@@ -108,8 +110,11 @@ test('a message, its reply and a failure are heard once, and a reload plays noth
   await page.getByRole('link', { name: 'Chat', exact: true }).click();
   const row = page.getByRole('list', { name: 'Conversazioni' }).getByRole('listitem').filter({ hasText: name });
   await expect(row).toBeVisible();
-  // The sounds load beside the first screen and need a touch that comes after them.
-  await page.getByRole('heading', { level: 1, name: 'Chat', exact: true }).click();
+  // The sounds load beside the first screen, and nothing on it tells when: the touch that opens them comes after them.
+  await expect(async () => {
+    await page.getByRole('heading', { level: 1, name: 'Chat', exact: true }).click({ timeout: 1000 });
+    expect(await page.evaluate(() => window.audioOpen)).toBe(true);
+  }).toPass({ timeout: 15_000 });
   const sent = await page.request.post(`/api/v1/conversations/${id}/messages`, { data: { content: 'Sei ancora lì?' } });
   expect(sent.status()).toBe(202);
   await expect(row.getByTestId('chat-unread')).toHaveAccessibleName('1 messaggio non letto', { timeout: 30_000 });
