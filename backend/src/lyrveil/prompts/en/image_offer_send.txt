@@ -1,0 +1,101 @@
+# Phrases that ask to send or to show something without naming the photo that the character has offered (ADR 0117), in
+# English: "send it", "show me", "send me a photo". They take the offer only while it is near, because after a few
+# more replies they speak of something newer; the phrases that name the photo are in image_offer_photo.txt. They count
+# only in a message that holds nothing else but words of image_offer_around.txt, so "another photo" and "a photo of you"
+# ask for a new one. "let me see" needs its yes or its please before or after it: alone it also opens a thought ("Let me
+# see... yes"). "show" alone stays out: it is also a noun ("nice show"). A phrase that says "selfie" counts only when a
+# selfie was offered. One phrase per line; matching ignores case, and an apostrophe splits words, so "I'd" is "i d".
+# To send it.
+send
+send it
+send it to me
+send it over
+send me it
+send that
+send me that
+# To show it.
+show it
+show it to me
+show me
+show me it
+show me that
+yes let me see
+yeah let me see
+sure let me see
+please let me see
+let me see please
+let me see it
+let me see that
+let me have a look
+let me take a look
+let s see it
+# A photo and nothing more about it: with an offer near, the words of its card ("would like to send you a photo").
+send a photo
+send a pic
+send a picture
+send me a photo
+send me a pic
+send me a picture
+show me a photo
+show me a pic
+show me a picture
+can you send me a photo
+can you send me a pic
+can you send me a picture
+could you send me a photo
+could you send me a pic
+could you send me a picture
+i want a photo
+i want a pic
+i want a picture
+i d like a photo
+i d like a pic
+i d like a picture
+i d love a photo
+i d love a pic
+i d love a picture
+send me a selfie
+show me a selfie
+can you send me a selfie
+i want a selfie
+i d love a selfie
+# The polite questions, as one asks a person.
+can you send it
+can you send it to me
+can you send me it
+can u send it
+could you send it
+could you send it to me
+would you send it
+would you send it to me
+will you send it
+will you send it to me
+you can send it
+you can send it to me
+you can show me
+can you show me
+can you show it to me
+could you show me
+could you show it to me
+would you show me
+can i see
+can i see it
+can i see that
+can i have a look
+can i take a look
+could i see it
+may i see it
+# A wish.
+i want to see
+i want to see it
+i want to see that
+i wanna see
+i wanna see it
+i wanna see that
+i want you to send it
+i d like to see it
+i d love to see
+i d love to see it
+i d love to see that
+i would like to see it
+i would love to see it

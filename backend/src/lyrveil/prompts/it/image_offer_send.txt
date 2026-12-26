@@ -1,0 +1,105 @@
+# Phrases that ask to send or to show something without naming the photo that the character has offered (ADR 0117), in
+# Italian: "mandamela", "fammi vedere", "mandami una foto". They take the offer only while it is near, because after a
+# few more replies they speak of something newer; the phrases that name the photo are in image_offer_photo.txt. They
+# count only in a message that holds nothing else but words of image_offer_around.txt, so "una tua foto" and "un'altra
+# foto" ask for a new one. "mostra" alone stays out: it is also a noun ("bella mostra"). A phrase that says "selfie"
+# counts only when a selfie was offered. One phrase per line; matching ignores case and accents.
+# To send it.
+manda
+mandala
+mandalo
+mandamela
+mandamelo
+invia
+inviala
+inviamela
+inviamelo
+scattala
+# To show it.
+mostrala
+mostramela
+mostramelo
+mostrameli
+mostramele
+mostrami
+fammi vedere
+fammela vedere
+fammelo vedere
+fammeli vedere
+fammele vedere
+fammi dare un occhiata
+fammi guardare
+fai vedere
+fa vedere
+# A photo and nothing more about it: with an offer near, the words of its card ("vorrebbe mandarti una foto").
+manda una foto
+mandami una foto
+invia una foto
+inviami una foto
+scatta una foto
+mostrami una foto
+fammi vedere una foto
+mi mandi una foto
+mi manderesti una foto
+mi invii una foto
+puoi mandarmi una foto
+potresti mandarmi una foto
+voglio una foto
+vorrei una foto
+voglio vedere una foto
+vorrei vedere una foto
+mandami un selfie
+inviami un selfie
+mi mandi un selfie
+fammi vedere un selfie
+voglio un selfie
+vorrei un selfie
+# The polite questions, as one asks a person: "me la mandi?", "puoi mandarmela?".
+me la mandi
+me lo mandi
+me la manderesti
+me la invii
+me la mostri
+me la fai vedere
+me lo fai vedere
+me li fai vedere
+me le fai vedere
+me la faresti vedere
+mi fai vedere
+mi faresti vedere
+me la puoi mandare
+me la puoi far vedere
+me la potresti mandare
+me la potresti far vedere
+puoi mandarla
+puoi mandarmela
+puoi inviarmela
+puoi mostrarmela
+puoi farmela vedere
+potresti mandarla
+potresti mandarmela
+potresti farmela vedere
+ti va di mandarmela
+# A wish.
+voglio vederla
+voglio vederlo
+voglio vedere
+la voglio vedere
+lo voglio vedere
+voglio proprio vederla
+voglio che me la mandi
+vorrei vederla
+vorrei vederlo
+vorrei vedere
+vorrei tanto vederla
+vorrei proprio vederla
+la vorrei vedere
+la vorrei tanto vedere
+vorrei che me la mandassi
+posso vederla
+posso vederlo
+posso vedere
+la posso vedere
+mi piacerebbe vederla
+mi piacerebbe tanto vederla
+mi piacerebbe molto vederla

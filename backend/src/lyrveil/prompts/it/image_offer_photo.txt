@@ -1,0 +1,172 @@
+# Phrases that ask for the photo that the character has offered and name it (ADR 0117), in Italian: "mandami la foto",
+# "mandami quella foto". They take the offer as long as it waits, because the article is definite: "una foto" is in
+# image_offer_send.txt. They count only in a message that holds nothing else but phrases of that list and of
+# image_offer_around.txt, and those that say "selfie" only when a selfie was offered. One phrase per line; matching
+# ignores case and accents, and an apostrophe splits words.
+# To send it.
+manda la foto
+manda quella foto
+manda questa foto
+mandami la foto
+mandami quella foto
+mandami questa foto
+invia la foto
+invia quella foto
+invia questa foto
+inviami la foto
+inviami quella foto
+inviami questa foto
+manda l immagine
+mandami l immagine
+mandami quell immagine
+invia l immagine
+inviami l immagine
+scatta la foto
+scatta quella foto
+scatta questa foto
+manda la fotografia
+manda quella fotografia
+mandami la fotografia
+mandami quella fotografia
+invia la fotografia
+inviami la fotografia
+inviami quella fotografia
+manda sta foto
+mandami sta foto
+manda il selfie
+mandami il selfie
+mandami quel selfie
+mandami questo selfie
+inviami il selfie
+inviami quel selfie
+# To show it.
+mostrami sta foto
+fammi vedere sta foto
+mostrami il selfie
+mostrami quel selfie
+fammi vedere il selfie
+fammi vedere quel selfie
+fammi vedere questo selfie
+mostra la foto
+mostra quella foto
+mostra questa foto
+mostrami la foto
+mostrami quella foto
+mostrami questa foto
+fammi vedere la foto
+fammi vedere quella foto
+fammi vedere questa foto
+mostrami l immagine
+fammi vedere l immagine
+mostrami la fotografia
+mostrami quella fotografia
+fammi vedere la fotografia
+fammi vedere quella fotografia
+# The photo said twice, as in speech: "me la mandi la foto?", "la foto, mandamela".
+mandala la foto
+mandamela la foto
+mandamela quella foto
+inviamela la foto
+fammela vedere la foto
+fammela vedere quella foto
+me la mandi la foto
+me la mandi quella foto
+me la invii la foto
+me la mostri la foto
+me la fai vedere la foto
+me la fai vedere quella foto
+la foto mandala
+la foto mandamela
+la foto me la mandi
+la foto me la fai vedere
+quella foto mandamela
+quella foto me la mandi
+quella foto me la fai vedere
+# The polite questions, as one asks a person.
+mi mandi sta foto
+mi mandi il selfie
+mi mandi quel selfie
+mi fai vedere il selfie
+mi fai vedere quel selfie
+puoi mandarmi il selfie
+mi puoi mandare la foto
+mi puoi mandare quella foto
+mi puoi mandare il selfie
+mi puoi far vedere la foto
+mi puoi far vedere quella foto
+mi potresti mandare la foto
+mi potresti mandare quella foto
+mi potresti far vedere la foto
+mi mandi la fotografia
+mi mandi quella fotografia
+mi fai vedere la fotografia
+puoi mandarmi la fotografia
+puoi farmi vedere la fotografia
+mi mandi la foto
+mi mandi quella foto
+mi mandi questa foto
+mi manderesti la foto
+mi manderesti quella foto
+mi manderesti questa foto
+mi invii la foto
+mi invii quella foto
+mi invii questa foto
+mi mostri la foto
+mi mostri quella foto
+mi mostri questa foto
+mi fai vedere la foto
+mi fai vedere quella foto
+mi fai vedere questa foto
+mi faresti vedere la foto
+mi faresti vedere quella foto
+mi faresti vedere questa foto
+puoi mandare la foto
+puoi mandare quella foto
+puoi mandare questa foto
+puoi mandarmi la foto
+puoi mandarmi quella foto
+puoi mandarmi questa foto
+puoi inviarmi la foto
+puoi inviarmi quella foto
+puoi inviarmi questa foto
+puoi mostrarmi la foto
+puoi mostrarmi quella foto
+puoi mostrarmi questa foto
+puoi farmi vedere la foto
+puoi farmi vedere quella foto
+puoi farmi vedere questa foto
+potresti mandarmi la foto
+potresti mandarmi quella foto
+potresti mandarmi questa foto
+potresti farmi vedere la foto
+potresti farmi vedere quella foto
+potresti farmi vedere questa foto
+# A wish.
+voglio il selfie
+voglio quel selfie
+voglio vedere il selfie
+voglio vedere quel selfie
+vorrei il selfie
+vorrei vedere il selfie
+posso vedere il selfie
+voglio vedere la fotografia
+vorrei vedere la fotografia
+posso vedere la fotografia
+voglio la foto
+voglio quella foto
+voglio questa foto
+voglio vedere la foto
+voglio vedere quella foto
+voglio vedere questa foto
+vorrei la foto
+vorrei quella foto
+vorrei questa foto
+vorrei vedere la foto
+vorrei vedere quella foto
+vorrei vedere questa foto
+posso vedere la foto
+posso vedere quella foto
+posso vedere questa foto
+mi piacerebbe vedere la foto
+mi piacerebbe vedere quella foto
+mi piacerebbe vedere questa foto

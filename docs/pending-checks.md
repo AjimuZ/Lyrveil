@@ -701,6 +701,15 @@ twice, and with both your usual model and Rocinante X where the line says **both
   does not. In an English chat try twenty requests and twenty other sentences, all your own. With
   **Foto su richiesta** off none comes ([P19.3](roadmap.md#p19-speed-coherence-and-photo-requests),
   [P22.3](roadmap.md#p22-functions-without-a-screen), [P25.8](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **A photo that the character offers.** Turn on **Foto proposte dal personaggio** in **Impostazioni** and chat as
+  usual for a few days with two characters, at least 100 messages in all. After a pause of half a minute a card asks
+  whether you want a photo, at most once an hour. Write down how many cards came, how many fitted what you were speaking
+  of, and how many you refused. Then, each with a card of its own: **Sì** draws what the card says, with a caption that
+  follows the talk; **No** draws nothing; "sì, mandamela" draws it too; "sì, dai" draws nothing, and the character does
+  not say that the photo has been sent; the card goes when you delete the message right above it, before writing
+  anything else; an answer on the phone takes the card away on the computer
+  ([P30.6](roadmap.md#p30-a-photo-that-the-character-offers), [T-IMG-28 to T-IMG-30](testing.md#images), [ADR
+  0117](decisions/0117-a-photo-that-the-character-offers.md)).
 - [ ] **Two photos in a row** keep the place and the clothes of the chat
   ([P19.4](roadmap.md#p19-speed-coherence-and-photo-requests),
   [ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)).

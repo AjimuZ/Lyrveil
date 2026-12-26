@@ -1,0 +1,100 @@
+# The words that may stand around a phrase of image_offer_photo.txt or image_offer_send.txt, or between two of its words,
+# without changing it (ADR 0117), in English: "yes please, send it now", "could you please send it". Any other word says something more, so the message is no answer to the
+# offer: a negation, a subject ("of the cat"), a person ("to Marta") and another time ("tomorrow") stay out of this
+# list. "love" and "well" stay out too: "send love" and "well, let me see" ask for no photo. A phrase that says yes with
+# a negation ("why not", "I can't wait") is in it whole. The name of the character needs no line. One phrase per line.
+# A yes.
+yes
+yess
+yesss
+yea
+yeah
+yep
+yup
+ya
+sure
+sure thing
+for sure
+of course
+certainly
+absolutely
+definitely
+gladly
+with pleasure
+i d love that
+i d love to
+i d like that
+i would love that
+i would love to
+you bet
+why not
+i can t wait
+i can t wait to see it
+i cant wait
+can t wait
+cant wait
+ok
+okay
+okey
+k
+alright
+all right
+fine
+good
+great
+nice
+cool
+perfect
+awesome
+sounds good
+sounds great
+sounds nice
+# To press, and to ask kindly.
+please
+please do
+pls
+plz
+thanks
+thank you
+thx
+ty
+now
+right now
+right away
+then
+just
+really
+so much
+very much
+over
+to me
+at least
+come on
+go on
+go ahead
+whenever you want
+whenever you like
+when you can
+if you want
+if you like
+if you can
+so i can see
+so i can see it
+and
+# To call, and to wonder.
+hey
+hi
+oh
+ooh
+aw
+wow
+babe
+baby
+honey
+darling
+sweetheart
+dear
+my dear
+i m curious
+i am curious
+i m so curious

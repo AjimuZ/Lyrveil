@@ -1,6 +1,6 @@
 """Reads what a chat message asks for, by the word lists of `prompts/<code>/`: the parts that the detectors of a photo
-(lyrveil.images.request_detector) and of a voice message (lyrveil.voice.request_detector) share. No model, and no I/O
-except the cached lists.
+(lyrveil.images.request_detector), of the answer to a photo that is offered (lyrveil.images.offer_answer) and of a voice
+message (lyrveil.voice.request_detector) share. No model, and no I/O except the cached lists.
 """
 
 import re

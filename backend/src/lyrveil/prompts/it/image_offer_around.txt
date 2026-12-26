@@ -1,0 +1,125 @@
+# The words that may stand around a phrase of image_offer_photo.txt or image_offer_send.txt, or between two of its words,
+# without changing it (ADR 0117), in Italian: "sì dai, mandamela subito, grazie", "mandami pure la foto". Any other word says something more, so the message is no answer
+# to the offer: a negation, a subject ("del gatto"), a person ("a Marta") and another time ("domani") stay out of this
+# list. A phrase that says yes with a negation ("perché no", "non vedo l'ora") is in it whole. The name of the character
+# needs no line. One phrase per line.
+# A yes.
+si
+sii
+siii
+siiii
+sisi
+eh si
+ma si
+certo
+ma certo
+certo che
+certo che si
+ma certo che
+ma certo che si
+certamente
+sicuro
+sicuramente
+ovvio
+ovviamente
+ovvio che si
+naturalmente
+assolutamente
+assolutamente si
+volentieri
+molto volentieri
+con piacere
+mi piacerebbe
+mi piacerebbe tanto
+mi farebbe piacere
+magari
+eccome
+altroche
+perche no
+non vedo l ora
+non vedo l ora di vederla
+ok
+okay
+okey
+oki
+va bene
+va benissimo
+vabbene
+bene
+benissimo
+perfetto
+ottimo
+bello
+bella
+che bello
+che bella
+yes
+yeah
+# To press, and to ask kindly.
+dai
+daii
+daiii
+e dai
+ma dai
+su
+forza
+vai
+prego
+pure
+ti prego
+per favore
+perfavore
+per piacere
+per cortesia
+please
+pls
+grazie
+grazie mille
+mille grazie
+subito
+subitissimo
+adesso
+ora
+anche subito
+anche adesso
+anche ora
+quando vuoi
+quando puoi
+se vuoi
+se puoi
+se ti va
+cosi la vedo
+cosi la guardo
+un po
+proprio
+tanto
+davvero
+un attimo
+un secondo
+una buona volta
+almeno
+allora
+e
+# To call, and to wonder.
+ehi
+hey
+eh
+oh
+ah
+uh
+wow
+amore
+amore mio
+tesoro
+tesoro mio
+cara
+caro
+sono curioso
+sono curiosa
+sono curiosissimo
+sono curiosissima
+che sono curioso
+che sono curiosa
+curioso
+curiosa
+che curiosita

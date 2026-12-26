@@ -118,3 +118,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0114](0114-a-voice-message-asked-for-in-words.md) | A voice message asked for in words: word lists read the request, and every habit but `never` obeys | Accepted |
 | [0115](0115-no-word-for-a-young-look-in-any-picture.md) | No word for a young look in a picture of any image model, and nobody loses clothes by it | Accepted |
 | [0116](0116-the-look-of-a-character-from-a-picture.md) | The look of a character from a picture: a small model on the processor reads words, never the face, and nothing is kept | Accepted |
+| [0117](0117-a-photo-that-the-character-offers.md) | A photo that the character offers: when the question is asked, what closes an offer, and what the character knows of it | Accepted |

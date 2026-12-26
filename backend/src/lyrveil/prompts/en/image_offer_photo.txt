@@ -1,0 +1,221 @@
+# Phrases that ask for the photo that the character has offered and name it (ADR 0117), in English: "send me the photo",
+# "show me that picture". They take the offer as long as it waits, because "the" and "that" say which one: "a photo" is
+# in image_offer_send.txt. They count only in a message that holds nothing else but phrases of that list and of
+# image_offer_around.txt, and those that say "selfie" only when a selfie was offered. One phrase per line; matching
+# ignores case, and an apostrophe splits words, so "I'd" is "i d".
+# To send it.
+send the photo
+send the pic
+send the picture
+send that photo
+send that pic
+send that picture
+send this photo
+send this pic
+send this picture
+send me the photo
+send me the pic
+send me the picture
+send me that photo
+send me that pic
+send me that picture
+send me this photo
+send me this pic
+send me this picture
+send the image
+send me the image
+share the photo
+share the pic
+share the picture
+share that photo
+share that pic
+share that picture
+take the photo
+take the pic
+take the picture
+take that photo
+take that pic
+take that picture
+send the photograph
+send that photograph
+send me the photograph
+send me that photograph
+send the selfie
+send that selfie
+send me the selfie
+send me that selfie
+send me this selfie
+# To show it.
+show me the selfie
+show me that selfie
+let me see the selfie
+let me see that selfie
+show me the photograph
+show me that photograph
+let me see the photograph
+show me the photo
+show me the pic
+show me the picture
+show me that photo
+show me that pic
+show me that picture
+show me this photo
+show me this pic
+show me this picture
+let me see the photo
+let me see the pic
+let me see the picture
+let me see that photo
+let me see that pic
+let me see that picture
+let me see this photo
+let me see this pic
+let me see this picture
+show me the image
+let s see the photo
+let s see the pic
+let s see the picture
+let s see that photo
+let s see that pic
+let s see that picture
+# The polite questions, as one asks a person.
+can you send me the selfie
+can you send me that selfie
+could you send me the selfie
+can i see the selfie
+can i see that selfie
+you can send the photo
+you can send me the photo
+can you send me the photograph
+could you send me the photograph
+can i see the photograph
+can you send the photo
+can you send the pic
+can you send the picture
+can you send that photo
+can you send that pic
+can you send that picture
+can you send me the photo
+can you send me the pic
+can you send me the picture
+can you send me that photo
+can you send me that pic
+can you send me that picture
+can u send me the photo
+can u send me the pic
+can u send me the picture
+can u send me that photo
+can u send me that pic
+can u send me that picture
+could you send the photo
+could you send the pic
+could you send the picture
+could you send that photo
+could you send that pic
+could you send that picture
+could you send me the photo
+could you send me the pic
+could you send me the picture
+could you send me that photo
+could you send me that pic
+could you send me that picture
+would you send me the photo
+would you send me the pic
+would you send me the picture
+would you send me that photo
+would you send me that pic
+would you send me that picture
+will you send me the photo
+will you send me the pic
+will you send me the picture
+will you send me that photo
+will you send me that pic
+will you send me that picture
+can you show me the photo
+can you show me the pic
+can you show me the picture
+can you show me that photo
+can you show me that pic
+can you show me that picture
+could you show me the photo
+could you show me the pic
+could you show me the picture
+could you show me that photo
+could you show me that pic
+could you show me that picture
+can i see the photo
+can i see the pic
+can i see the picture
+can i see that photo
+can i see that pic
+can i see that picture
+can i have the photo
+can i have the pic
+can i have the picture
+can i have that photo
+can i have that pic
+can i have that picture
+could i see the photo
+could i see the pic
+could i see the picture
+could i see that photo
+could i see that pic
+could i see that picture
+may i see the photo
+may i see the pic
+may i see the picture
+may i see that photo
+may i see that pic
+may i see that picture
+# A wish.
+i want the selfie
+i want to see the selfie
+i d like to see the selfie
+i d love to see the selfie
+i d love to see that selfie
+i would like to see the photo
+i would like to see the pic
+i would like to see the picture
+i would like to see that photo
+i would like to see that picture
+i d like the photo
+i d love the photo
+i want to see the photograph
+i d like to see the photograph
+i d love to see the photograph
+i want the photo
+i want the pic
+i want the picture
+i want that photo
+i want that pic
+i want that picture
+i want to see the photo
+i want to see the pic
+i want to see the picture
+i want to see that photo
+i want to see that pic
+i want to see that picture
+i wanna see the photo
+i wanna see the pic
+i wanna see the picture
+i wanna see that photo
+i wanna see that pic
+i wanna see that picture
+i d like to see the photo
+i d like to see the pic
+i d like to see the picture
+i d like to see that photo
+i d like to see that pic
+i d like to see that picture
+i d love to see the photo
+i d love to see the pic
+i d love to see the picture
+i d love to see that photo
+i d love to see that pic
+i d love to see that picture
+i would love to see the photo
+i would love to see the pic
+i would love to see the picture
+i would love to see that photo
+i would love to see that pic
+i would love to see that picture
