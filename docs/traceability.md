@@ -23,6 +23,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-MSG-04 to R-MSG-07 | Conversation | [Frontend screen 2](frontend.md#2-conversation), [API](api.md#messages), [Data model](data-model.md#messages) | P02, P05, P07, P22 | T-MSG-02 to T-MSG-09, T-MSG-13 to T-MSG-15 |
 | R-MSG-08 | Images as messages | [Image persistence](image-generation.md#persistence) | P05 | T-IMG-06 to T-IMG-08 |
 | R-MSG-09 to R-MSG-11 | Independent conversations | [Data model](data-model.md#conversations), [Memory](memory-engine.md#retrieval-contract), [Consistency](consistency-engine.md) | P03, P04, P21 | T-MSG-09, T-CON-02, T-CON-03, T-MEM-15, T-MEM-24 |
+| R-MSG-12 | Chats of one world | [ADR 0118](decisions/0118-worlds-and-scenarios-together.md), [Frontend screen 1](frontend.md#1-conversation-list), [API](api.md#conversations) | P31 | T-MSG-23, T-MSG-24 |
 | R-CHR-01 to R-CHR-06 | Card | [Character system](character-system.md#card-schema), [Frontend screen 3](frontend.md#3-character-creator), [ADR 0033](decisions/0033-card-fields-for-a-model-independent-voice.md), [ADR 0035](decisions/0035-structured-visual-identity-and-wardrobe.md) | P03 | T-CHR-01 to T-CHR-04, T-CHR-07, T-CHR-13, T-CHR-14 |
 | R-CHR-07, R-CHR-08 | Assisted creation | [Character system](character-system.md#assisted-creation) | P03 | T-CHR-10, T-GPU-05 |
 | R-CHR-09, R-CHR-10 | Avatars | [Character system](character-system.md#avatars-and-images) | P03, P05 | T-CHR-11, T-CHR-12 |
@@ -30,6 +31,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-CHR-13 | Character picture | [The character picture](character-system.md#the-character-picture), [API](api.md#characters), [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) | P20 | T-CHR-15 |
 | R-CHR-14, R-CHR-15 | A character from a few words | [Character system](character-system.md#assisted-creation) | P28 | T-CHR-17 to T-CHR-21 |
 | R-CHR-16 | The look from a picture | [Character system](character-system.md), [Speech service](runtime-contracts.md#speech-service), [ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md) | P29 | T-MOD-11, T-CHR-23 to T-CHR-25 |
+| R-CHR-17 | A character from a Character Card | [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md) | P32 | T-CHR-26 to T-CHR-30 |
 | R-MEM-01 to R-MEM-09 | Layers | [Memory layers](memory-engine.md#memory-layers), [ADR 0012](decisions/0012-memory-provenance-and-history.md), [ADR 0079](decisions/0079-chats-that-share-their-memories.md) | P04, P21 | T-MEM-15, T-MEM-18, T-MEM-24, T-MEM-25, T-CON-04, T-CON-12 |
 | R-MEM-10 to R-MEM-14 | Extraction | [Pipeline](memory-engine.md#extraction-pipeline), [ADR 0013](decisions/0013-structured-output-grammar-and-validation.md) | P04 | T-MEM-01 to T-MEM-04, T-MEM-14 |
 | R-MEM-15 to R-MEM-17 | Retrieval | [Retrieval](memory-engine.md#retrieval), [ADR 0011](decisions/0011-memory-retrieval-fts5-without-embeddings.md) | P04, P21 | T-MEM-05 to T-MEM-07, T-MEM-22, T-QLT-09 |
@@ -87,11 +89,14 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-LOR-01, R-LOR-02 | Lore books, entries and links | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [Data model](data-model.md#version-11-tables-planned), [Frontend](frontend.md#11-worlds-and-lore-partly-built) | P12 | T-LOR-02, T-LOR-04, T-LOR-07 |
 | R-LOR-03, R-LOR-04 | Activation, budget, prefix, diagnostics | [Prompting](prompting.md#blocks-10-to-12), [Context composition](memory-engine.md#planned-for-version-11) | P12 | T-LOR-01, T-LOR-03, T-LOR-06, T-QLT-05 |
 | R-LOR-05 | Lorebook exchange | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [API](api.md#lore-planned) | P12, P22 | T-LOR-05, T-LOR-08, T-LOR-09 |
+| R-LOR-06 to R-LOR-08 | Worlds and scenarios together | [ADR 0118](decisions/0118-worlds-and-scenarios-together.md) | P31 | T-LOR-10 to T-LOR-17 |
 | R-VOC-01 | Recording, HTTPS on the home network | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-01, T-VOC-12 |
 | R-VOC-02, R-VOC-05 | Transcription on this computer | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-02 to T-VOC-07 |
 | R-VOC-03, R-VOC-04, R-VOC-06 | The voice of a character | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md), [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md), [ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md) | P24 | T-VOC-08 to T-VOC-11, T-VOC-13 |
-| R-GRP-01, R-GRP-02 | Who is in a group and who answers | [ADR 0090](decisions/0090-group-conversations.md), [API](api.md#conversations) | P23 | T-GRP-01, T-GRP-05, T-GRP-07 to T-GRP-09 |
+| R-GRP-01, R-GRP-02 | Who is in a group and who answers | [ADR 0090](decisions/0090-group-conversations.md), [API](api.md#conversations) | P23, P33 | T-GRP-01, T-GRP-05, T-GRP-07 to T-GRP-09, T-GRP-13, T-GRP-16, T-GRP-19 |
 | R-GRP-03, R-GRP-04 | Each character apart | [ADR 0090](decisions/0090-group-conversations.md), [Prompting](prompting.md#groups), [Memory](memory-engine.md#delivered-in-p234), [Frontend](frontend.md#2-conversation) | P23 | T-GRP-02 to T-GRP-04, T-GRP-06, T-GRP-07, T-GRP-10, T-GRP-11, T-QLT-11 |
+| R-GRP-05, R-GRP-06 | Who answers, who comes and who leaves | [ADR 0120](decisions/0120-larger-groups.md) | P33 | T-GRP-14, T-GRP-15, T-GRP-17, T-GRP-18, T-GRP-20, T-GRP-21 |
+| R-SND-01 to R-SND-03 | Sound effects | [ADR 0121](decisions/0121-sound-effects.md) | P34 | T-SND-01 to T-SND-04 |
 
 ## Acceptance criteria
 

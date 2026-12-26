@@ -37,6 +37,10 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P28 | A character from a few words, with its portrait | In progress: P28.5 done; P28.1 to P28.4 written and their automated tests passed; a real model pending |
 | P29 | The look of a character from a picture | In progress: P29.1 and P29.2 done; P29.3 to P29.6 written and their automated tests passed; the real model on the owner's PC pending |
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
+| P31 | Worlds and scenarios together, and the chats of one world | Planned on 2026-12-26 |
+| P32 | A character that starts from a Character Card | Planned on 2026-12-26 |
+| P33 | Groups of up to six characters | Planned on 2026-12-26 |
+| P34 | Sound effects | Planned on 2026-12-26 |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -1146,6 +1150,73 @@ Nothing asked the model for the decision either, so the phase holds both ([ADR
 Exit: T-IMG-28 to T-IMG-30 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC, in one long
 chat, most of the offers fit what the two are speaking of, and no offered photo is drawn without a yes.
 
+## P31: Worlds and scenarios together
+
+**Depends on:** P12, P28. **Areas:** lore, scenarios, chat list, prompts, backend, frontend.
+
+The owner asked on 2026-12-26 for a better handling of worlds and scenarios, and for a filter of the chats by world ([ADR
+0118](decisions/0118-worlds-and-scenarios-together.md)).
+
+- [ ] P31.1 No reply reads an archived world.
+- [ ] P31.2 The opening message of a scenario shows names, and a scenario keeps its persona.
+- [ ] P31.3 The chat list can show only the chats of one world, in the API and in the app.
+- [ ] P31.4 The worlds of a chat are chosen when it starts, also in the form of a scenario, and a world can start a chat.
+- [ ] P31.5 The details of a chat say which worlds it reads and why.
+- [ ] P31.6 A scenario and a world can be copied.
+- [ ] P31.7 The text model proposes a world, more entries or a scenario from a description, to correct before the save.
+- [ ] P31.8 The owner's PC: how good the proposed entries are, and how long they take.
+
+Exit: T-LOR-10 to T-LOR-17, T-MSG-23 and T-MSG-24 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's
+PC a world written from a description needs few corrections, and its entries reach the replies of a chat that touches them.
+
+## P32: A character that starts from a Character Card
+
+**Depends on:** P28, P29. **Areas:** characters, prompts, safeguards, lore, backend, frontend.
+
+The owner asked on 2026-12-26 for a character that starts from a card made for another application ([ADR
+0119](decisions/0119-a-character-that-starts-from-a-character-card.md)). The import that ADR 0073 removed does not come
+back: the card is the text that a new character is written from.
+
+- [ ] P32.1 The files of a card are read, limited, cleaned and judged.
+- [ ] P32.2 The text model writes a new character, and a scenario, from the text of a card.
+- [ ] P32.3 **Nuovo personaggio** starts from a card, and **Importa un personaggio** leads there.
+- [ ] P32.4 The picture, the scenario and the lore of a card are added when the user wants them.
+- [ ] P32.5 The owner's PC: real cards, short and long, in both styles.
+
+Exit: T-CHR-26 to T-CHR-30 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC most of ten real
+cards become characters that the user keeps with few corrections.
+
+## P33: Larger groups
+
+**Depends on:** P23. **Areas:** chat, memory, prompts, backend, frontend.
+
+The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisions/0120-larger-groups.md)).
+
+- [ ] P33.1 The database knows who came and who left, and how a group answers.
+- [ ] P33.2 Up to six characters: two answer at a time from three, and words such as "ragazzi" call everybody.
+- [ ] P33.3 The user makes one character speak, and a character can answer another one, once.
+- [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
+- [ ] P33.5 A scenario can start a group.
+- [ ] P33.6 The app shows and handles up to six characters.
+- [ ] P33.7 The owner's PC: three voices kept apart (T-QLT-11), the time of a round and the memory jobs of a group of six.
+
+Exit: T-GRP-13 to T-GRP-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a group of three
+meets the targets of T-QLT-11.
+
+## P34: Sound effects
+
+**Depends on:** P24.8. **Areas:** frontend.
+
+The owner asked on 2026-12-26 for sounds that can be switched off ([ADR 0121](decisions/0121-sound-effects.md)).
+
+- [ ] P34.1 Five sounds made in the browser, silent over a voice message or an open microphone.
+- [ ] P34.2 **Effetti sonori** in **Impostazioni**, with the volume and a sample.
+- [ ] P34.3 The sounds of the open chat and of a message in another chat.
+- [ ] P34.4 The owner's ears: timbre and levels on the PC, the iPhone and the Android phone.
+
+Exit: T-SND-01 to T-SND-04 pass, with the `lint`, `unit` and `e2e` levels. The owner finds the sounds pleasant and never too
+loud beside a voice message.
+
 ## After 1.0
 
 Candidates, not commitments, in this order for images:
@@ -1165,5 +1236,4 @@ of speaker costs depends on the template family. `chatml` and `gemma4` put the c
 KoboldCpp reads the whole prompt again unless SmartCache keeps a slot for each member ([ADR
 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)). `mistral_v3_tekken`, the family of the default
 profile, puts the history first, so there a change of speaker should cost no more than a normal reply; T-QLT-11 measures
-it. With members fixed at the start, every member reads every message, and memory needs no record of who saw what.
-Personas (P11) and worlds (P12) are designed so that a group can reuse them.
+it. Larger groups, and members that come and leave, are [P33](#p33-larger-groups).

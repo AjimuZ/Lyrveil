@@ -119,3 +119,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0115](0115-no-word-for-a-young-look-in-any-picture.md) | No word for a young look in a picture of any image model, and nobody loses clothes by it | Accepted |
 | [0116](0116-the-look-of-a-character-from-a-picture.md) | The look of a character from a picture: a small model on the processor reads words, never the face, and nothing is kept | Accepted |
 | [0117](0117-a-photo-that-the-character-offers.md) | A photo that the character offers: when the question is asked, what closes an offer, and what the character knows of it | Accepted |
+| [0118](0118-worlds-and-scenarios-together.md) | Worlds and scenarios used together: an archived world is not read, the chat list has a filter by world, worlds are chosen with the chat, and the text model proposes entries and scenarios | Accepted |
+| [0119](0119-a-character-that-starts-from-a-character-card.md) | A Character Card of another application is the starting point of a new character, never an import; a card of a minor is refused in any language | Accepted |
+| [0120](0120-larger-groups.md) | Groups of up to six: two answer at a time, one answer between characters, who is added remembers nothing of before | Accepted |
+| [0121](0121-sound-effects.md) | Five short sounds made in the browser from recipes, silent over a voice message, with a switch for each browser | Accepted |

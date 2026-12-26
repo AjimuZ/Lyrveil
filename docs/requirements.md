@@ -105,6 +105,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-MSG-09 | A character can have several different conversations. |
 | R-MSG-10 | Each conversation has a unique identifier, history, state, episodic memory, optional scenario, its own relationship and narrative context. |
 | R-MSG-11 | Conversations stay isolated by default. |
+| R-MSG-12 | The chat list can show only the chats of one world. |
 
 ## 7. Character Creator
 
@@ -126,6 +127,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-CHR-14 | The portrait of a character can be drawn before the character is saved, and drawn again until the user keeps one (P28). |
 | R-CHR-15 | The look written in the user's language, by the user or by a draft, becomes the English tags that the pictures use, without touching what the user locked or wrote by hand (P28). |
 | R-CHR-16 | The user can give the editor a picture, and Lyrveil proposes the hair, the eyes, the skin, the marks, the accessories and the clothes in words, which the user corrects before the portrait is drawn. The face is not copied, no image model sees the picture, and the picture is not stored (P29). |
+| R-CHR-17 | A character can start from a Character Card made for another application. The card is only the text that a new character is written from: the user corrects the result before it is saved, the file is not kept, and its instructions are never followed. |
 
 ## 8. Memory: Lyrveil Memory Engine
 
@@ -395,6 +397,9 @@ Design: [ADR 0049](decisions/0049-worlds-and-lore-entries.md).
 | R-LOR-03 | Before each reply, the entries whose keywords appear in the recent messages enter the prompt within a token budget, and the always-active entries enter within their own budget. Activation needs no model. |
 | R-LOR-04 | Lore never changes the card or the memories, keeps the stable prompt prefix unchanged while the conversation moves, and is shown in diagnostic mode with the keyword that activated it. |
 | R-LOR-05 | A V3 lorebook imports as a world, and a world or an own book exports as one, without losing unknown fields. The lorebooks of the cards imported before [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) became the own books of their characters; no book comes with a character file or goes out with one. |
+| R-LOR-06 | An archived world is read by nobody, and its links work again when it is restored. |
+| R-LOR-07 | The user can choose the worlds of a chat when it starts, see which ones it reads and why, and copy a world or a scenario. |
+| R-LOR-08 | The text model can propose the entries of a world, or a scenario, from a description. Nothing is saved before the user has seen and corrected it. |
 
 ### Acceptance criteria for version 1.1
 
@@ -424,11 +429,24 @@ Added on 2026-12-24 at the owner's request ([ADR 0092](decisions/0092-voice-mess
 
 ## 24. Group chats
 
-Added on 2026-12-25 at the owner's request ([ADR 0090](decisions/0090-group-conversations.md)).
+Added on 2026-12-25 at the owner's request ([ADR 0090](decisions/0090-group-conversations.md)), and widened on 2026-12-26
+([ADR 0120](decisions/0120-larger-groups.md)).
 
 | ID | Requirement |
 | --- | --- |
-| R-GRP-01 | The user can start a chat with two characters. Who is in it never changes, and everybody in it has a different first name, the user included. |
-| R-GRP-02 | Code decides who answers, never the model: the characters that a message calls by name, else each of them once. No reply starts another one, and nobody writes first. |
+| R-GRP-01 | The user can start a chat with two to six characters, also from a scenario. Everybody in it has a different first name, the user included. |
+| R-GRP-02 | Code decides who answers, never the model: the characters that a message calls by name, else those that the rule of the chat says. A character can make another one answer once for each message of the user, and nobody writes first. |
 | R-GRP-03 | Each reply is written by one character, with its own card, state, memories and voice, and none of them reads the memories of another. |
 | R-GRP-04 | The app always shows who wrote a message, sent a photo or is writing, and keeps the details, the memories and the relationship of each character apart. |
+| R-GRP-05 | The user can choose who answers in a group, and can make one character write without sending a message. |
+| R-GRP-06 | Characters can be added to a group and removed from it. Who comes later has no memory of what was written before, and who leaves reads nothing more. |
+
+## 25. Sound effects
+
+Added on 2026-12-26 at the owner's request ([ADR 0121](decisions/0121-sound-effects.md)).
+
+| ID | Requirement |
+| --- | --- |
+| R-SND-01 | Short sounds accompany a message sent, a reply, a photo, a message in another chat and a failure. Each is made in the browser, and none is played for something the user has already seen. |
+| R-SND-02 | No sound is heard over a voice message or while the microphone records, and none carries information that the screen does not show. |
+| R-SND-03 | The user can switch the sounds off and choose their volume, for each browser. |
