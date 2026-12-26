@@ -11,4 +11,8 @@ docker run --rm -v "$PWD":/repo:ro ghcr.io/astral-sh/uv:0.13.6-python3.12-trixie
 
 Save the output over the CSV file, drop the `Installed ...` line, then run `node scripts/notices/generate.mjs`. After any lock change the generator fails until the reports match `uv.lock`.
 
-`speech-all.csv` and `speech-prod.csv` do not come from that command yet. They were put together on 2026-12-24 from `speech/uv.lock`, from the reports of the other two projects for the packages they share, and from the `METADATA` file in the wheels of `numpy`, `sherpa-onnx`, `sherpa-onnx-core`, `transcribe-cpp` and `transcribe-cpp-native`. Regenerate both at the first occasion.
+`speech-all.csv` and `speech-prod.csv` do not come from that command yet. They were put together on 2026-12-24 from
+`speech/uv.lock`, from the reports of the other two projects for the packages they share, and from the `METADATA` file
+in the wheels of `numpy`, `sherpa-onnx`, `sherpa-onnx-core`, `transcribe-cpp` and `transcribe-cpp-native`. The rows of
+`flatbuffers`, `onnxruntime` and `protobuf` were added in the same way on 2026-12-26. Regenerate both at the first
+occasion.

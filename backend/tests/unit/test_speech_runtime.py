@@ -1,15 +1,29 @@
-"""T-VOC-03: lyrveil/runtimes/speech.py against tests/fakes/fake_speech.py over real HTTP, and its scope."""
+"""T-VOC-03: lyrveil/runtimes/speech.py against tests/fakes/fake_speech.py over real HTTP, and its scope. T-CHR-23: the
+same for the pictures."""
 
 import ast
 import re
+import struct
 from collections.abc import Iterator
 from pathlib import Path
 from typing import get_args
 
 import pytest
 
-from fakes.fake_speech import HEALTH, RECORDING_RATE, SPEAK, SPOKEN_RATE, TRANSCRIBE, FakeSpeech, wav
-from fakes.scripted_server import Route, Step, refuses_connections, wait_for
+from fakes.fake_speech import (
+    HEALTH,
+    LOOK,
+    LOOK_OUTPUTS,
+    LOOK_SCORES,
+    RECORDING_RATE,
+    SPEAK,
+    SPOKEN_RATE,
+    TRANSCRIBE,
+    FakeSpeech,
+    wav,
+)
+from fakes.scripted_server import Reply, Route, Step, refuses_connections, wait_for
+from lyrveil.ports.picture_reader import PICTURE_BYTES, PictureModelMissingError, PictureReader, PictureReaderError
 from lyrveil.ports.speech_runtime import (
     SpeakRequest,
     SpeechFailedError,
@@ -26,13 +40,14 @@ from lyrveil.ports.speech_runtime import (
     Transcript,
 )
 from lyrveil.runtimes import speech
-from lyrveil.runtimes.speech import ENDPOINTS, SpeechServiceRuntime
+from lyrveil.runtimes.speech import ENDPOINTS, LOOK_TIMEOUT_S, SpeechServiceRuntime
 
 CONTRACT_NAME = "runtime-contracts.md"
 ENDPOINT_ROW = re.compile(r"^\| `(GET|POST|WS) ([^`\s]+)` \|")
 CODE_ROW = re.compile(r"^\| `([A-Z_]+)` \| (\d{3}) \|")
 RECORDING = wav(b"\x00\x10" * (2 * RECORDING_RATE), RECORDING_RATE)
 SILENCE = wav(b"\0\0" * (2 * RECORDING_RATE), RECORDING_RATE)
+PICTURE = bytes([10, 20, 30]) * (PICTURE_BYTES // 3)
 SECRET = "un segreto da non scrivere"
 
 
@@ -80,7 +95,7 @@ def documented_codes() -> dict[str, int]:
 
 def test_the_adapter_calls_exactly_the_documented_endpoints() -> None:
     documented = documented_endpoints()
-    assert len(documented) == 3, "the table format of the contract page changed"
+    assert len(documented) == 4, "the table format of the contract page changed"
     assert documented == ENDPOINTS
     source = ast.parse(Path(speech.__file__).read_text(encoding="utf-8"))
     constants = [node.value for node in ast.walk(source) if isinstance(node, ast.Constant)]
@@ -140,6 +155,7 @@ async def test_each_documented_code_has_its_error(fake: FakeSpeech) -> None:
     expected: dict[str, tuple[type[SpeechRuntimeError], str]] = {
         "AUDIO_INVALID": (SpeechRefusedError, "SPEECH_FAILED"),
         "TEXT_INVALID": (SpeechRefusedError, "SPEECH_FAILED"),
+        "PICTURE_INVALID": (SpeechRefusedError, "SPEECH_FAILED"),
         "MODEL_MISSING": (SpeechModelMissingError, "SPEECH_MODEL_MISSING"),
         "FAILED": (SpeechFailedError, "SPEECH_FAILED"),
     }
@@ -209,3 +225,108 @@ async def test_the_state_never_waits_as_long_as_a_run(fake: FakeSpeech) -> None:
     async with SpeechServiceRuntime(fake.url, request_timeout_s=0.2) as runtime:
         with pytest.raises(SpeechUnavailableError):
             await runtime.state()
+
+
+async def look_up(reader: PictureReader, route: Route) -> object:
+    """Runs the method of the picture port that requests `route`."""
+    return await (reader.look_state() if route == HEALTH else reader.read_picture(PICTURE))
+
+
+@pytest.mark.anyio
+async def test_the_state_of_the_picture_model_is_its_own(fake: FakeSpeech) -> None:
+    fake.speech = fake.transcription = "missing"
+    async with SpeechServiceRuntime(fake.url) as runtime:
+        assert await runtime.look_state() == "ready"
+        fake.look = "missing"
+        assert await runtime.look_state() == "missing"
+        # The answer of an image from before this model.
+        fake.script(HEALTH.key, Step(body={"status": "ok", "transcription": "ready", "speech": "ready"}))
+        assert await runtime.look_state() == "missing"
+        # The voice messages do not depend on what the service says of the pictures.
+        fake.script(HEALTH.key, Step(body={"status": "ok", "transcription": "ready", "speech": "ready", "look": "?"}))
+        assert await runtime.state() == SpeechState(transcription="ready", speech="ready")
+
+
+@pytest.mark.anyio
+async def test_a_picture_becomes_the_scores_in_the_order_of_the_model(fake: FakeSpeech) -> None:
+    async with SpeechServiceRuntime(fake.url) as runtime:
+        scores = await runtime.read_picture(PICTURE)
+    assert len(scores) == LOOK_OUTPUTS
+    assert {place: score for place, score in enumerate(scores) if score} == pytest.approx(dict(LOOK_SCORES), rel=1e-6)
+    assert fake.requests[0].raw == PICTURE
+
+
+@pytest.mark.anyio
+async def test_a_missing_picture_model_has_its_own_error(fake: FakeSpeech) -> None:
+    fake.look = "missing"
+    async with SpeechServiceRuntime(fake.url) as runtime:
+        with pytest.raises(PictureModelMissingError) as raised:
+            await runtime.read_picture(PICTURE)
+    assert raised.value.code == "LOOK_MODEL_MISSING"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("route", [HEALTH, LOOK], ids=["state", "read"])
+@pytest.mark.parametrize(
+    "step",
+    [
+        Step(action="invalid_json"),
+        Step(body=["a", "list"]),
+        Step(body={"status": "ok", "transcription": "ready", "speech": "ready", "look": "maybe"}),
+        Step(status=400, body={"code": "PICTURE_INVALID"}),
+        Step(status=500, body={"code": "FAILED"}),
+        Step(status=502, body={"detail": "Bad Gateway"}),
+        Step(action="crash"),
+    ],
+    ids=["cut", "list", "state", "refused", "failed", "status", "crash"],
+)
+async def test_any_other_answer_means_that_no_picture_can_be_read(route: Route, step: Step) -> None:
+    with FakeSpeech() as fake:
+        fake.script(route.key, step)
+        async with SpeechServiceRuntime(fake.url) as runtime:
+            with pytest.raises(PictureReaderError) as raised:
+                await look_up(runtime, route)
+    assert type(raised.value) is PictureReaderError
+    assert raised.value.code == "LOOK_UNAVAILABLE"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "body",
+    [b"", b"\0" * 5, struct.pack("<2f", 0.5, float("nan")), struct.pack("<2f", float("inf"), 0.5)],
+    ids=["nothing", "not whole numbers", "nan", "infinite"],
+)
+async def test_scores_that_are_no_numbers_are_refused(
+    fake: FakeSpeech, monkeypatch: pytest.MonkeyPatch, body: bytes
+) -> None:
+    reply = Reply(200, [body], "application/octet-stream")
+    monkeypatch.setattr(fake, "build", lambda _request, _step: reply)
+    async with SpeechServiceRuntime(fake.url) as runtime:
+        with pytest.raises(PictureReaderError):
+            await runtime.read_picture(PICTURE)
+
+
+def test_the_backend_gives_up_on_a_picture_before_nginx_does() -> None:
+    # nginx waits 60 s for an answer of the API, since frontend/nginx.conf names no other time for it. The rest is for
+    # the picture, which is decoded first.
+    assert LOOK_TIMEOUT_S == 55
+
+
+@pytest.mark.anyio
+async def test_a_reading_that_never_answers_ends_with_an_error(fake: FakeSpeech) -> None:
+    fake.script(LOOK.key, Step(delay_s=30))
+    async with SpeechServiceRuntime(fake.url, look_timeout_s=0.2) as runtime:
+        with pytest.raises(PictureReaderError) as raised:
+            await runtime.read_picture(PICTURE)
+    assert raised.value.code == "LOOK_UNAVAILABLE"
+
+
+@pytest.mark.anyio
+async def test_a_service_that_is_not_there_reads_no_picture() -> None:
+    with FakeSpeech() as fake:
+        fake.stop()
+        assert wait_for(lambda: refuses_connections(fake.port))
+        async with SpeechServiceRuntime(fake.url) as runtime:
+            for route in (HEALTH, LOOK):
+                with pytest.raises(PictureReaderError):
+                    await look_up(runtime, route)

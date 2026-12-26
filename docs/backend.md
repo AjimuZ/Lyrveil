@@ -26,7 +26,8 @@ backend/
                          lan_certificate.py (makes the HTTPS certificate of the home network, ADR 0093)
     api/                 Routers, request and response schemas, error mapping, WebSocket
     domain/              Entities, enums, state rules. Pure, no I/O
-    ports/               Protocols: TextRuntime, ImageRuntime, SpeechRuntime, MemoryRetriever, Clock...
+    ports/               Protocols: TextRuntime, ImageRuntime, SpeechRuntime, PictureReader, MemoryRetriever,
+                         Clock...
     services/            CharacterService, ConversationService, MessageService...
     memory/              MemoryManager, extraction, retrieval, consistency, summaries; text.py and stopwords/*.txt
                          (normalization, stop words, Snowball stems, safe FTS queries; P04.1; fingerprints, P04.2a),
@@ -75,11 +76,12 @@ speech/
   pyproject.toml  uv.lock  Dockerfile
   src/lyrveil_speech/
     main.py              Settings, native messages, the server
-    api.py               The three routes
+    api.py               The four routes
     transcription.py     Transcriber and the adapter of transcribe.cpp
     speech.py            Speaker and the adapter of sherpa-onnx, the ten voices
+    look.py              PictureReader and the adapter of ONNX Runtime, for the model that reads a picture (ADR 0116)
     worker.py            One model on one thread: loads, takes turns, frees
-    profiles.py          The two profiles of the catalog and their files
+    profiles.py          The three profiles of the catalog and their files
     wav.py               WAV in and out, and the gate that finds speech
     errors.py            The failure codes
   tests/
@@ -98,6 +100,7 @@ speech/
 | `CharacterVoiceService` | `services` | Delivered in P24.6 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Shows the voice of a character and the ten it can have, stores the user's choice, and builds the sentence of a preview. `voice_to_speak_with`, beside it, gives a character that speaks for the first time the voice of the rules in `voice/matching.py`, in the transaction of its first sound. |
 | `SpokenMessageService`, `VoiceSynthesisService` | `services` | Delivered in P24.7 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The first queues the sound of a finished message of the character, with the words to say and the voice; the second is the handler of `voice_synthesis`. Neither changes the text of the message. |
 | `SpokenReplies` | `services` | Delivered in P24.7. `ChatInferenceService` asks it whether a reply is a voice message, from the habit of the chat (`voice/policy.py`), a request in words (`voice/request_detector.py`, [ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md)) and the state of the speech service, and has it queue the sound once the text is stored. |
+| `look_of_picture`, `reading_state` | `services` | Two functions of `services/look_reading.py`, written in P29.5 ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)), not yet run. The first decodes a picture in a worker thread, has the `PictureReader` score it, and gives the scores to the rules of `images/look.py`. The second says whether a picture can be read now: `ready`, `missing` or `unavailable`. They store and log nothing. |
 | `MemoryManager` | `memory` | Facade over the memory engine for the rest of the backend, and Memory Studio operations. |
 | `MemoryExtractionService` | `memory` | Trigger rules, windows, extraction jobs, idempotency, storing results. |
 | `MemoryRetrievalService` | `memory` | `FtsMemoryRetriever`, scoring, budget packing. Delivered in P04.3 as `FtsMemoryRetriever` in `services/memory_retrieval.py`, over `persistence/memory_retrieval.py` and the pure rules of `memory/retrieval.py`; no reply calls it until the context builder (P04.5). |
@@ -161,6 +164,13 @@ class SpeechRuntime(Protocol):
     async def speak(self, request: SpeakRequest) -> bytes: ...
 
 
+class PictureReader(Protocol):
+    """Scores what a picture shows, on the processor. Needs no lease, and may not be there at all."""
+
+    async def look_state(self) -> PictureReaderState: ...
+    async def read_picture(self, pixels: bytes) -> tuple[float, ...]: ...
+
+
 class LifecycleClient(Protocol):
     """Requests GPU modes and leases from the orchestrator."""
 
@@ -175,7 +185,8 @@ Other ports: `MemoryRetriever`
 ([contract](memory-engine.md#retrieval-contract)), `TokenCounter`, `Clock`, `MediaStore`,
 `EventPublisher`, `UnitOfWork`. `EventPublisher` is delivered in `ports/events.py` (P02.5c), with `EventHub` as its
 adapter. `MemoryRetriever` is delivered in `ports/memory_retriever.py` (P04.3), with `FtsMemoryRetriever` as its
-implementation.
+implementation. The `PictureReader`, in `app.state.picture_reader`, is the same object as the `SpeechRuntime`, and None
+without a speech service.
 
 Adding a model means writing a new adapter or changing a model file. No service changes.
 
@@ -400,17 +411,28 @@ holds `SpeechRuntime` with its types and errors, and `runtimes/speech.py` holds 
 `Worker.speech_runtime`, and `GET /voice` asks it which models are there. Since P24.5 `VoiceTranscriptionService` sends
 it the voice notes, and since P24.7 `VoiceSynthesisService` the texts to say.
 
+Since P29.4 the same object also implements `PictureReader` of `ports/picture_reader.py`, for the model that reads a
+picture ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)). Its tests are written and have not
+run yet.
+
 - The service runs on the processor, so a call needs no lease. It is optional, so every caller must go on without it.
 - `state` says which of the two models are there. It is the way to know before asking for something: it loads nothing.
 - `transcribe` takes a WAV and a language, and returns the text, how much speech there was, and whether the text lacks
   some of the recording. An empty text means that nobody spoke.
 - `speak` takes a `SpeakRequest`, whose fields and limits are those of `POST /v1/speak`, and returns a WAV. The voice is
   one of ten names, and no field takes a sample of a voice.
-- The adapter calls only the three paths in its `ENDPOINTS`. The client ignores proxy settings and follows no redirect.
+- `look_state` says whether the picture model is there. A service of an older image does not name it, and then it counts
+  as missing.
+- `read_picture` takes the pixels of one picture, `PICTURE_BYTES` in all, laid out as the
+  [contract](runtime-contracts.md#speech-endpoints) says, and returns the scores of the model as they come. Neither the
+  port nor the adapter knows which word a score belongs to.
+- The adapter calls only the four paths in its `ENDPOINTS`. The client ignores proxy settings and follows no redirect.
 
-A recording or a text may take 300 s in all. The service ends a run 120 s after its start, and the rest is for what it does
-not count: the load of the model and an earlier request that has the turn. Past that time, and when the caller is cancelled,
-the adapter closes the connection, which ends the run in the service. The state, and connecting, wait 10 s.
+A recording or a text may take 300 s in all. The service ends a run 120 s after its start, and the rest is for what it
+does not count: the load of the model and an earlier request that has the turn. Past that time, and when the caller is
+cancelled, the adapter closes the connection, which ends the run in the service. The state, and connecting, wait 10 s.
+A picture may take 55 s in all, less than the 60 s after which nginx gives up on an answer of the API, so the page hears
+the reason from the backend. The service would end the run by itself only after 60 s.
 
 | Failure | Error | `code` |
 | --- | --- | --- |
@@ -421,9 +443,17 @@ the adapter closes the connection, which ends the run in the service. The state,
 | `FAILED` | `SpeechFailedError` | `SPEECH_FAILED` |
 | `AUDIO_INVALID`, `TEXT_INVALID` | `SpeechRefusedError`, a subclass of the above | `SPEECH_FAILED` |
 
-A refused request is a defect, because Lyrveil has to check a recording and a text before it asks, and the same call would be
-refused again. No route answers these codes yet, so [Errors](api.md#errors) does not list them. Error messages hold
-paths, status codes and reasons, never a recording, a transcript or a text.
+The two methods for pictures have errors of their own, in `ports/picture_reader.py`:
+
+| Failure | Error | `code` |
+| --- | --- | --- |
+| `MODEL_MISSING` | `PictureModelMissingError`, a subclass of the one below | `LOOK_MODEL_MISSING` |
+| Any other: no answer, past the total time, `FAILED`, `PICTURE_INVALID`, and scores that are not whole 32-bit floats or not finite | `PictureReaderError` | `LOOK_UNAVAILABLE` |
+
+A refused request is a defect, because Lyrveil has to check a recording, a text and a picture before it asks, and the
+same call would be refused again. Which routes and jobs answer the `SPEECH_*` and `LOOK_*` codes is in
+[Errors](api.md#errors). Error messages hold paths, status codes and reasons, never a recording, a transcript, a text, a
+pixel or a score.
 
 ### Prompt formatter
 
@@ -1150,13 +1180,17 @@ It shares no code with the other two. Its routes, codes and limits are in
 - `worker.py` holds `ModelWorker`, one thread for each model. The model loads at the first request, works on one request
   at a time, and is freed after 5 minutes without one, or at once after a failure that nobody expected. The event loop
   never blocks, so the health check answers while a model loads.
-- `transcription.py` and `speech.py` hold `Transcriber` and `Speaker`, each over a small engine interface. The two
-  adapters import their package when a model loads and not before, so a native library that fails is the failure of a
-  request and not of the service.
+- `transcription.py`, `speech.py` and `look.py` hold `Transcriber`, `Speaker` and `PictureReader`, each over a small
+  engine interface. The three adapters import their package when a model loads and not before, so a native library that
+  fails is the failure of a request and not of the service.
+- `look.py` takes the pixels of one picture and returns the scores of the model
+  ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)). It opens no image file and knows no tag. It
+  switches off the telemetry of ONNX Runtime before the library loads, and the image does it too.
 - `profiles.py` compares the files in the models volume with the catalog, name and exact size, before every load. The
   voice engine ends its process on a damaged file.
-- A failure is logged with its code and a reason, never with a text or a transcript.
+- A failure is logged with its code and a reason, never with a text, a transcript, a pixel or a score.
 
-The Dockerfile imports both engines while it builds, so an image that exists can load them. The tests use engines that
-need no model. `tests/unit/test_engine_packages.py` holds the calls of the adapters to the real packages. Nothing here
-has run yet. The backend's side is the [Speech runtime](#speech-runtime).
+The Dockerfile imports the three engines while it builds, so an image that exists can load them. The tests use engines
+that need no model. `tests/unit/test_engine_packages.py` holds the calls of the adapters to the real packages. The tests
+of the speech passed on 2026-12-25; what concerns pictures has not run yet, and no model has. The backend's side is the
+[Speech runtime](#speech-runtime).

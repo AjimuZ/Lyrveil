@@ -5,11 +5,12 @@ flows and the failure handling below are delivered through phase P07 and checked
 exit ([roadmap](roadmap.md)). The switches, the VRAM hold, the stop and the offline stack were measured on the real GPU
 on 2026-11-25 and 2026-11-26 ([evidence](verification/2026-11-25-gpu-mode-switches.md)); the recovery from a real out of
 memory (T-GPU-10) is not. The sixth service, `lyrveil-speech` (P24.2), passed its tests on 2026-12-25 without a model
-([evidence](verification/2026-12-25-automated-levels.md)); its container has not run yet.
+([evidence](verification/2026-12-25-automated-levels.md)); its container has not run yet. Its third model, which reads a
+picture (P29.4), is written and has not run.
 
 Lyrveil has six Docker services. Three are always on and hold no model. Two are AI
 runtimes that take turns on the GPU. The last one, optional, runs two small speech
-models on the processor and never touches the GPU. SQLite and the media files on the
+models and one that reads pictures on the processor, and never touches the GPU. SQLite and the media files on the
 WSL2 Linux filesystem are the only durable state.
 
 ## Components
@@ -33,7 +34,7 @@ flowchart LR
   subgraph runtime["lyrveil-runtime (internal)"]
     llm["lyrveil-llm<br/>KoboldCpp + text model"]
     img["lyrveil-image<br/>ComfyUI + image model"]
-    speech["lyrveil-speech, optional<br/>two speech models on the CPU"]
+    speech["lyrveil-speech, optional<br/>speech and picture models on the CPU"]
   end
 
   db[("lyrveil-data volume<br/>SQLite + media")]
@@ -66,14 +67,16 @@ flowchart LR
 | `lyrveil-orchestrator` | Always | Model Lifecycle Manager: GPU state machine, leases, container control, NVML monitoring, recovery. | control | None | Memory only |
 | `lyrveil-llm` | On demand | KoboldCpp with the active [text profile](models.md#text-profiles). Text generation and tokenizer. | runtime | None | None |
 | `lyrveil-image` | On demand | ComfyUI with the active [image profile](models.md#image-profiles). Runs one workflow at a time. | runtime | None | Temporary files in tmpfs |
-| `lyrveil-speech` | Always, optional | The two [speech profiles](models.md#speech-profiles) on the processor: a recording becomes text and a text becomes a WAV ([contract](runtime-contracts.md#speech-service)). Loads a model when a request needs it, and frees it after 5 minutes without one. | runtime | None | None |
+| `lyrveil-speech` | Always, optional | The two [speech profiles](models.md#speech-profiles) and the [vision profile](models.md#vision-profile) on the processor: a recording becomes text, a text becomes a WAV, and the pixels of a picture become scores ([contract](runtime-contracts.md#speech-service)). Loads a model when a request needs it, and frees it after 5 minutes without one. | runtime | None | None |
 | `lyrveil-downloader` | On demand | Downloads the models that the user asks for in the app, and ends by itself ([Downloads from the app](operations.md#downloads-from-the-app)). Its tests passed with a stand-in; the container itself has not run yet. | download | None | Writes `models/`, reads `downloads/` of `data/` |
 
 The speech service is started by `start.cmd` and not by the orchestrator, so the
 Docker allowlist and the exclusive use of the GPU do not know it. It is optional:
 without its image, its container or its models, text and images work the same
 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). The backend asks it for the
-text of a voice note (P24.5) and for the sound of a character's message (P24.7).
+text of a voice note (P24.5), for the sound of a character's message (P24.7) and for
+what a picture shows, when the user gives one to the character editor
+([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)).
 
 The orchestrator also starts and stops the downloader, apart from the GPU: it takes no
 lease and no reply or picture waits for it.
@@ -191,7 +194,7 @@ stores the file and gives the GPU back. See
 | Orchestrator restarts | Lease is lost, running job fails with `LEASE_LOST` | Reconcile, job retries without losing attempts. |
 | Backend restarts | WebSocket clients reconnect, leases expire | Orchestrator returns to ready after lease expiry. Jobs requeue. |
 | Another program takes the VRAM | Model cannot load | State stays `IDLE` with a clear reason, retries for a limited time. No external process is touched. |
-| `lyrveil-speech` is missing, stopped or without a model | No speech. Text and images do not change | Docker restarts it after a crash. `setup.cmd` builds a missing image, and `scripts\lyrveil.cmd models -Speech` downloads the models. |
+| `lyrveil-speech` is missing, stopped or without a model | No speech, and no look from a picture. Text and images do not change | Docker restarts it after a crash. `setup.cmd` builds a missing image, and `scripts\lyrveil.cmd models -Speech` and `-Vision` download the models. |
 | Docker Desktop stops | All services stop | `.\start.cmd` restores everything. SQLite commits are durable. |
 | Power loss | Current generation is lost | SQLite in WAL with `synchronous=FULL` keeps every committed message. Staged media is cleaned at startup. |
 
@@ -204,7 +207,7 @@ lyrveil/
   frontend/              Angular application
   backend/               FastAPI application and migrations
   orchestrator/          Model Lifecycle Manager
-  speech/                The two speech models on the CPU, over HTTP
+  speech/                The two speech models and the one that reads pictures, on the CPU, over HTTP
   docker/
     llm/                 KoboldCpp image: Dockerfile, entrypoint
     image/               ComfyUI image: Dockerfile, entrypoint, requirements.lock, clip_tokens.py

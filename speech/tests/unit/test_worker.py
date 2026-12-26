@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 import pytest
 
 from lyrveil_speech.errors import EngineFailedError
-from lyrveil_speech.worker import ModelWorker, until
+from lyrveil_speech.worker import ModelWorker, end_when, until
 
 pytestmark = pytest.mark.anyio
 
@@ -188,3 +188,19 @@ async def test_work_is_over_at_the_stop_and_at_the_limit() -> None:
     stop.set()
     assert over()
     assert until(threading.Event(), 0.0)()
+
+
+async def test_a_block_that_must_end_is_told_again_and_again_and_never_after_it() -> None:
+    told: list[int] = []
+    with end_when(lambda: True, lambda: told.append(1)):
+        await eventually(lambda: len(told) >= 2)
+    times = len(told)
+    await asyncio.sleep(0.3)
+    assert len(told) == times
+
+
+async def test_a_block_that_may_go_on_is_left_alone() -> None:
+    told: list[int] = []
+    with end_when(lambda: False, lambda: told.append(1)):
+        await asyncio.sleep(0.3)
+    assert told == []

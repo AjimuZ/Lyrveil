@@ -196,7 +196,7 @@ services:
       retries: 6
       start_period: 5s
 
-  # The speech service's stand-in, scripted the same way. It reports both models as ready and needs no file.
+  # The speech service's stand-in, scripted the same way. It reports its three models as ready and needs no file.
   lyrveil-speech:
     <<: *common
     image: lyrveil/fakes:test

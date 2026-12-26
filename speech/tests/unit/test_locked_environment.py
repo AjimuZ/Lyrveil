@@ -30,6 +30,7 @@ def test_the_runtime_dependencies_have_the_documented_versions() -> None:
     expected = {
         "fastapi": "0.162.0",
         "numpy": "2.5.5",
+        "onnxruntime": "1.32.0",
         "pydantic": "2.14.2",
         "sherpa-onnx": "2.0.4",
         "sherpa-onnx-core": "2.0.4",

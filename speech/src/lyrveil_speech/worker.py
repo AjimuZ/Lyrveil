@@ -13,8 +13,9 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import Protocol
 
 from lyrveil_speech.errors import EngineFailedError, SpeechError
@@ -23,6 +24,8 @@ from lyrveil_speech.errors import EngineFailedError, SpeechError
 IDLE_S = 300.0
 # The processors of the container (compose.yaml), or fewer when the computer has fewer.
 THREADS = min(4, os.cpu_count() or 1)
+# How often a run looks whether it must end.
+_POLL_S = 0.25
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +41,30 @@ def until(stop: threading.Event, limit_s: float) -> Callable[[], bool]:
     because the caller left or the service ends, or limit_s seconds went by."""
     end = time.monotonic() + limit_s
     return lambda: stop.is_set() or time.monotonic() >= end
+
+
+@contextmanager
+def end_when(over: Callable[[], bool], end: Callable[[], None]) -> Iterator[None]:
+    """Calls `end` from another thread while the block runs and `over` returns true, for an engine that cannot look at
+    `over` by itself.
+
+    It calls it again and again, because an engine can forget what came before its run began. The thread is gone when
+    the block is left, so `end` may hold something that is freed right after.
+    """
+    done = threading.Event()
+
+    def watch() -> None:
+        while not done.wait(_POLL_S):
+            if over():
+                end()
+
+    guard = threading.Thread(target=watch, daemon=True)
+    guard.start()
+    try:
+        yield
+    finally:
+        done.set()
+        guard.join()
 
 
 def _return_memory() -> None:

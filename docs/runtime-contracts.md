@@ -300,19 +300,21 @@ checkpoints left the catalog, and the `illustrious` preset of custom anime check
 ## Speech service
 
 Lyrveil's own container for the two speech models, on the CPU
-([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). It serves HTTP on port 8200 of the internal
-network and its code is in `speech/`. This part is the contract, and `speech/tests/unit/test_contract_page.py` compares the
-service with its tables. Its tests passed on 2026-12-25 without a model; with one it has not run yet. The backend's
-client is described in [Backend](backend.md#speech-runtime), and its tests compare the client and the fake service with
-the same tables.
+([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)), and since P29.4 for the model that reads
+a picture ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)). It serves HTTP on port 8200 of the
+internal network and its code is in `speech/`. This part is the contract, and `speech/tests/unit/test_contract_page.py`
+compares the service with its tables. The tests of the speech passed on 2026-12-25 without a model; with one it has not
+run yet. What concerns pictures is written and has not run at all. The backend's client is described in
+[Backend](backend.md#speech-runtime), and its tests compare the client and the fake service with the same tables.
 
 ### Speech endpoints
 
 | Method and path | Use | Contract |
 | --- | --- | --- |
-| `GET /health` | Readiness, and which models are there | Always 200: `{"status": "ok", "transcription": "ready", "speech": "missing"}`. `ready` means that every file of the [profile](models.md#speech-profiles) is there with the catalog's exact size. It loads nothing, and it answers while a model loads. |
+| `GET /health` | Readiness, and which models are there | Always 200: `{"status": "ok", "transcription": "ready", "speech": "missing", "look": "missing"}`. `look` is the model of `POST /v1/look`. `ready` means that every file of the [speech profile](models.md#speech-profiles) or of the [vision profile](models.md#vision-profile) is there with the catalog's exact size. It loads nothing, and it answers while a model loads. |
 | `POST /v1/transcribe?language=<code>` | A recording into its text | `language` is `it` or `en`. The body is a WAV: 16-bit mono samples at 16 kHz, uncompressed, from 1 to 180 seconds, at most 6,000,000 bytes. Response `{"text": "...", "speech_ms": N, "truncated": false}`. |
 | `POST /v1/speak` | A text into a voice | The body is the JSON object below. Response `audio/wav`: 16-bit mono samples at 44.1 kHz. |
+| `POST /v1/look` | A picture into scores | The body is `application/octet-stream`, exactly 602,112 bytes: the pixels of one picture of 448 x 448, rows from the top, each pixel as blue, green and red from 0 to 255. Response `application/octet-stream`: the outputs of the model in its own order, as little-endian 32-bit floats. The model of the catalog gives 10,861, so 43,444 bytes. |
 
 `speech_ms` is how much of the recording stood out from its quiet. When that is less than 250 ms, the recording counts as
 silence: the answer has an empty text and `speech_ms` 0, and the model never hears it. `truncated` is true when the text lacks
@@ -330,27 +332,32 @@ Every field of `POST /v1/speak` is required, and no other is accepted:
 | `steps` | 2 to 16. How often the model refines the sound: more takes longer |
 | `seed` | 0 to 2147483647. The same request with the same seed is meant to give the same sound |
 
+The outputs of `POST /v1/look` are probabilities from 0 to 1. The service does not know what each one stands for: the
+list of words is in the backend, which also turns an image file into pixels. No image file reaches the service.
+
 A failure is `{"code": "..."}` and nothing else, so it never quotes a text:
 
 | Code | Status | Meaning |
 | --- | --- | --- |
 | `AUDIO_INVALID` | 400 | The language or the recording is not as above |
 | `TEXT_INVALID` | 400 | The request to speak is not as above |
-| `MODEL_MISSING` | 503 | A file of the model is missing or has another size: `scripts\lyrveil.cmd models -Speech` downloads it |
+| `PICTURE_INVALID` | 400 | The body of `POST /v1/look` has another length. The service stops reading after the length of a picture |
+| `MODEL_MISSING` | 503 | A file of the model is missing or has another size: `scripts\lyrveil.cmd models -Speech` downloads the two of the speech, `scripts\lyrveil.cmd models -Vision` the one of the pictures |
 | `FAILED` | 500 | The engine failed, was stopped, or took too long |
 
 ### Speech limits
 
-- Each model works on one request at a time. Another one waits for its turn, and both models can work at once.
+- Each model works on one request at a time. Another one waits for its turn, and the three models can work at once.
 - A model loads at the first request that needs it and leaves the memory after 5 minutes without one.
-- A run is told to end 120 s after its start. The load and the wait for the turn do not count. A transcription ends at the next
-  step of the model and answers the text it has, with `truncated` true, or `FAILED` when it has none. A voice ends after the
-  part in progress, of at most 300 characters, and answers `FAILED`.
+- A run is told to end 120 s after its start, the reading of a picture 60 s after it. The load and the wait for the
+  turn do not count. A transcription ends at the next step of the model and answers the text it has, with `truncated`
+  true, or `FAILED` when it has none. A voice ends after the part in progress, of at most 300 characters, and answers
+  `FAILED`. The reading of a picture ends at the next step of the model and answers `FAILED`.
 - A caller that closes the connection ends its run in the same way.
 
 ### Speech engines
 
-Read in the published packages on 2026-12-24. No model has run.
+Read in the published packages on 2026-12-24, and the rows about pictures on 2026-12-26. No model has run.
 
 | Fact | Value | Source |
 | --- | --- | --- |
@@ -361,6 +368,11 @@ Read in the published packages on 2026-12-24. No model has run.
 | Order of the voices | The place in the voice file: `F1` to `F5`, then `M1` to `M5`. It follows from the script that writes the file, which sorts the names. It has to be confirmed by ear | Conversion script of the model |
 | A damaged voice file | The engine ends the whole process, so the service checks the size of each file before a load, and the download checks its hash | Package source |
 | Messages of the voice engine | It writes to standard error by itself, sometimes with the text. The service closes that way before it starts | Package source |
+| Picture package | `onnxruntime` 1.32.0, with `CPUExecutionProvider` only. `InferenceSession(path, options, providers=)`, `run([output], {input: pixels}, run_options)` with an array of 32-bit floats of shape `[1, 448, 448, 3]`. The names come from the file | Package source |
+| Shape of the picture model | Input `input`, `[batch, 448, 448, 3]`; output `output`, `[batch, 10861]`; both 32-bit floats. The service refuses a file with another input, and an answer that is not one row | The end of the model file, read without the rest |
+| How a reading ends | `RunOptions.terminate`, set from another thread. The run then raises an error at the next step | Package source |
+| Telemetry of ONNX Runtime | On by default in the packages for Linux, over HTTPS. `ORT_DISABLE_TELEMETRY=1` before the library loads prevents it. The image sets it, the code sets it again before the import, and the network of the service has no way out | `Privacy.md` in the package |
+| Two copies of ONNX Runtime in one process | `sherpa-onnx-core` brings `libonnxruntime.so`, and the Python module of `onnxruntime` holds a static copy of its own. The module exports only its `PyInit` function, the shared library of that package has another SONAME, and no symbol is unique for the whole process, so the two should not meet. The image build imports the three engines together. A run of two models in one process has not been tried | The symbol tables in the packages, read on 2026-12-26 |
 
 ## Docker Engine API
 

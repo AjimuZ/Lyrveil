@@ -41,7 +41,7 @@ services:
     volumes: !reset []
     environment:
       LYRVEIL_CONTROL_TOKEN: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
-  # The real optional service. The test volume holds no speech model, so it answers its health check with both missing.
+  # The real optional service. The test volume holds none of its models, so it answers its health check with all three missing.
   lyrveil-speech:
     image: lyrveil/speech:lifecycle-test
     container_name: !reset null

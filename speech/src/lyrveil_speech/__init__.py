@@ -1,1 +1,2 @@
-"""Lyrveil speech service: turns a recording into text and a text into a voice, with two local models on the CPU."""
+"""Lyrveil speech service: turns a recording into text, a text into a voice and a picture into scores, with three local
+models on the CPU."""

@@ -1,4 +1,4 @@
-"""Fixtures shared by the speech tests: sounds made of numbers, and a models volume with two tiny profiles."""
+"""Fixtures shared by the speech tests: sounds made of numbers, and a models volume with three tiny profiles."""
 
 import io
 import wave
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from lyrveil_speech.profiles import FOLDER, ModelStore, SpeechProfile, Task
+from lyrveil_speech.profiles import LISTS, ModelProfile, ModelStore, Task
 from lyrveil_speech.speech import FILES
 from lyrveil_speech.wav import RECORDING_RATE, Samples
 
@@ -45,25 +45,26 @@ def spoken_recording() -> bytes:
 
 
 @pytest.fixture
-def profiles() -> Mapping[Task, SpeechProfile]:
-    """The two tasks with files of a few bytes in the place of the models."""
+def profiles() -> Mapping[Task, ModelProfile]:
+    """The three tasks with files of a few bytes in the place of the models."""
     return {
-        "transcription": SpeechProfile(id="tiny-ears", files={"model.gguf": 5}),
-        "speech": SpeechProfile(id="tiny-voice", files=dict.fromkeys(FILES.values(), 5)),
+        "transcription": ModelProfile(id="tiny-ears", files={"model.gguf": 5}),
+        "speech": ModelProfile(id="tiny-voice", files=dict.fromkeys(FILES.values(), 5)),
+        "look": ModelProfile(id="tiny-eyes", files={"model.onnx": 5}),
     }
 
 
 @pytest.fixture
-def empty_store(tmp_path: Path, profiles: Mapping[Task, SpeechProfile]) -> ModelStore:
-    """A models volume without any speech file."""
+def empty_store(tmp_path: Path, profiles: Mapping[Task, ModelProfile]) -> ModelStore:
+    """A models volume without any file."""
     return ModelStore(tmp_path, profiles)
 
 
 @pytest.fixture
-def full_store(tmp_path: Path, profiles: Mapping[Task, SpeechProfile]) -> ModelStore:
-    """A models volume with every file of both profiles at its exact size."""
-    for profile in profiles.values():
-        folder = tmp_path / FOLDER / profile.id
+def full_store(tmp_path: Path, profiles: Mapping[Task, ModelProfile]) -> ModelStore:
+    """A models volume with every file of the three profiles at its exact size."""
+    for task, profile in profiles.items():
+        folder = tmp_path / LISTS[task] / profile.id
         folder.mkdir(parents=True)
         for name, size in profile.files.items():
             (folder / name).write_bytes(b"x" * size)

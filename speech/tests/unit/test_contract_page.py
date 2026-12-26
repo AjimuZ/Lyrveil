@@ -7,6 +7,7 @@ from fastapi.routing import APIRoute
 
 from lyrveil_speech.api import create_app
 from lyrveil_speech.errors import SpeechError
+from lyrveil_speech.look import PictureReader
 from lyrveil_speech.profiles import ModelStore
 from lyrveil_speech.speech import Speaker
 from lyrveil_speech.transcription import Transcriber
@@ -34,7 +35,7 @@ def section_lines() -> list[str]:
 
 
 def test_the_routes_are_exactly_the_documented_endpoints(empty_store: ModelStore) -> None:
-    app = create_app(empty_store, Transcriber(empty_store), Speaker(empty_store))
+    app = create_app(empty_store, Transcriber(empty_store), Speaker(empty_store), PictureReader(empty_store))
     routes = [route for route in app.routes if isinstance(route, APIRoute)]
     served = {f"{method} {route.path}" for route in routes for method in route.methods or ()}
     documented = {f"{row[1]} {row[2]}" for row in map(ENDPOINT_ROW.match, section_lines()) if row}

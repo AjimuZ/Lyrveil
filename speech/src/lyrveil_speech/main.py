@@ -1,4 +1,4 @@
-"""Composition root: reads the settings and the catalog, builds the two workers and serves the routes on port 8200.
+"""Composition root: reads the settings and the catalog, builds the three workers and serves the routes on port 8200.
 
 `python -m lyrveil_speech.main` is the command of the `runtime` image. No model is loaded here: the first request that
 needs one loads it.
@@ -14,6 +14,7 @@ from typing import TextIO
 import uvicorn
 
 from lyrveil_speech.api import create_app
+from lyrveil_speech.look import PictureReader
 from lyrveil_speech.profiles import DEFAULT_CATALOG, DEFAULT_ROOT, CatalogError, ModelStore, load_profiles
 from lyrveil_speech.speech import Speaker
 from lyrveil_speech.transcription import Transcriber
@@ -44,8 +45,8 @@ def silence_native_errors() -> TextIO:
     """Points file descriptor 2 at the null device and returns a stream on the old one, which is also the new
     sys.stderr.
 
-    The voice engine writes to that descriptor by itself, and some of its messages quote the text it failed on. Python's
-    own errors still reach the container's log through the returned stream.
+    The voice engine writes to that descriptor by itself, and some of its messages quote the text it failed on. ONNX
+    Runtime writes there too. Python's own errors still reach the container's log through the returned stream.
     """
     sys.stderr.flush()
     kept = os.fdopen(os.dup(2), "w", encoding="utf-8", errors="backslashreplace", buffering=1)
@@ -77,7 +78,7 @@ def main(catalog: Path = DEFAULT_CATALOG, root: Path = DEFAULT_ROOT) -> int:
     silence_native_errors()
     configure_logging(level)
     store = ModelStore(root, profiles)
-    app = create_app(store, Transcriber(store), Speaker(store))
+    app = create_app(store, Transcriber(store), Speaker(store), PictureReader(store))
     # One worker process, so each model is in memory once. The access log is off, as in the other services.
     uvicorn.run(
         app,

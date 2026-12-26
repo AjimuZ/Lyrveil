@@ -4,15 +4,16 @@
 [project]
 name = "lyrveil-speech"
 version = "0.0.0"
-description = "Lyrveil speech service: a recording into text, and a text into a voice, on the processor."
+description = "Lyrveil speech service: a recording into text, a text into a voice, and a picture into scores, on the processor."
 license = "Apache-2.0"
 requires-python = "==3.12.*"
-# transcribe-cpp and sherpa-onnx are the two engines, each with the package that holds its native library (ADR 0092).
-# NumPy carries the samples between them and the WAV files, FastAPI serves the routes and Uvicorn runs them. Nothing here
-# can download a model, and nothing needs a graphics card.
+# transcribe-cpp and sherpa-onnx are the engines of the speech, each with the package that holds its native library (ADR
+# 0092), and onnxruntime runs the model that reads a picture (ADR 0116). NumPy carries the samples and the pixels to them,
+# FastAPI serves the routes and Uvicorn runs them. Nothing here can download a model, and nothing needs a graphics card.
 dependencies = [
     "fastapi==0.162.0",
     "numpy==2.5.5",
+    "onnxruntime==1.32.0",
     "sherpa-onnx==2.0.4",
     "sherpa-onnx-core==2.0.4",
     "transcribe-cpp==0.6.0",
@@ -21,7 +22,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-# HTTPX is what FastAPI's test client needs. No engine is called by a test: that needs the model files.
+# HTTPX is what FastAPI's test client needs. No test runs a model of the catalog: that needs its files.
 dev = [
     "httpx==0.28.1",
     "mypy==2.4.1",
@@ -51,10 +52,10 @@ strict = true
 python_version = "3.12"
 mypy_path = "src:."
 
-# sherpa-onnx ships neither types nor a py.typed marker. Only speech.py and one test import it, and speech.py converts
-# what it returns.
+# sherpa-onnx and onnxruntime ship no py.typed marker. Only speech.py, look.py and one test import them, and the two
+# modules convert what they return.
 [[tool.mypy.overrides]]
-module = ["sherpa_onnx"]
+module = ["onnxruntime", "sherpa_onnx"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -118,9 +118,10 @@ services:
       retries: 3
       start_period: 15s
 
-  # The optional speech service: two small models on the processor (ADR 0092). It has no GPU, and the orchestrator does
-  # not know it. start.cmd starts it after the core services and goes on without it when it fails. It loads a model when
-  # a request needs one, within the limits below, and only the backend can reach it. It gets no .env and no data.
+  # The optional speech service: two small speech models (ADR 0092) and one that reads a picture (ADR 0116), all on the
+  # processor. It has no GPU, and the orchestrator does not know it. start.cmd starts it after the core services and
+  # goes on without it when it fails. It loads a model when a request needs one, within the limits below, and only the
+  # backend can reach it. It gets no .env and no data.
   lyrveil-speech:
     <<: *common
     container_name: lyrveil-speech

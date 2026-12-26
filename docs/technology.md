@@ -59,13 +59,15 @@ Starlette and provides `to_thread`.
 ## Speech service
 
 Python, FastAPI, Uvicorn and Pydantic as above, in an image of its own
-([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
+([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). The model that reads a
+picture came with P29.4 ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)).
 
 | Component | Version | License | Why |
 | --- | --- | --- | --- |
 | transcribe-cpp and transcribe-cpp-native | 0.6.0 | MIT | Runs Cohere Transcribe 2 Nano on the CPU, with the native library in its own wheel. |
-| sherpa-onnx and sherpa-onnx-core | 2.0.4 | Apache-2.0 | Runs Supertonic 3 on the CPU. It holds ONNX Runtime. |
-| NumPy | 2.5.5 | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 | Carries the samples between the WAV files and the two engines. |
+| sherpa-onnx and sherpa-onnx-core | 2.0.4 | Apache-2.0 | Runs Supertonic 3 on the CPU. It holds an ONNX Runtime of its own. |
+| ONNX Runtime (`onnxruntime`) | 1.32.0 | MIT | Runs WD SwinV2 Tagger v3 on the CPU. It brings FlatBuffers 26.12.11 (Apache-2.0), Protocol Buffers 7.37.1 (BSD-3-Clause) and packaging. Its telemetry is on by default and is [switched off](runtime-contracts.md#speech-engines). The package has no types, so mypy does not check the calls. |
+| NumPy | 2.5.5 | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 | Carries the samples and the pixels to the engines. |
 
 ## Frontend
 

@@ -1,6 +1,6 @@
-"""The HTTP routes of the speech service, documented in docs/runtime-contracts.md: health, transcribe and speak.
+"""The HTTP routes of the speech service, documented in docs/runtime-contracts.md: health, transcribe, speak and look.
 
-No answer and no log line carries a text, a transcript or a sound: a failure is only its code.
+A failure is only its code, and no log line carries a text, a transcript, a sound, a picture or a score.
 """
 
 import asyncio
@@ -15,7 +15,8 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
-from lyrveil_speech.errors import AudioInvalidError, SpeechError, TextInvalidError
+from lyrveil_speech.errors import AudioInvalidError, PictureInvalidError, SpeechError, TextInvalidError
+from lyrveil_speech.look import PICTURE_BYTES, PictureReader
 from lyrveil_speech.profiles import ModelStore
 from lyrveil_speech.speech import MAX_REQUEST_BYTES, Speaker, parse_request
 from lyrveil_speech.transcription import Transcriber
@@ -24,20 +25,22 @@ from lyrveil_speech.wav import MAX_RECORDING_BYTES
 HEALTH_PATH = "/health"
 TRANSCRIBE_PATH = "/v1/transcribe"
 SPEAK_PATH = "/v1/speak"
-# The two languages of the application. Both models know them.
+LOOK_PATH = "/v1/look"
+# The two languages of the application. Both speech models know them.
 LANGUAGES = ("it", "en")
 
 logger = logging.getLogger(__name__)
 
 
-def create_app(store: ModelStore, transcriber: Transcriber, speaker: Speaker) -> FastAPI:
-    """Returns the application. It closes both workers when it stops."""
+def create_app(store: ModelStore, transcriber: Transcriber, speaker: Speaker, reader: PictureReader) -> FastAPI:
+    """Returns the application. It closes the three workers when it stops."""
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield
         transcriber.close()
         speaker.close()
+        reader.close()
 
     app = FastAPI(title="Lyrveil speech", openapi_url=None, docs_url=None, redoc_url=None, lifespan=lifespan)
 
@@ -54,6 +57,7 @@ def create_app(store: ModelStore, transcriber: Transcriber, speaker: Speaker) ->
                 "status": "ok",
                 "transcription": store.state("transcription"),
                 "speech": store.state("speech"),
+                "look": store.state("look"),
             }
         )
 
@@ -87,6 +91,16 @@ def create_app(store: ModelStore, transcriber: Transcriber, speaker: Speaker) ->
         sound = await _until_the_caller_leaves(request, stop, speaker.speak(wanted, stop))
         logger.info("spoke %d bytes of sound in %d ms", len(sound), (time.monotonic() - started) * 1000)
         return Response(sound, media_type="audio/wav")
+
+    @app.post(LOOK_PATH, response_model=None)
+    async def look(request: Request) -> Response:
+        """Answers the scores of the model for the pixels in the body, as little-endian 32-bit floats."""
+        picture = await _read_body(request, PICTURE_BYTES, PictureInvalidError("the picture is too large"))
+        started = time.monotonic()
+        stop = threading.Event()
+        scores = await _until_the_caller_leaves(request, stop, reader.read(picture, stop))
+        logger.info("read a picture in %d ms", (time.monotonic() - started) * 1000)
+        return Response(scores, media_type="application/octet-stream")
 
     return app
 

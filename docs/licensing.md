@@ -1,6 +1,8 @@
 # Licensing
 
-Status: verified from upstream sources on 2026-11-01. Runtimes and models verified again on 2026-11-05. The speech models were added on 2026-12-24. This page is engineering documentation, not legal advice.
+Status: verified from upstream sources on 2026-11-01. Runtimes and models verified again on 2026-11-05. The speech
+models were added on 2026-12-24, the model that reads pictures on 2026-12-26. This page is engineering documentation,
+not legal advice.
 
 ## Lyrveil
 
@@ -48,6 +50,7 @@ license gets its line there.
 | `juggernaut-moss-v1`, optional, the second choice for the realistic characters ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)) | KandooAI, text encoder and VAE converted by Comfy-Org | Apache 2.0 | MOSS-Image by OpenMOSS, Apache 2.0 |
 | `cohere-transcribe-2.0-nano`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Cohere and Cohere Labs, GGUF by handy-computer | Apache 2.0 | None |
 | `supertonic-3`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Supertone, ONNX conversion for sherpa-onnx by csukuangfj2 | BigScience Open RAIL-M, dated August 18, 2022 | None |
+| `wd-swinv2-tagger-v3`, optional ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)) | SmilingWolf | Apache 2.0, as the card says | None named on the card. Trained on pictures of Danbooru |
 
 The Apache 2.0 Gemma 4 profiles (`gemma-4-26b-a4b`, `gemma-4-12b`) and `orion-26b-a4b` left the catalog on
 2026-11-25 ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Illustrious XL v2.0 and v1.0, under CreativeML
@@ -133,20 +136,21 @@ Versions and individual licenses are in [Technology choices](technology.md). All
 
 | License | Packages include |
 | --- | --- |
-| MIT | FastAPI, Pydantic, SQLAlchemy, Alembic, Angular, Pillow (MIT-CMU), structlog (dual), transcribe-cpp, PSScriptAnalyzer (development only) |
-| BSD-3-Clause | Uvicorn, HTTPX, websockets, snowballstemmer, nvidia-ml-py, NumPy (with parts under other licenses, below) |
-| Apache-2.0 | RxJS, TypeScript, python-multipart, tzdata, sherpa-onnx, Pester (development only) |
+| MIT | FastAPI, Pydantic, SQLAlchemy, Alembic, Angular, Pillow (MIT-CMU), structlog (dual), transcribe-cpp, onnxruntime, PSScriptAnalyzer (development only) |
+| BSD-3-Clause | Uvicorn, HTTPX, websockets, snowballstemmer, nvidia-ml-py, protobuf, NumPy (with parts under other licenses, below) |
+| Apache-2.0 | RxJS, TypeScript, python-multipart, tzdata, sherpa-onnx, flatbuffers, Pester (development only) |
 | PSF-2.0 | Python |
 | MPL-2.0 | Hypothesis and `@axe-core/playwright`, development only |
 | GPL-3.0 | shellcheck, development only, not distributed |
 
-Three packages of the [speech service](technology.md#speech-service) bring compiled libraries with terms of their own. Pip
-installs them on the user's computer when the image is built, and Lyrveil does not distribute that image.
+Four packages of the [speech service](technology.md#speech-service) bring compiled libraries with terms of their own.
+Pip installs them on the user's computer when the image is built, and Lyrveil does not distribute that image.
 
 | Package | Library inside | License |
 | --- | --- | --- |
 | `sherpa-onnx` | ALSA (`libasound`), loaded as a separate file | LGPL-2.1-or-later |
 | `sherpa-onnx-core` | ONNX Runtime | MIT |
+| `onnxruntime` | Eigen, and the libraries listed in `ThirdPartyNotices.txt` of the package, among them curl, Mbed TLS and SQLite for the telemetry that Lyrveil switches off | MPL-2.0 for Eigen. The list names no GPL or LGPL part; Mbed TLS is taken under Apache-2.0 |
 | `numpy` | OpenBLAS with LAPACK, and the GCC runtime library `libgfortran` | BSD-3-Clause, and GPL-3.0 with the GCC runtime exception |
 
 **Whoever publishes a prebuilt `lyrveil/speech` image distributes these files** and has to meet their terms, as for the two
@@ -205,4 +209,8 @@ KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Il
 
 ## Attribution
 
-The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Anima by CircleStone Labs, Juggernaut Moss by KandooAI, MOSS-Image by OpenMOSS, Stable Diffusion XL by Stability AI, Cohere Transcribe 2 Nano by Cohere, Supertonic 3 by Supertone, Inter, JetBrains Mono, and Lucide with its Feather part.
+The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and
+Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research,
+NoobAI-XL by Laxhar Dream Lab, Anima by CircleStone Labs, Juggernaut Moss by KandooAI, MOSS-Image by OpenMOSS, Stable
+Diffusion XL by Stability AI, Cohere Transcribe 2 Nano by Cohere, Supertonic 3 by Supertone, WD SwinV2 Tagger v3 by
+SmilingWolf, Inter, JetBrains Mono, and Lucide with its Feather part.

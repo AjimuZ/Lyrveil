@@ -16,13 +16,11 @@ from starlette.concurrency import run_in_threadpool
 from lyrveil_speech.errors import EngineFailedError
 from lyrveil_speech.profiles import ModelStore
 from lyrveil_speech.wav import Samples, read_recording, speech_ms
-from lyrveil_speech.worker import IDLE_S, THREADS, ModelWorker, until
+from lyrveil_speech.worker import IDLE_S, THREADS, ModelWorker, end_when, until
 
 # Counted from the start of the run, without the load and the wait. The published times are about 2 s for 35 s of sound
 # on an 8-core laptop (ADR 0092), so 180 s of sound stay far below it. Not measured on the owner's computer yet.
 LIMIT_S = 120.0
-# How often a run looks whether it must end.
-_POLL_S = 0.25
 
 
 @dataclass(frozen=True)
@@ -64,32 +62,20 @@ class CohereEngine:
         """Returns the text and whether it is incomplete: the engine reached its own limit in a piece, or `over` ended
         the run after some text was written. Raises EngineFailedError when it ended without any."""
         session = self._model.session(n_threads=THREADS)
-        done = threading.Event()
-        guard = threading.Thread(target=_cancel_when_over, args=(session.cancel, over, done), daemon=True)
-        guard.start()
         try:
-            # The words' times are not used, and without them the engine skips a pass.
-            return session.run(samples.data, language=language, timestamps="none").text.strip(), False
+            with end_when(over, session.cancel):
+                # The words' times are not used, and without them the engine skips a pass.
+                return session.run(samples.data, language=language, timestamps="none").text.strip(), False
         except (self._api.Aborted, self._api.OutputTruncated) as error:
             partial = error.partial_result.text.strip() if error.partial_result is not None else ""
             if not partial:
                 raise EngineFailedError("the transcription ended without a text") from None
             return partial, True
         finally:
-            # The guard must be gone before the session is freed, because it holds a function of it.
-            done.set()
-            guard.join()
             session.close()
 
     def close(self) -> None:
         self._model.close()
-
-
-def _cancel_when_over(cancel: Callable[[], None], over: Callable[[], bool], done: threading.Event) -> None:
-    # Cancels again and again until the run ends: the engine forgets a cancellation that came before its run began.
-    while not done.wait(_POLL_S):
-        if over():
-            cancel()
 
 
 def load_engine(files: Mapping[str, Path]) -> TranscriptionEngine:

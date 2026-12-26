@@ -10,10 +10,13 @@ import pytest
 
 from lyrveil_speech import main
 
-CATALOG = """{"speech": [
-    {"id": "ears", "task": "transcription", "files": [{"file": "model.gguf", "bytes": 5}]},
-    {"id": "voice", "task": "speech", "files": [{"file": "voice.bin", "bytes": 5}]}
-]}"""
+CATALOG = """{
+    "speech": [
+        {"id": "ears", "task": "transcription", "files": [{"file": "model.gguf", "bytes": 5}]},
+        {"id": "voice", "task": "speech", "files": [{"file": "voice.bin", "bytes": 5}]}
+    ],
+    "vision": [{"id": "eyes", "files": [{"file": "model.onnx", "bytes": 5}]}]
+}"""
 
 
 def run_python(code: str) -> subprocess.CompletedProcess[str]:
@@ -80,6 +83,6 @@ def test_the_service_starts_without_loading_an_engine() -> None:
     done = run_python(
         "import sys\n"
         "import lyrveil_speech.main\n"
-        "print([name for name in ('sherpa_onnx', 'transcribe_cpp') if name in sys.modules])\n"
+        "print([name for name in ('onnxruntime', 'sherpa_onnx', 'transcribe_cpp') if name in sys.modules])\n"
     )
     assert done.stdout.strip() == "[]"
