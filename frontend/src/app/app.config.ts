@@ -41,8 +41,8 @@ export const appConfig: ApplicationConfig = {
     // cannot be heard before a touch of the page, and an app that did not get them is only silent.
     provideAppInitializer(() => {
       const injector = inject(Injector);
-      void import('./core/audio/sound-effects')
-        .then(({ SoundEffects }) => injector.get(SoundEffects).start())
+      void import('./features/chats/arrival-cue')
+        .then(({ ArrivalCue }) => injector.get(ArrivalCue).start())
         .catch(() => undefined);
     }),
   ],

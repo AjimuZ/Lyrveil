@@ -1,5 +1,5 @@
 // The unread total of the main navigation's Chat item: the sum of every active chat's unread replies.
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Subscription, firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
@@ -25,6 +25,8 @@ const UNREAD_EVENTS: readonly DataEventType[] = [
  * archiving or deleting one) calls `changed`, which does the same and does nothing before `start`, so a store under
  * test never sends a request nobody asked for. A read that a newer one overtook is dropped; a failed read keeps the
  * last total, because the badge is a hint and the list shows each chat's own count.
+ *
+ * `counts` has the numbers it is made of, for who wants to know in which chat something came (`ArrivalCue`).
  */
 @Injectable({ providedIn: 'root' })
 export class UnreadTotal {
@@ -34,10 +36,12 @@ export class UnreadTotal {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private subscriptions: Subscription[] = [];
 
-  private readonly totalState = signal(0);
+  private readonly countsState = signal<ReadonlyMap<string, number> | null>(null);
 
+  /** The unread replies of each active chat, by its id, at the last read; null until the first one answers. */
+  readonly counts = this.countsState.asReadonly();
   /** The unread replies over all active chats; 0 until the first read answers. */
-  readonly total = this.totalState.asReadonly();
+  readonly total = computed(() => [...(this.counts()?.values() ?? [])].reduce((sum, count) => sum + count, 0));
 
   /** Reads the total and starts following. Does nothing while already following. */
   start(): void {
@@ -75,7 +79,7 @@ export class UnreadTotal {
     try {
       const list = await firstValueFrom(this.api.get<ConversationList>('/conversations'));
       if (ticket === this.latestRead) {
-        this.totalState.set(list.items.reduce((sum, chat) => sum + Math.max(0, chat.unread_count), 0));
+        this.countsState.set(new Map(list.items.map((chat) => [chat.id, Math.max(0, chat.unread_count)])));
       }
     } catch {
       // The last total stays; the next event, resync or change reads again.

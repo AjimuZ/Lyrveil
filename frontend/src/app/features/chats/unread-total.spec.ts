@@ -89,7 +89,7 @@ describe('UnreadTotal', () => {
   });
 
   it('sums the unread replies of the active chats', async () => {
-    expect(total.total()).toBe(0);
+    expect([total.total(), total.counts()]).toEqual([0, null]);
     total.start();
     const request = backend.expectOne(isList);
     // The default status of the API is the active chats; the total asks for nothing else.
@@ -97,6 +97,7 @@ describe('UnreadTotal', () => {
     request.flush({ items: [chat('a', 2), chat('b', 0), chat('c', 1)] });
     await vi.advanceTimersByTimeAsync(0);
     expect(total.total()).toBe(3);
+    expect([...(total.counts() ?? [])]).toEqual([['a', 2], ['b', 0], ['c', 1]]);
   });
 
   it('reads again once per burst of unread events and after a resync, and stops after stop', async () => {

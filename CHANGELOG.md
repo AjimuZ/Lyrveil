@@ -18,10 +18,10 @@ still not run.
 ### Added
 
 - Sound effects (P34, [ADR 0121](docs/decisions/0121-sound-effects.md)). In the open chat a short sound says that your
-  message left, that a reply or a photo is there, or that something went wrong; in a group a round of replies is one
-  sound. None is heard over a voice message, while you record, or for what you have already seen. **Effetti sonori** in
-  **Impostazioni** switches them off and sets their volume, for each browser, and **Prova i suoni** plays two of them.
-  Written, not yet run.
+  message left, that a reply or a photo is there, or that something went wrong. A message in another chat has its own
+  sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
+  voice message, while you record, or for what you have already seen. **Effetti sonori** in **Impostazioni** switches
+  them off and sets their volume, for each browser, and **Prova i suoni** plays two of them. Written, not yet run.
 - A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on
   **Foto proposte dal personaggio** in **Impostazioni**: now and then, when you stop writing and there is something to
   see in what you were speaking of, the chat asks whether you want it. Only a yes draws it: **Sì**, or a message that

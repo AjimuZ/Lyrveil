@@ -42,7 +42,8 @@ frontend/
         pipes/                relative-time.ts, day-label.ts
       features/
         chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
-                              list store, unread-total.ts (the navigation's unread total)
+                              list store, unread-total.ts (the navigation's unread total), arrival-cue.ts (the sound of
+                              a message in another chat, ADR 0121)
         conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen), proposal-card.ts
                               (the photo that the character offers, ADR 0117), chat-cues.ts (the sounds of the open
                               chat, ADR 0121); details/ holds the details (P13.9)
@@ -227,7 +228,16 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
 - **Unread total** (`features/chats/unread-total.ts`, root): the sum of `unread_count` over `GET /conversations` (the
   active chats). The navigation starts it; it reads again 300 ms after a burst of message or image events or a resync,
   and after a view reports a change (the conversation marking a chat read, the list archiving a chat or bringing one
-  back, a chat or a character deleted). A failed read keeps the last total.
+  back, a chat or a character deleted). A failed read keeps the last total. `counts` has the number of each chat.
+- **A message in another chat** (P34, T-SND-03, [ADR 0121](decisions/0121-sound-effects.md)) (`arrival-cue.ts`, root).
+  `ArrivalCue` starts with the [sound effects](#sound) and plays `arrived` when the unread replies of a chat grow. The
+  chat on screen has its own sounds. With the page hidden every chat is heard on a computer and none on a phone.
+  - The first counts are no news, and neither is a chat that comes back from the archive with the replies it had.
+  - A chat that already had unread replies is heard again only when none came for 30 seconds, so a round of a group is
+    one sound.
+  - Of several tabs or windows of one browser one is heard: they compete for a Web Lock, which the one that plays keeps
+    for 2 seconds. A page that nobody has touched cannot play, so it does not compete. The lock exists only where the
+    page is secure (`localhost` and HTTPS); elsewhere each page plays its own.
 - **Brand mark** (`lyr-brand-mark`): the butterfly as inline SVG, its gradient stops and rim from the `--ob-brand-*`
   tokens through its stylesheet; decorative, beside the word "Lyrveil" or its visually hidden copy in the rail.
 - **Status block** (`lyr-status-block`): the section "Stato delle risorse". From 1280 px: the pill **Tutto in locale**
@@ -261,10 +271,11 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   screen 2). After a route change the focus goes to the first `main h1` that is not inside a `[hidden]` or `[inert]`
   part (`focusMainHeading`), so the details page's `h1` takes it and not the hidden chat's.
 - **Tests:** `viewport.spec.ts`, `main-nav.spec.ts`, `rail-tip.spec.ts`, `status-block.spec.ts`,
-  `download-status.spec.ts`, `unread-total.spec.ts` and `character-import.spec.ts` (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and link counts at
-  eight sizes, and the rail tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status block and the way
-  through **Impostazioni**), `notifications.spec.mjs`, `personas.spec.mjs`, `accessibility.spec.mjs` and
-  `smoke.spec.mjs` (e2e).
+  `download-status.spec.ts`, `unread-total.spec.ts`, `arrival-cue.spec.ts` (T-SND-03) and `character-import.spec.ts`
+  (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and link counts at eight sizes, and the rail
+  tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status block and the way through
+  **Impostazioni**), `notifications.spec.mjs`, `personas.spec.mjs`, `accessibility.spec.mjs` and `smoke.spec.mjs`
+  (e2e).
 
 ### Installed web app
 

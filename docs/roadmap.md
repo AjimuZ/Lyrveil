@@ -40,7 +40,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P31 | Worlds and scenarios together, and the chats of one world | Planned on 2026-12-26 |
 | P32 | A character that starts from a Character Card | Planned on 2026-12-26 |
 | P33 | Groups of up to six characters | Planned on 2026-12-26 |
-| P34 | Sound effects | In progress: P34.1, P34.2 and the open chat of P34.3 written, their tests wait for GitHub |
+| P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -1212,8 +1212,7 @@ The owner asked on 2026-12-26 for sounds that can be switched off ([ADR 0121](de
 - [ ] P34.1 Five sounds made in the browser, silent over a voice message or an open microphone. Written; its
   tests wait for GitHub.
 - [ ] P34.2 **Effetti sonori** in **Impostazioni**, with the volume and a sample. Written; its tests wait for GitHub.
-- [ ] P34.3 The sounds of the open chat and of a message in another chat. The open chat is written, and its tests wait
-  for GitHub.
+- [ ] P34.3 The sounds of the open chat and of a message in another chat. Written; its tests wait for GitHub.
 - [ ] P34.4 The owner's ears: timbre and levels on the PC, the iPhone and the Android phone.
 
 Exit: T-SND-01 to T-SND-04 pass, with the `lint`, `unit` and `e2e` levels. The owner finds the sounds pleasant and never too
