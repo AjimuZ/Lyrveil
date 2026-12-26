@@ -190,7 +190,8 @@ Voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
   The audio context is made at the first touch, since no browser starts it earlier, and sleeps 3 seconds after the last
   sound, so an open page keeps no audio device busy. An iPhone plays the effects as `ambient`: they obey its silent
   switch, which a note does not. The switch and the volume stay in the browser, and other tabs follow them. In tests
-  `FakeAudioContext` writes down the notes.
+  `FakeAudioContext` writes down the notes, and `sounds.spec.mjs` puts one like it in the browser: no test hears a
+  sound.
 
 ## Shell
 
@@ -759,6 +760,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
     user asks to write again is heard. Photos and failures always are.
   - What ends because the user stopped it is silent. A recording that ends by itself plays `alert` (`voice-input.ts`):
     who speaks does not look at the screen.
+  - Tests: `chat-cues.spec.ts` and `voice-input.spec.ts` (unit), and `sounds.spec.mjs` (E2E, T-SND-04).
 - **Not delivered:** the chat list does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
   `base-uri 'none'` and the browser refused it, so a reload on `/chats/:conversationId` loaded the assets from
@@ -1290,8 +1292,8 @@ photo gets an answer in words, and the card stays.
 
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
 `/settings`, the Dati screen at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
-`responsive.spec.mjs`, for **Messaggi spontanei** `proactive.spec.mjs`, and for **Foto proposte dal personaggio**
-`photo-proposal.spec.mjs`.
+`responsive.spec.mjs`, for **Messaggi spontanei** `proactive.spec.mjs`, for **Foto proposte dal personaggio**
+`photo-proposal.spec.mjs`, and for **Effetti sonori** `sounds.spec.mjs` (T-SND-04).
 
 **Microfono dal telefono**, `/settings/phone` (P24.1, [ADR 0093](decisions/0093-https-on-the-home-network.md)), is
 `phone-screen.ts` over `GET /api/v1/lan`.

@@ -496,6 +496,20 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **The details panel** beside the chat. Every row fits, also **Se Lyrveil era spento**. When you click another
   chat it shows the rules of that chat, and memories, moods and photos of a real chat are right
   ([P07.7](roadmap.md#p07-advanced-messaging), [P13](roadmap.md#p13-obsidian-bloom-2-redesign)).
+- [ ] **The five sounds on the computer**, with speakers and then with headphones, at each **Volume degli effetti** of
+  **Impostazioni**. Press **Prova i suoni**, send a message, ask for a photo, let a message come in
+  another chat, and send one after `.\stop.cmd`. No sound startles or clicks, and you tell each from the others. Then
+  play a voice message: at **Normale** the sounds before and after it are quieter than the voice, and none is heard
+  over it. Write down which sound to change and how: its notes, and the three volumes, are numbers in
+  `frontend/src/app/core/audio/sound-recipes.ts` ([P34.4](roadmap.md#p34-sound-effects),
+  [T-SND-01](testing.md#sound-effects), [ADR 0121](decisions/0121-sound-effects.md)).
+- [ ] **The sounds of a page that you do not look at.** Send a message, then put another tab in front or minimize the
+  window: the reply is heard within two seconds of its end. Do the same with two windows of Lyrveil open, after a click
+  in each: one sound, not two. Then come back to the page: what it shows you now makes no sound
+  ([P34.4](roadmap.md#p34-sound-effects), [T-SND-03](testing.md#sound-effects)).
+- [ ] **The sounds of a group.** Write to all of them, once in the open chat and once leaving it before the first reply
+  ends. A round is one sound each time. Decide whether the first reply is the right one to hear, or the last
+  ([P34.4](roadmap.md#p34-sound-effects), [T-SND-02](testing.md#sound-effects)).
 
 ### Memory
 
@@ -940,6 +954,14 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 - [ ] **A bad network.** Send a note of 3 minutes far from the router. The bubble counts up to 100 %. Turn the Wi-Fi off in
   the middle: within a minute the bubble says that it did not arrive. Turn it on, press **Riprova invio**: one message in
   the chat. Open another chat while it leaves: it arrives all the same.
+- [ ] **The sounds on each phone**, in the browser and from the icon. Send a message: it is heard, and so is the reply.
+  Do it again after the phone was locked, after a call, and after a recording. With Bluetooth headphones the first note
+  is not cut. Music of another app goes on under the sounds. With the side switch of the iPhone on silent no effect is
+  heard, and a voice message still is ([P34.4](roadmap.md#p34-sound-effects), [T-SND-01](testing.md#sound-effects),
+  [ADR 0121](decisions/0121-sound-effects.md)).
+- [ ] **No sound when the phone wakes up.** Send a message, lock the phone at once, and unlock it on the chat after a
+  minute: the reply is there and nothing is heard. Do the same with a reply in another chat. If a sound comes, write
+  down how many seconds after the unlock ([P34.4](roadmap.md#p34-sound-effects), [T-SND-03](testing.md#sound-effects)).
 - [ ] Search an old word, then flick up while older messages load: the page does not jump
   ([P22.1](roadmap.md#p22-functions-without-a-screen)).
 - [ ] Back closes only the open photo, in the browser and from the icon
