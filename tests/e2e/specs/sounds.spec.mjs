@@ -97,9 +97,16 @@ test('a message, its reply and a failure are heard once, and a reload plays noth
   await expect(bubble(page, REPLY)).toBeVisible();
   await expect.poll(() => heard(page)).toEqual(['sent', 'received']);
 
-  await page.route(`**/api/v1/conversations/${id}/messages`, (route) =>
-    route.request().method() === 'POST' ? route.abort() : route.fallback(),
-  );
+  // Two messages in the same instant are one sound, and this browser is faster than any hand: the first one rests before.
+  await page.waitForFunction((since) => performance.now() - since > 400, await page.evaluate(() => performance.now()));
+  await page.route(`**/api/v1/conversations/${id}/messages`, async (route) => {
+    if (route.request().method() !== 'POST') {
+      return route.fallback();
+    }
+    // The message is seen on its way before it is refused, as on a real network.
+    await expect.poll(() => heard(page)).toEqual(['sent', 'received', 'sent']);
+    return route.abort();
+  });
   await sendText(page, 'E adesso?');
   await expect.poll(() => heard(page)).toEqual(['sent', 'received', 'sent', 'alert']);
   await page.unroute(`**/api/v1/conversations/${id}/messages`);
