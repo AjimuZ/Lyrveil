@@ -1227,7 +1227,7 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
 - From 960 px of content the groups sit in two columns; the DOM keeps the reading order.
 
 Not drawn, because no API exists for them yet (ADR 0057, Deviations): the time zone, the default language of new
-characters, the first-start notice, contextual images and an Info
+characters, the first-start notice and an Info
 section. Since P13.6 the hub is the way to **Modelli AI**, **Risorse AI** and **Le tue persone**; the main navigation
 no longer links to them.
 
@@ -1237,9 +1237,16 @@ foto** wrote the message, and **Rigenera** in **Immagini** still draws. Until P2
 Italian requests are recognized; English ones are too since then
 ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)).
 
+Since P30 **Foto proposte dal personaggio** follows it, `images.contextual_enabled`, off by default
+([ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)). Its text says that the character offers a photo now
+and then, only in a chat with one character, and that nothing is drawn before a yes. Each switch
+works without the other, but with **Foto su richiesta** off only **Sì** takes the offer: a message that asks for the
+photo gets an answer in words, and the card stays.
+
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
 `/settings`, the Dati screen at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
-`responsive.spec.mjs` and, for **Messaggi spontanei**, `proactive.spec.mjs`.
+`responsive.spec.mjs`, for **Messaggi spontanei** `proactive.spec.mjs`, and for **Foto proposte dal personaggio**
+`photo-proposal.spec.mjs`.
 
 **Microfono dal telefono**, `/settings/phone` (P24.1, [ADR 0093](decisions/0093-https-on-the-home-network.md)), is
 `phone-screen.ts` over `GET /api/v1/lan`.

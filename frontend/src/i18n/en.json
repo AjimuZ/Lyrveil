@@ -666,6 +666,8 @@
   "settings.realTime.hint": "Characters live your hour: asleep at night, getting ready in the morning",
   "settings.photoRequests.label": "Photos on request",
   "settings.photoRequests.hint": "Ask for a photo in a chat and the character sends one. When off, it answers in words only, even with “Ask for a photo”; “Regenerate”, in Images, still works.",
+  "settings.contextualPhotos.label": "Photos offered by the character",
+  "settings.contextualPhotos.hint": "Now and then, in chats with one character, they offer you a photo of what you are talking about. It is drawn only if you say yes.",
   "settings.proactive.label": "Spontaneous messages",
   "settings.proactive.hint": "Characters can write to you on their own, only in the chats where you turn it on",
   "settings.proactiveCap.label": "Daily maximum",

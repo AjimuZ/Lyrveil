@@ -666,6 +666,8 @@
   "settings.realTime.hint": "I personaggi vivono la tua stessa ora: di notte dormono, di mattina si preparano",
   "settings.photoRequests.label": "Foto su richiesta",
   "settings.photoRequests.hint": "Chiedi una foto in chat e il personaggio te la manda. Con l'opzione spenta risponde solo a parole, anche con «Chiedi una foto»; «Rigenera», in Immagini, funziona ancora.",
+  "settings.contextualPhotos.label": "Foto proposte dal personaggio",
+  "settings.contextualPhotos.hint": "Ogni tanto, nelle chat con un solo personaggio, ti propone una foto di quello di cui state parlando. Viene disegnata solo se dici di sì.",
   "settings.proactive.label": "Messaggi spontanei",
   "settings.proactive.hint": "I personaggi possono scriverti di loro iniziativa, solo nelle chat in cui lo attivi",
   "settings.proactiveCap.label": "Massimo al giorno",

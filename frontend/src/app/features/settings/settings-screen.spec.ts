@@ -198,7 +198,7 @@ describe('SettingsScreen', () => {
       ['en', 'en', 'English'],
     ]);
     expect(menu?.value).toBe('it');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(8);
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(9);
     for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Info']) {
       expect(text()).not.toContain(missing);
     }
@@ -340,6 +340,48 @@ describe('SettingsScreen', () => {
     await settle();
     expect(toggle.checked).toBe(false);
     expect(realTimeSwitch().checked).toBe(true);
+  });
+
+  describe('Foto proposte dal personaggio (T-IMG-30)', () => {
+    const offered = (): HTMLInputElement => switchNamed('settings-contextual-photos');
+
+    it('comes right after Foto su richiesta, off by default, and says when a photo is drawn', async () => {
+      await open();
+      const switches = root.querySelectorAll('section[aria-labelledby="settings-general"] input[role="switch"]');
+      expect(Array.from(switches).map((item) => item.getAttribute('aria-labelledby'))).toEqual([
+        'settings-real-time',
+        'settings-proactive',
+        'settings-photo-requests',
+        'settings-contextual-photos',
+        'settings-diagnostic',
+      ]);
+      expect(root.querySelector('#settings-contextual-photos')?.textContent).toBe('Foto proposte dal personaggio');
+      const hint = root.querySelector(`#${offered().getAttribute('aria-describedby') ?? 'none'}`)?.textContent;
+      expect(hint).toContain('Viene disegnata solo se dici di sì.');
+      expect(offered().checked).toBe(false);
+      expect(offered().disabled).toBe(false);
+    });
+
+    it('is turned on with PATCH /settings, and leaves the photos on request as they are', async () => {
+      await open();
+      offered().click();
+      const patch = backend.expectOne(at('/settings'));
+      expect(patch.request.method).toBe('PATCH');
+      expect(patch.request.body).toEqual({ 'images.contextual_enabled': true });
+      patch.flush({ 'app.diagnostic_mode': false, 'images.auto_detect_requests': true, 'images.contextual_enabled': true });
+      await settle();
+      expect(offered().checked).toBe(true);
+      expect(photoSwitch().checked).toBe(true);
+    });
+
+    it('goes back and says why when the change fails', async () => {
+      await open();
+      offered().click();
+      backend.expectOne(at('/settings')).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+      await settle();
+      expect(offered().checked).toBe(false);
+      expect(root.querySelector('section[aria-labelledby="settings-general"] [role="alert"]')).not.toBeNull();
+    });
   });
 
   it('turns the voice messages off, and says what each choice of the voice replies does (P24.9)', async () => {

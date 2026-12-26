@@ -11,10 +11,11 @@ const DEFAULT_PROACTIVE_DAILY_CAP = 6;
 
 /**
  * Holds the application settings the backend has so far (`app.diagnostic_mode`, `chat.real_time`, `proactive.enabled`,
- * `proactive.max_per_day_global`, `images.auto_detect_requests`, `voice.enabled` and `voice.replies`). Reads are `Readonly` signals. The server is the
- * source of truth (docs/frontend.md, State): a change shows at once as pending, the server's answer replaces it, and a
- * refusal or a failure drops it, so the control goes back to the stored value and `actionError` says why. A load that a
- * newer one overtook is dropped; a failed load keeps the previous values and sets `error`.
+ * `proactive.max_per_day_global`, `images.auto_detect_requests`, `images.contextual_enabled`, `voice.enabled` and
+ * `voice.replies`). Reads are `Readonly` signals. The server is the source of truth (docs/frontend.md, State): a change
+ * shows at once as pending, the server's answer replaces it, and a refusal or a failure drops it, so the control goes
+ * back to the stored value and `actionError` says why. A load that a newer one overtook is dropped; a failed load keeps
+ * the previous values and sets `error`.
  */
 @Injectable({ providedIn: 'root' })
 export class AppSettingsStore {
@@ -70,6 +71,17 @@ export class AppSettingsStore {
       true,
   );
 
+  /**
+   * Whether characters may offer a photo (ADR 0117): the pending change, else the stored value, else off (its documented
+   * default). An older backend that does not send the key reads as off, which is what it does.
+   */
+  readonly contextualPhotos = computed(
+    () =>
+      this.pendingState()?.['images.contextual_enabled'] ??
+      this.settingsState()?.['images.contextual_enabled'] ??
+      false,
+  );
+
   /** Whether the user can send voice messages: the pending change, else the stored value, else on. */
   readonly voiceMessages = computed(
     () => this.pendingState()?.['voice.enabled'] ?? this.settingsState()?.['voice.enabled'] ?? true,
@@ -123,6 +135,11 @@ export class AppSettingsStore {
   /** Turns the recognition of photo requests on or off. Returns whether the server stored it. */
   setPhotoRequests(on: boolean): Promise<boolean> {
     return this.change({ 'images.auto_detect_requests': on });
+  }
+
+  /** Lets characters offer a photo or not. Returns whether the server stored it. */
+  setContextualPhotos(on: boolean): Promise<boolean> {
+    return this.change({ 'images.contextual_enabled': on });
   }
 
   /** Lets the user send voice messages or not. Returns whether the server stored it. */

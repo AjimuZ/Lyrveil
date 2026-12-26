@@ -21,6 +21,8 @@ export interface AppSettings {
   readonly 'proactive.max_per_day_global': number;
   /** A chat message that asks for a photo gets one: on by default. */
   readonly 'images.auto_detect_requests': boolean;
+  /** The character of a chat may offer a photo (ADR 0117), never in a group: off by default. */
+  readonly 'images.contextual_enabled': boolean;
   /** The user can send voice messages, where the speech model is there (ADR 0094): on by default. */
   readonly 'voice.enabled': boolean;
   /** The rule of every chat without a choice of its own: `mirror` by default. */

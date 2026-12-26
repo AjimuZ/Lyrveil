@@ -10,11 +10,18 @@ Not released. This section records the design documentation and, from phase P01,
 an entry says "not yet run", the test was written and had not run then. The automated tests of all these entries passed
 on 2026-12-25 with stand-ins for the models
 ([record](docs/verification/2026-12-25-automated-levels.md)), and those of P29 on 2026-12-26
-([record](docs/verification/2026-12-26-look-from-a-picture.md)). For P07.7, P07.8 and P21 to P29, the tests that need
-Docker on Windows or the graphics card, and the app with the real models, have still not run.
+([record](docs/verification/2026-12-26-look-from-a-picture.md)). The tests of P30 have not run yet. For P07.7, P07.8 and
+P21 to P29, the tests that need Docker on Windows or the graphics card, and the app with the real models, have still not
+run.
 
 ### Added
 
+- A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on
+  **Foto proposte dal personaggio** in **Impostazioni**: now and then, when you stop writing and there is something to
+  see in what you were speaking of, the chat asks whether you want it. Only a yes draws it: **Sì**, or a message that
+  asks to send it, such as "sì, mandamela". A bare "sì, dai" draws nothing, but the character knows what it offered. At
+  most one an hour, never soon after another photo and never in a group; it leaves after a day, or when the messages it
+  came from change. Off until you turn it on. Written, not yet run.
 - Take the look of a character from a picture (P29, [ADR
   0116](docs/decisions/0116-the-look-of-a-character-from-a-picture.md)). **Ricava l'aspetto da un'immagine**, before the
   card is written or in **Aspetto**, reads a drawing and proposes hair, eyes, skin, distinctive marks, accessories and

@@ -1,8 +1,8 @@
 # Documentation
 
 **Status (2026-12-26): the design is complete, and the application is built through phase P20 and runs with the real
-models on the reference machine. P07.7, P07.8 and most of phases P21 to P29 are written, and their automated tests
-outside the `docker` level passed on 2026-12-25 and 2026-12-26 with stand-ins for the models ([P21 to
+models on the reference machine. P07.7, P07.8 and most of phases P21 to P30 are written, and the automated tests up to
+P29 outside the `docker` level passed on 2026-12-25 and 2026-12-26 with stand-ins for the models ([P21 to
 P28](verification/2026-12-25-automated-levels.md), [P29](verification/2026-12-26-look-from-a-picture.md)). What needs
 Docker on Windows, the graphics card, a phone or the owner has not run: [the checks still to run](pending-checks.md) are
 listed. Version 1.0 is not released.** These documents describe the target system and record what each phase delivered.

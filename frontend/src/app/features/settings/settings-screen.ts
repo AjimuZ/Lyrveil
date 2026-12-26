@@ -68,16 +68,16 @@ const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
  * or English, ADR 0059; a change reloads the app in it), **Dimensione dei messaggi** with a sample under it, also of this
  * browser, the **Tempo reale** switch (`chat.real_time`, ADR 0061), the
  * **Messaggi spontanei** switch (`proactive.enabled`, ADR 0086) with **Massimo al giorno** under it while it is on, the
- * **Foto su richiesta** switch (`images.auto_detect_requests`) and the **Modalità diagnostica** switch: the keys
- * `PATCH /settings` accepts. The link to **Microfono dal telefono** (ADR 0093) reads its own state.
+ * **Foto su richiesta** switch (`images.auto_detect_requests`), the **Foto proposte dal personaggio** switch
+ * (`images.contextual_enabled`, ADR 0117) and the **Modalità diagnostica** switch: the keys `PATCH /settings` accepts.
+ * The link to **Microfono dal telefono** (ADR 0093) reads its own state.
  * **Messaggi vocali** has the switch of the voice messages (`voice.enabled`, ADR 0094) and **Risposte vocali dei
  * personaggi** (`voice.replies`), with a line that says what the chosen one does. Under them the link to **Modelli AI**
  * says whether the two speech models can work, or what is in the way; it is read again when one of them arrives.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
  * links to the backups page. The settings of docs/frontend.md that have no API yet (time zone, the characters'
- * default language, the first-start notice and the contextual image switch) and an Info section are not drawn
- * (ADR 0057).
+ * default language and the first-start notice) and an Info section are not drawn (ADR 0057).
  */
 @Component({
   selector: 'lyr-settings-screen',
@@ -242,6 +242,14 @@ export class SettingsScreen implements OnInit, OnDestroy {
     const input = event.target as HTMLInputElement;
     if (!(await this.change('general', () => this.settings.setPhotoRequests(input.checked)))) {
       input.checked = this.settings.photoRequests();
+    }
+  }
+
+  /** Sends the new state of **Foto proposte dal personaggio**, like toggleRealTime. */
+  protected async toggleContextualPhotos(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    if (!(await this.change('general', () => this.settings.setContextualPhotos(input.checked)))) {
+      input.checked = this.settings.contextualPhotos();
     }
   }
 

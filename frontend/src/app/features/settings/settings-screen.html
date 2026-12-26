@@ -191,6 +191,28 @@
           </li>
           <li>
             <label class="ob-list-row">
+              <span class="ob-icon-tile ob-icon-tile--pink"><ob-icon name="image" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label" id="settings-contextual-photos">{{ 'settings.contextualPhotos.label' | t }}</span>
+                <span class="ob-list-row__sublabel" id="settings-contextual-photos-hint">
+                  {{ 'settings.contextualPhotos.hint' | t }}
+                </span>
+              </span>
+              <input
+                class="ob-switch"
+                type="checkbox"
+                role="switch"
+                aria-labelledby="settings-contextual-photos"
+                aria-describedby="settings-contextual-photos-hint"
+                [checked]="settings.contextualPhotos()"
+                [disabled]="settings.settings() === null"
+                [attr.aria-disabled]="settings.saving() ? 'true' : null"
+                (change)="toggleContextualPhotos($event)"
+              />
+            </label>
+          </li>
+          <li>
+            <label class="ob-list-row">
               <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon name="bug" /></span>
               <span class="ob-list-row__body">
                 <span class="ob-list-row__label" id="settings-diagnostic">{{ 'settings.diagnostic.label' | t }}</span>

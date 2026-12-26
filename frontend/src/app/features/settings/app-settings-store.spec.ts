@@ -91,6 +91,33 @@ describe('AppSettingsStore', () => {
     expect(store.photoRequests()).toBe(false);
   });
 
+  it('reads the photos that characters offer as off until the settings say otherwise, and changes them with PATCH (T-IMG-30)', async () => {
+    expect(store.contextualPhotos()).toBe(false);
+    let loaded = store.load();
+    // An older backend does not send the key.
+    backend.expectOne(isSettings).flush({ 'images.auto_detect_requests': true });
+    await loaded;
+    expect(store.contextualPhotos()).toBe(false);
+    loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'images.contextual_enabled': true });
+    await loaded;
+    expect(store.contextualPhotos()).toBe(true);
+
+    const refused = store.setContextualPhotos(false);
+    expect(store.contextualPhotos()).toBe(false);
+    const patch = backend.expectOne(isSettings);
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'images.contextual_enabled': false });
+    patch.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    expect(await refused).toBe(false);
+    expect(store.contextualPhotos()).toBe(true);
+
+    const changed = store.setContextualPhotos(false);
+    backend.expectOne(isSettings).flush({ 'images.contextual_enabled': false });
+    expect(await changed).toBe(true);
+    expect(store.contextualPhotos()).toBe(false);
+  });
+
   it('reads the voice messages as on and the voice replies as mirror until the settings say otherwise', async () => {
     expect([store.voiceMessages(), store.voiceReplies()]).toEqual([true, 'mirror']);
     const loaded = store.load();
