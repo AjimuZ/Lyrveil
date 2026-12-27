@@ -118,7 +118,7 @@ describe('JobFollower', () => {
     expect([lastAnswer(), follower.failure()]).toEqual([null, 'Troppe richieste in coda: riprova tra poco.']);
   });
 
-  it('waits through a few reads without an answer, and gives up when they go on', async () => {
+  it('waits through a few reads without an answer, and cancels the job when they go on', async () => {
     await queue();
     for (let lost = 1; lost < MAX_LOST_READS; lost++) {
       await poll();
@@ -137,6 +137,28 @@ describe('JobFollower', () => {
     }
     expect([lastAnswer(), follower.waiting()]).toEqual([null, false]);
     expect(follower.failure()).toContain('Lyrveil non risponde');
+
+    // The cancel is lost too. The next request sends it again, until the server answers.
+    backend.expectOne('/api/v1/jobs/j1/cancel').error(new ProgressEvent('error'));
+    await arrive();
+    await queue('j2');
+    backend.expectOne('/api/v1/jobs/j1/cancel').flush(job('cancelled'));
+    await poll();
+    read('j2').flush(job('completed', { id: 'j2', result: { name: 'Aldara' } }));
+    await arrive();
+    expect(lastAnswer()).toEqual({ name: 'Aldara' });
+    await queue('j3');
+    follower.cancel();
+    backend.expectOne('/api/v1/jobs/j3/cancel').flush(job('cancelled'));
+  });
+
+  it('cancels a job that it cannot read', async () => {
+    await queue();
+    await poll();
+    read().flush({ code: 'INTERNAL', detail: 'Errore interno.' }, { status: 500, statusText: 'Server Error' });
+    await arrive();
+    expect([lastAnswer(), follower.failure()]).toEqual([null, 'Errore interno.']);
+    backend.expectOne('/api/v1/jobs/j1/cancel').flush(job('cancelled'));
   });
 
   it('gives up at once on a job that the server does not know', async () => {

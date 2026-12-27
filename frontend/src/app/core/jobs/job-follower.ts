@@ -41,6 +41,8 @@ export class JobFollower {
   private readonly translator = inject(Translator);
   /** Raised whenever a wait ends early, so that an answer still on its way is ignored. */
   private latest = 0;
+  /** The jobs whose cancel got no answer. The next cancel, and with it the next request, sends theirs again. */
+  private readonly notCancelled = new Set<string>();
 
   private readonly waitingState = signal(false);
   private readonly jobState = signal<QueuedJob | null>(null);
@@ -60,7 +62,7 @@ export class JobFollower {
   /**
    * Queues a job with `start` and resolves with its result, or with null when it was cancelled or gave none: `failure`
    * then says why, in the server's words or, when it has none for the user, in those of `failed`. A job that is still
-   * followed is cancelled first.
+   * followed is cancelled first, and so is one whose wait ends without its result: it would hold back the next one.
    */
   async follow<Result>(start: Observable<QueuedJob>, failed: TextKey): Promise<Result | null> {
     this.cancel();
@@ -85,6 +87,10 @@ export class JobFollower {
       if (ticket === this.latest) {
         const error = toApiError(failure);
         this.failureState.set(error.detail ?? this.translator.t(error.textKey));
+        const unread = this.jobState();
+        if (unread !== null && error.code !== 'NOT_FOUND') {
+          this.cancelOnServer(unread.id);
+        }
       }
     } finally {
       if (ticket === this.latest) {
@@ -95,8 +101,14 @@ export class JobFollower {
     return null;
   }
 
-  /** Stops waiting and cancels the job on the server. Does nothing when none is followed. */
+  /**
+   * Stops waiting and cancels the job on the server, with those whose cancel had no answer. Does nothing when there is
+   * no such job.
+   */
   cancel(): void {
+    const again = [...this.notCancelled];
+    this.notCancelled.clear();
+    again.forEach((id) => this.cancelOnServer(id));
     const job = this.jobState();
     this.latest += 1;
     this.waitingState.set(false);
@@ -135,6 +147,12 @@ export class JobFollower {
 
   /** A job that ended in the meantime needs no cancel, so a refusal says nothing to the user. */
   private cancelOnServer(id: string): void {
-    this.api.post<unknown>(`/jobs/${encodeURIComponent(id)}/cancel`).subscribe({ error: () => undefined });
+    this.api.post<unknown>(`/jobs/${encodeURIComponent(id)}/cancel`).subscribe({
+      error: (failure: unknown) => {
+        if (toApiError(failure).code === 'NETWORK') {
+          this.notCancelled.add(id);
+        }
+      },
+    });
   }
 }

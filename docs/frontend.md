@@ -1676,7 +1676,8 @@ Written in P31.7 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)), 
   up to 2,000 characters and **Proponi il mondo**. It queues `POST /lore/drafts` in the language of the interface, says
   the place in the queue and then **Il modello sta scrivendo…**, and **Ferma** cancels the job, as leaving does.
   `JobFollower` (`core/jobs/job-follower.ts`) reads the job every second; up to four reads in a row without an answer do
-  not end the wait, so a phone may be locked meanwhile.
+  not end the wait, so a phone may be locked meanwhile. When the wait ends without the result, the job is cancelled, so
+  that it does not hold back the next one. A cancel that gets no answer is sent again with the next request.
 - **The proposal** fills **Nome** and **Descrizione**, unless the user wrote them, and its entries stand below them
   (`entry-proposals.ts`, `lyr-entry-proposals`): **Titolo**, **Contenuto**, **Parole chiave** and **Togli** for each,
   then **Aggiungi una voce** and **Scarta la proposta**, which brings the question back with its text. A line counts the
