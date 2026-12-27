@@ -16,6 +16,7 @@ from sqlalchemy import Engine, text
 from lyrveil.domain.identifiers import new_id
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.main import create_app
+from lyrveil.persistence.conversations import remove_member
 from lyrveil.persistence.lore import reply_books
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.settings import Settings
@@ -407,6 +408,19 @@ def test_the_books_of_a_group_are_those_that_each_character_reads(client: TestCl
             if item["read"] and any(reason["character_id"] in (None, member) for reason in item["reasons"])
         }
         assert shown == books_of_a_reply(member)
+
+    # A character that left takes along the worlds that it alone brought (ADR 0120).
+    write(engine, lambda connection: remove_member(connection, group, chiara))
+    left = books_of(client, group)
+    assert [(item["name"], [reason["character_name"] for reason in item["reasons"]]) for item in left] == [
+        ("Aldara", [None]),
+        ("Cenere", ["Dario"]),
+        ("Dorsale", ["Dario"]),
+        ("Dario", ["Dario"]),
+    ]
+    for world, chats in ((aldara, [group]), (brume, []), (cenere, [group])):
+        rows = client.get(f"{API}/conversations", params={"world_id": world}).json()["items"]
+        assert [row["id"] for row in rows] == chats
 
 
 def test_a_conversation_copies_its_scenarios_links_and_later_scenario_changes_do_not_reach_it(
