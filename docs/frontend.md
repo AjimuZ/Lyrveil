@@ -1687,8 +1687,11 @@ Written in P31.7 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)), 
   entries of a world, not of an own book. It asks and shows in the same way, and **Salva N voci** saves all of them or
   none.
 - The limits are checked before the request, as in the entry form. The server numbers the entry that it refuses
-  (`Voce 2: …`), and the reason shows on that entry, at the field that it names. The focus goes to the first thing that
-  is wrong, and to the proposal when it arrives, unless the user is writing elsewhere.
+  (`Voce 2: …`), and the reason shows on that entry, at the field that it names, until the next save. In the entry form
+  too it stays there while the user corrects a refused keyword. The focus goes to the first thing that is wrong, and to
+  the proposal when it arrives, unless the user is writing elsewhere.
+- While a save runs, the proposal cannot be changed or discarded, nor the form of the world closed: what is on show is
+  what the server gets.
 - Nothing of a proposal is stored in the browser. Leaving the screen, **Annulla** or a reload asks first while one is on
   show (`leave-guard.ts`, `core/shell/unload-warning.ts`). A phone may close the page without the question.
 - Tests: T-LOR-16 in the specs of these parts, `worlds-screen.spec.ts`, `book-editor.spec.ts`, `world-screen.spec.ts`

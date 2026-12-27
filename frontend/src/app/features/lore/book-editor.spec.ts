@@ -248,6 +248,11 @@ describe('BookEditor', () => {
     button('Salva 2 voci').click();
     fixture.detectChanges();
     expect(button('Salva 2 voci').disabled).toBe(true);
+    // What is on its way cannot be dropped or changed.
+    button('Scarta la proposta').click();
+    fixture.detectChanges();
+    expect(proposed()).toBe(2);
+    expect(root.querySelector('#proposal-0-content')?.matches(':disabled')).toBe(true);
     const post = backend.expectOne('/api/v1/lore/books/w1/entries/batch');
     expect(post.request.body).toEqual({
       entries: [
@@ -286,6 +291,7 @@ describe('BookEditor', () => {
 
     await refuse('Un libro può avere al massimo 500 voci.', { status: 409, statusText: 'Conflict' });
     expect(text('lyr-more-entries [role="alert"]')).toBe('Un libro può avere al massimo 500 voci.');
+    expect(document.activeElement).toBe(nth('lyr-more-entries [role="alert"]', 0));
     expect(proposed()).toBe(2);
 
     button('Scarta la proposta').click();

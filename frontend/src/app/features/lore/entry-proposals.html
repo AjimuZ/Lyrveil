@@ -7,7 +7,7 @@
   @for (entry of entries(); track entry.id) {
     @let shown = errors()[$index] ?? {};
     @let id = 'proposal-' + entry.id;
-    <fieldset class="entry" data-testid="proposed-entry">
+    <fieldset class="entry" data-testid="proposed-entry" [disabled]="busy()">
       <legend class="legend">{{ 'story.entry' | t: { number: $index + 1 } }}</legend>
       @if (shown.card; as message) {
         <p class="ob-field__error" role="alert" tabindex="-1" data-refused>{{ message }}</p>
@@ -77,9 +77,13 @@
 
   <div class="actions">
     @if (entries().length < limits.entriesPerSave) {
-      <button type="button" class="ob-btn ob-btn--secondary add" (click)="add()">{{ 'story.entry.add' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--secondary add" [disabled]="busy()" (click)="add()">
+        {{ 'story.entry.add' | t }}
+      </button>
     }
-    <button type="button" class="ob-btn ob-btn--ghost" (click)="discarded.emit()">{{ 'story.discard' | t }}</button>
+    <button type="button" class="ob-btn ob-btn--ghost" [disabled]="busy()" (click)="discarded.emit()">
+      {{ 'story.discard' | t }}
+    </button>
     <ng-content />
   </div>
 </section>

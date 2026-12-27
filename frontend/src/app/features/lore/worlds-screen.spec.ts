@@ -201,6 +201,8 @@ describe('WorldsScreen', () => {
       token_budget: null,
       entries: [PROPOSAL.entries[0], { ...PROPOSAL.entries[1], keys: ['faro', 'lanterna'] }],
     });
+    // What is on its way cannot be dropped or changed.
+    expect(root.querySelectorAll('form :is(input, textarea, button):not(:disabled)')).toHaveLength(0);
     post.flush(world('n', { name: 'Aldara la grigia', entry_count: 2 }));
     await vi.waitFor(() => backend.expectOne(isList).flush({ items: [] }));
     await settle();

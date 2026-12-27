@@ -129,6 +129,10 @@ describe('EntryForm', () => {
     fixture.detectChanges();
     expect(text('#entry-secondary-error')).toContain('«mare»');
     expect(root.querySelector('.error')).toBeNull();
+    // The reason stays there while the user corrects the word.
+    type('entry-secondary', 'mar');
+    expect(text('#entry-secondary-error')).toContain('«mare»');
+    expect(root.querySelector('.error')).toBeNull();
 
     fixture.componentRef.setInput('error', new ApiError('CONFLICT', 409, 'Il libro ha già 500 voci.'));
     fixture.detectChanges();

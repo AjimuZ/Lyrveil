@@ -1,5 +1,15 @@
 // The form that creates or edits one lore entry, shared by a world's editor and a character's own book.
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { ApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
@@ -87,14 +97,20 @@ export class EntryForm implements OnInit {
     return found;
   });
 
-  /** The field the server's refusal names, or null when it names none. */
-  private readonly serverField = computed<EntryField | null>(() =>
-    entryFieldOf(this.error()?.detail ?? null, {
-      keys: parseKeys(this.keys()),
-      secondary_keys: parseKeys(this.secondaryKeys()),
-      exclude_keys: parseKeys(this.excludeKeys()),
-    }),
-  );
+  /**
+   * The field the server's refusal names, or null when it names none. A refusal may name a keyword, so the field is found
+   * when it arrives: the reason stays there while the user corrects the keyword.
+   */
+  private readonly serverField = computed<EntryField | null>(() => {
+    const detail = this.error()?.detail ?? null;
+    return untracked(() =>
+      entryFieldOf(detail, {
+        keys: parseKeys(this.keys()),
+        secondary_keys: parseKeys(this.secondaryKeys()),
+        exclude_keys: parseKeys(this.excludeKeys()),
+      }),
+    );
+  });
 
   /** The text to show next to each field that has a problem. */
   protected readonly errors = computed(() => {

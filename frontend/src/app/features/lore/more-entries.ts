@@ -19,7 +19,7 @@ import { Announcer } from '../../core/shell/announcer';
 import { warnBeforeUnload } from '../../core/shell/unload-warning';
 import { ObIcon } from '../../shared/ui/icon';
 import { BookEditorStore } from './book-editor-store';
-import { EntryProposals } from './entry-proposals';
+import { EntryProposals, PROBLEM } from './entry-proposals';
 import {
   EntriesProposal,
   LoreEntry,
@@ -49,6 +49,7 @@ export class MoreEntries {
   private readonly translator = inject(Translator);
   private readonly announcer = inject(Announcer);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly summary = viewChild.required<ElementRef<HTMLElement>>('summary');
   private readonly writer = viewChild(StoryWriter);
   private readonly proposals = viewChild(EntryProposals);
@@ -112,14 +113,14 @@ export class MoreEntries {
     this.attempted.set(true);
     const entries = this.entries();
     if (entries.some((entry) => Object.keys(proposedErrors(entry)).length > 0)) {
-      this.proposals()?.focusProblem();
+      this.focusProblem();
       return;
     }
     this.saving.set(true);
     try {
       const saved = await this.store.saveEntries(entries.map(entryTexts));
       if (saved === null) {
-        this.proposals()?.focusProblem();
+        this.focusProblem();
         return;
       }
       this.drop();
@@ -132,6 +133,11 @@ export class MoreEntries {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** Moves the focus to what kept the entries from being saved: nothing holds it since the save disabled the button. */
+  private focusProblem(): void {
+    this.afterRender(() => this.host.nativeElement.querySelector<HTMLElement>(PROBLEM)?.focus());
   }
 
   private afterRender(work: () => void): void {

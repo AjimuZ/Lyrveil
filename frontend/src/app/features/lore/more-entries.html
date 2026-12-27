@@ -8,6 +8,7 @@
         [(entries)]="entries"
         [leftOut]="proposed.left_out"
         [attempted]="attempted()"
+        [busy]="saving()"
         [error]="store.proposalError()"
         (discarded)="discard()"
       >
@@ -22,7 +23,7 @@
       </lyr-entry-proposals>
       @if (store.proposalError(); as failure) {
         @if (!placed()) {
-          <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+          <p class="error" role="alert" tabindex="-1" data-refused>{{ failure.detail ?? (failure.textKey | t) }}</p>
         }
       }
     } @else {

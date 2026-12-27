@@ -41,8 +41,9 @@ type CardErrors = Partial<Record<Field | 'card', string>>;
 /**
  * Shows the proposed entries, each with **Titolo**, **Contenuto**, **Parole chiave** and **Togli**, and lets the user add
  * one. Saving is the parent's work: it puts its button in the content of this element, says with `attempted` that a save
- * was tried, and passes the refusal of the server, which names an entry by its number. The refusal stays on that entry
- * when others are removed. After a save that did not go through the parent calls `focusProblem`.
+ * was tried and with `busy` that one runs, when nothing here can be changed, and passes the refusal of the server, which
+ * names an entry by its number. The refusal stays on that entry when others are removed, and at the field that it names
+ * while the user corrects it. After a save that did not go through the parent moves the focus to the first `PROBLEM`.
  */
 @Component({
   selector: 'lyr-entry-proposals',
@@ -57,10 +58,13 @@ export class EntryProposals {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
+  /** The id of the entry that the user added last. Ids go down from 0, away from those of a proposal, and never again. */
+  private lastAdded = 0;
 
   readonly entries = model.required<readonly ProposedEntry[]>();
   readonly leftOut = input.required<EntriesProposal['left_out']>();
   readonly attempted = input.required<boolean>();
+  readonly busy = input.required<boolean>();
   /** The refusal of the last save, or null. */
   readonly error = input.required<ApiError | null>();
   readonly discarded = output();
@@ -80,11 +84,17 @@ export class EntryProposals {
     ];
   });
 
-  /** The entry that the server refused, found when the refusal arrives, with the detail of the refusal. */
-  private readonly refused = linkedSignal(() => {
+  /** The entry that the server refused and the place of the reason in its card, both found when the refusal arrives. */
+  private readonly refused = linkedSignal<{ id: number; place: keyof CardErrors; detail: string } | null>(() => {
     const refusal = entryRefusal(this.error()?.detail ?? null);
     const entry = refusal === null ? undefined : untracked(this.entries)[refusal.index];
-    return refusal === null || entry === undefined ? null : { id: entry.id, detail: refusal.detail };
+    if (refusal === null || entry === undefined) {
+      return null;
+    }
+    const lists = { keys: parseKeys(entry.keys), secondary_keys: [], exclude_keys: [] };
+    const named = entryFieldOf(refusal.detail, lists);
+    const place = named === 'title' || named === 'content' || named === 'keys' ? named : 'card';
+    return { id: entry.id, place, detail: refusal.detail };
   });
 
   /** What is wrong with each entry, in their order. */
@@ -99,17 +109,12 @@ export class EntryProposals {
     }
   }
 
-  /** Moves the focus to the first thing that kept the entries from being saved, if it is in one of them. */
-  focusProblem(): void {
-    this.focusAfterRender(() => this.host.nativeElement.querySelector<HTMLElement>(PROBLEM));
-  }
-
   protected change(id: number, changed: Partial<Record<Field, string>>): void {
     this.entries.update((entries) => entries.map((entry) => (entry.id === id ? { ...entry, ...changed } : entry)));
   }
 
   protected add(): void {
-    const id = Math.max(-1, ...this.entries().map((entry) => entry.id)) + 1;
+    const id = --this.lastAdded;
     this.entries.update((entries) => [...entries, { id, title: '', content: '', keys: '' }]);
     this.focusAfterRender(() => this.host.nativeElement.querySelector<HTMLElement>(`#proposal-${id}-title`));
   }
@@ -136,10 +141,7 @@ export class EntryProposals {
     }
     const refused = this.refused();
     if (refused?.id === entry.id) {
-      const lists = { keys: parseKeys(entry.keys), secondary_keys: [], exclude_keys: [] };
-      const named = entryFieldOf(refused.detail, lists);
-      const field = named === 'title' || named === 'content' || named === 'keys' ? named : 'card';
-      shown[field] ??= refused.detail;
+      shown[refused.place] ??= refused.detail;
     }
     return shown;
   }

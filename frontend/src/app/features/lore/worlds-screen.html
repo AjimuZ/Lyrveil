@@ -99,6 +99,7 @@
             autocomplete="off"
             [attr.maxlength]="limits.name"
             [value]="name()"
+            [disabled]="busy()"
             [attr.aria-invalid]="(attempted() && !nameValid()) || serverField() === 'name'"
             [attr.aria-describedby]="(attempted() && !nameValid()) || serverField() === 'name' ? 'world-name-error' : null"
             (input)="name.set(valueOf($event))"
@@ -118,6 +119,7 @@
             rows="3"
             [attr.maxlength]="limits.description"
             [value]="description()"
+            [disabled]="busy()"
             [attr.aria-invalid]="descriptionWrong"
             [attr.aria-describedby]="
               descriptionWrong ? 'world-description-error' : descriptionLeftOut() ? 'world-description-left-out' : null
@@ -137,12 +139,15 @@
             [(entries)]="entries"
             [leftOut]="proposed.left_out"
             [attempted]="attempted()"
+            [busy]="busy()"
             [error]="store.actionError()"
             (discarded)="discard()"
           />
         }
         <div class="form-actions">
-          <button type="button" class="ob-btn ob-btn--ghost" (click)="cancel()">{{ 'worlds.cancel' | t }}</button>
+          <button type="button" class="ob-btn ob-btn--ghost" [disabled]="busy()" (click)="cancel()">
+            {{ 'worlds.cancel' | t }}
+          </button>
           <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'worlds.create' | t }}</button>
         </div>
       </form>

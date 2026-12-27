@@ -2,7 +2,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ApiError } from '../../core/api/api-error';
-import { EntryProposals } from './entry-proposals';
+import { EntryProposals, PROBLEM } from './entry-proposals';
 import { LORE_LIMITS, ProposedEntry } from './lore.model';
 
 const ENTRIES: readonly ProposedEntry[] = [
@@ -19,6 +19,7 @@ describe('EntryProposals', () => {
   const cards = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-testid="proposed-entry"]')];
   const named = (label: string): HTMLButtonElement | undefined =>
     [...root.querySelectorAll('button')].find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === label);
+  const problem = (): HTMLElement | null => root.querySelector<HTMLElement>(PROBLEM);
   const title = (): string | undefined => root.querySelector('#proposals-title')?.textContent?.trim();
 
   function show(inputs: Record<string, unknown>): void {
@@ -49,7 +50,13 @@ describe('EntryProposals', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(EntryProposals);
     root = fixture.nativeElement as HTMLElement;
-    show({ entries: ENTRIES, leftOut: { blocked: 1, repeated: 0, unusable: 1, keys: 1 }, attempted: false, error: null });
+    show({
+      entries: ENTRIES,
+      leftOut: { blocked: 1, repeated: 0, unusable: 1, keys: 1 },
+      attempted: false,
+      busy: false,
+      error: null,
+    });
   });
 
   it('shows every entry in fields of its own, says how many were left out and takes the corrections', () => {
@@ -82,13 +89,21 @@ describe('EntryProposals', () => {
     expect(document.activeElement?.id).toBe('proposals-title');
 
     press('Aggiungi una voce');
-    expect(entries()).toEqual([{ id: 0, title: '', content: '', keys: '' }]);
-    expect(document.activeElement?.id).toBe('proposal-0-title');
+    expect(entries()).toEqual([{ id: -1, title: '', content: '', keys: '' }]);
+    expect(document.activeElement?.id).toBe('proposal--1-title');
     // Without a keyword the entry says when it is read.
-    expect(root.querySelector('#proposal-0-keys-hint')).not.toBeNull();
-    type('proposal-0-keys', 'faro');
-    expect(root.querySelector('#proposal-0-keys-hint')).toBeNull();
-    expect(root.querySelector('#proposal-0-keys')?.hasAttribute('aria-describedby')).toBe(false);
+    expect(root.querySelector('#proposal--1-keys-hint')).not.toBeNull();
+    type('proposal--1-keys', 'faro');
+    expect(root.querySelector('#proposal--1-keys-hint')).toBeNull();
+    expect(root.querySelector('#proposal--1-keys')?.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('lets nothing be changed while a save runs', () => {
+    const open = (): number => root.querySelectorAll(':is(input, textarea, button):not(:disabled)').length;
+    show({ busy: true });
+    expect(open()).toBe(0);
+    show({ busy: false });
+    expect(open()).toBe(root.querySelectorAll('input, textarea, button').length);
   });
 
   it('takes no more entries than one save does', () => {
@@ -106,9 +121,7 @@ describe('EntryProposals', () => {
     expect(root.querySelector('#proposal-1-content-error')?.textContent).toBe('Il contenuto non può essere vuoto.');
     expect(root.querySelector('#proposal-2-keys-error')?.textContent).toBe('Ogni parola può avere al massimo 60 caratteri.');
     expect(root.querySelectorAll('[aria-invalid="true"]')).toHaveLength(2);
-    fixture.componentInstance.focusProblem();
-    fixture.detectChanges();
-    expect(document.activeElement?.id).toBe('proposal-1-content');
+    expect(problem()?.id).toBe('proposal-1-content');
   });
 
   it('keeps a refusal of the server on the entry that it numbers, also when others go', () => {
@@ -125,8 +138,29 @@ describe('EntryProposals', () => {
     expect(cards()).toHaveLength(3);
     const alert = cards()[2]?.querySelector('[role="alert"]');
     expect(alert?.textContent).toBe('Qualcosa non va.');
-    fixture.componentInstance.focusProblem();
-    fixture.detectChanges();
-    expect(document.activeElement).toBe(alert);
+    expect(problem()).toBe(alert);
+  });
+
+  it('does not show the refusal of an entry that was removed on the next one that is added', () => {
+    show({ attempted: true, error: refusal(3, 'Qualcosa non va.') });
+    press('Togli la voce 3');
+    press('Aggiungi una voce');
+    expect(cards()[2]?.querySelector('[role="alert"]')).toBeNull();
+
+    // The same holds for an entry that the user had added.
+    show({ entries: [...entries()], error: refusal(3, 'Qualcosa non va.') });
+    expect(cards()[2]?.querySelector('[role="alert"]')).not.toBeNull();
+    press('Togli la voce 3');
+    press('Aggiungi una voce');
+    expect(cards()[2]?.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('keeps the reason at the keywords while the refused one is corrected', () => {
+    show({ attempted: true, error: refusal(1, 'La parola chiave «moli» non ha parole utili.') });
+    expect(root.querySelector('#proposal-0-keys-error')?.textContent).toContain('«moli»');
+    type('proposal-0-keys', 'porto, mol');
+    expect(root.querySelector('#proposal-0-keys-error')?.textContent).toContain('«moli»');
+    expect(root.querySelector('#proposal-0-keys')?.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 });
