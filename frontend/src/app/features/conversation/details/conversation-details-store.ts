@@ -153,11 +153,18 @@ export class ConversationDetailsStore {
     );
   }
 
-  /** The screen opened a chat: a new chat starts on the first section and character, with nothing read yet. */
-  follow(conversationId: string, characterId: string | null): void {
+  /**
+   * The screen opened a chat: a new chat starts on the first section and character, with nothing read yet. `present` holds
+   * the characters that are in a group: a chosen one that is no longer among them gives its place to the first.
+   */
+  follow(conversationId: string, characterId: string | null, present: readonly string[] = []): void {
+    const chosen = this.chosenState();
     if (conversationId !== this.conversationState()) {
       this.sectionState.set('profile');
       this.drawerOpen.set(false);
+      this.chosenState.set(null);
+      this.forget();
+    } else if (chosen !== null && characterId !== null && !present.includes(chosen)) {
       this.chosenState.set(null);
       this.forget();
     }

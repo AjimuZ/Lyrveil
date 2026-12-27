@@ -16,7 +16,7 @@ import { ObIcon } from '../../shared/ui/icon';
 import { StyleChoice } from '../characters/style-choice';
 import { CharacterPicker } from './character-picker';
 import { ChatsStore } from './chats-store';
-import { Character, GrammaticalGender, LANGUAGE_CODES, MAX_MEMBERS, RenderStyle } from './chats.model';
+import { Character, GrammaticalGender, LANGUAGE_CODES, MAX_MEMBERS, RenderStyle, namesOfPersona } from './chats.model';
 
 interface Option<T extends string> {
   readonly value: T;
@@ -110,8 +110,8 @@ export class NewChatDialog {
   /** The names that nobody else in a group can have: the first character's, and the user's, whole and first word. */
   protected readonly takenNames = computed(() => {
     const first = this.characters().find(({ id }) => id === this.characterId())?.first_name ?? '';
-    const yours = this.personas().find(({ id }) => id === this.personaId())?.name.trim() ?? '';
-    return [first, yours, yours.split(/\s+/)[0] ?? ''].filter((name) => name !== '');
+    const persona = this.personas().find(({ id }) => id === this.personaId());
+    return [...(first === '' ? [] : [first]), ...namesOfPersona(persona?.name)];
   });
   /** Who answers a message in the group of this choice, by the server's own rule for its size (ADR 0120). */
   protected readonly whoAnswers = computed<TextKey | null>(() => {

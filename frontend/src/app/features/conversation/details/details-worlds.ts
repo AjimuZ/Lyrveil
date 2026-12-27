@@ -32,8 +32,8 @@ import { ChatBook, ChatBookReason, LoreBook } from '../../lore/lore.model';
  * change that one is its profile. **Collega** adds a link of this chat; in a group it also offers a world that only
  * some of the characters bring, because a link of the chat makes everyone read it.
  *
- * The list is read again after a change here, after `lore.updated` and after a resync. A failed read or change shows
- * the server's reason and keeps the list as it was.
+ * The list is read again after a change here, when `people` changes, after `lore.updated` and after a resync. A failed
+ * read or change shows the server's reason and keeps the list as it was.
  */
 @Component({
   selector: 'lyr-details-worlds',
@@ -52,6 +52,8 @@ export class DetailsWorlds {
   readonly chatId = input.required<string>();
   /** Whether the chat is a group. */
   readonly group = input(false);
+  /** The characters that are in the chat, as one key: each brings the worlds of its profile and its own book. */
+  readonly people = input('');
 
   protected readonly books = signal<readonly ChatBook[]>([]);
   protected readonly worlds = signal<readonly LoreBook[]>([]);
@@ -69,12 +71,17 @@ export class DetailsWorlds {
   });
 
   constructor() {
+    let shown: string | null = null;
     effect(() => {
-      this.chatId();
+      const chat = this.chatId();
+      this.people();
       untracked(() => {
-        this.books.set([]);
-        this.chosen.set('');
-        this.error.set(null);
+        if (chat !== shown) {
+          shown = chat;
+          this.books.set([]);
+          this.chosen.set('');
+          this.error.set(null);
+        }
         void this.load();
       });
     });

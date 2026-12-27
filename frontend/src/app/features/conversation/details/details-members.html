@@ -1,0 +1,153 @@
+@let blocked = busy() || obstacle() !== null;
+<section class="ob-card" aria-labelledby="dtl-members-title" data-testid="details-members">
+  <h3 #title class="ob-card__title" id="dtl-members-title" tabindex="-1">{{ 'conv.menu.people' | t }}</h3>
+
+  @if (refusal(); as text) {
+    @if (!adding() && leaving() === null) {
+      <p class="error" role="alert">{{ text }}</p>
+    }
+  }
+
+  <ul class="list" role="list" aria-labelledby="dtl-members-title">
+    @for (member of members(); track member.character_id) {
+      <li class="item" data-testid="group-member">
+        <ob-avatar [name]="member.first_name" [src]="member.avatar_url" [size]="40" />
+        <div class="text">
+          <a class="name" [routerLink]="['/characters', member.character_id]">{{ member.name }}</a>
+          @if (member.character_id === chat()?.character_id) {
+            <span class="facts">{{ 'conv.details.members.first' | t }}</span>
+          }
+        </div>
+        @if (member.character_id !== chat()?.character_id && members().length > 2) {
+          <button
+            type="button"
+            class="ob-btn ob-btn--secondary ob-btn--sm"
+            [attr.aria-label]="'conv.details.members.removeNamed' | t: { name: member.first_name }"
+            [attr.aria-describedby]="obstacle() === null ? null : 'dtl-members-obstacle'"
+            [attr.aria-disabled]="blocked ? 'true' : null"
+            (click)="ask(member)"
+          >
+            {{ 'conv.details.members.remove' | t }}
+          </button>
+        }
+      </li>
+    }
+    @for (member of returnable(); track member.character_id) {
+      <li class="item" data-testid="group-removed">
+        <div class="text">
+          <span class="name">{{ 'conv.group.removed' | t: { name: member.first_name } }}</span>
+          <span class="facts">{{ 'conv.details.members.undoHint' | t }}</span>
+        </div>
+        <button
+          type="button"
+          class="ob-btn ob-btn--secondary ob-btn--sm"
+          [attr.aria-label]="'conv.details.members.undoNamed' | t: { name: member.first_name }"
+          [attr.aria-describedby]="obstacle() === null ? null : 'dtl-members-obstacle'"
+          [attr.aria-disabled]="blocked ? 'true' : null"
+          (click)="undo(member)"
+        >
+          {{ 'conv.details.members.undo' | t }}
+        </button>
+      </li>
+    }
+  </ul>
+
+  <div class="foot">
+    @if (obstacle(); as reason) {
+      <p class="note" id="dtl-members-obstacle">{{ reason | t }}</p>
+    }
+    @if (members().length === 2) {
+      <p class="note">{{ 'conv.details.members.two' | t }}</p>
+    }
+    @if (room() > 0) {
+      <button
+        type="button"
+        class="ob-btn ob-btn--tonal ob-btn--sm"
+        [attr.aria-describedby]="obstacle() === null ? null : 'dtl-members-obstacle'"
+        [attr.aria-disabled]="blocked ? 'true' : null"
+        (click)="openPicker()"
+      >
+        <ob-icon name="user-plus" [size]="18" />{{ 'conv.details.members.add' | t }}
+      </button>
+    } @else {
+      <p class="note">{{ 'characterPicker.full' | t }}</p>
+    }
+  </div>
+  <p class="ob-sr-only" role="status">{{ done() }}</p>
+</section>
+
+<ob-dialog
+  [label]="'conv.details.members.addTitle' | t"
+  [open]="adding()"
+  [dismissable]="!busy()"
+  (openChange)="pickerChanged($event)"
+>
+  @if (adding()) {
+    <h2 class="title">{{ 'conv.details.members.addTitle' | t }}</h2>
+    @if (loading()) {
+      <p class="info" role="status">{{ 'newChat.loading' | t }}</p>
+    } @else if (offered().length > 0) {
+      <lyr-character-picker
+        idPrefix="dtl-members-add"
+        label="conv.details.members.who"
+        hint="conv.details.members.addHint"
+        [characters]="offered()"
+        [room]="room()"
+        [taken]="taken()"
+        [(value)]="chosen"
+      />
+      @if (chat()?.shares_memory) {
+        <p class="info">{{ 'conv.details.members.addShared' | t }}</p>
+      }
+    } @else if (refusal() === null) {
+      <p class="info">{{ 'conv.details.members.addNone' | t }}</p>
+    }
+    @if (gone()) {
+      <p class="info">{{ 'conv.details.members.addGone' | t }}</p>
+    }
+    @if (refusal(); as text) {
+      <p class="error" role="alert">{{ text }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="pickerChanged(false)">{{ 'newChat.cancel' | t }}</button>
+      <button
+        type="button"
+        class="ob-btn ob-btn--primary"
+        [disabled]="chosen().length === 0"
+        [attr.aria-disabled]="busy() ? 'true' : null"
+        [attr.aria-busy]="busy() ? 'true' : null"
+        (click)="add()"
+      >
+        {{ 'conv.details.members.addConfirm' | t }}
+      </button>
+    </div>
+  }
+</ob-dialog>
+
+<ob-dialog
+  class="question"
+  [label]="leavingTitle()"
+  [open]="leaving() !== null"
+  [dismissable]="!busy()"
+  (openChange)="questionChanged($event)"
+>
+  @if (leaving(); as member) {
+    <h2 class="title">{{ leavingTitle() }}</h2>
+    <p class="info">{{ 'conv.details.members.removeText' | t: { name: member.first_name } }}</p>
+    @if (refusal(); as text) {
+      <p class="error" role="alert">{{ text }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="questionChanged(false)">{{ 'newChat.cancel' | t }}</button>
+      <button
+        type="button"
+        class="ob-btn ob-btn--danger"
+        [attr.aria-disabled]="busy() ? 'true' : null"
+        [attr.aria-busy]="busy() ? 'true' : null"
+        (click)="remove()"
+      >
+        {{ 'conv.details.members.remove' | t }}
+      </button>
+    </div>
+  }
+</ob-dialog>

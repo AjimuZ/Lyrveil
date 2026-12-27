@@ -1,14 +1,22 @@
 // State of one open conversation: its messages, the reply that streams in, sending, stopping, edit, delete, variants
 // and paging.
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { Subscription, firstValueFrom } from 'rxjs';
+import { Observable, Subscription, firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
 import { ChatsStore } from '../chats/chats-store';
-import { ChatMember, ChatVoiceReplies, Conversation, everyoneIn, groupMembers, memberOf } from '../chats/chats.model';
+import {
+  ChatMember,
+  ChatVoiceReplies,
+  Conversation,
+  GroupReplyMode,
+  everyoneIn,
+  groupMembers,
+  memberOf,
+} from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
 import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
@@ -327,6 +335,12 @@ export class ConversationStore {
     const progress = this.imageProgressState();
     return this.messagesState().find((m) => isDrawing(m) && progress[m.id] !== undefined);
   });
+  /**
+   * True while a message of the chat is still to come: a reply, a photo, or the text of a recording. The server does not
+   * change who is in the group until then.
+   */
+  readonly producing = computed(() => this.messagesState().some(isActive));
+
   /** The first reply that waits in the queue. */
   private readonly nextQueued = computed(() => this.messagesState().find((m) => m.status === 'queued' && m.author !== 'user'));
 
@@ -355,6 +369,12 @@ export class ConversationStore {
   /** The character that writes or wrote `message`; the first one for a message of the user. */
   characterOf(message: Message): ShownCharacter {
     return this.character(message.character_id);
+  }
+
+  /** Whether the character that wrote `message` is in the chat now. One that has left writes no other version of it. */
+  authorPresent(message: Message): boolean {
+    const { id } = this.characterOf(message);
+    return this.characters().some((character) => character.id === id);
   }
 
   /** Loads the chat and its newest page, connects the socket and starts following events. Safe to call again. */
@@ -690,6 +710,40 @@ export class ConversationStore {
     }
   }
 
+  /**
+   * Adds a character to the open group (`POST /conversations/{id}/members`), or takes back the removal of one that left
+   * it when nobody has written since (ADR 0120). `conversation` takes the answer. Rejects when the server refuses it,
+   * for the caller to say why beside its control; nothing changes then.
+   */
+  addMember(characterId: string): Promise<void> {
+    return this.saveChange(
+      this.api.post<Conversation>(`/conversations/${this.conversationId}/members`, { character_id: characterId }),
+    );
+  }
+
+  /** Removes a character from the open group (`DELETE /conversations/{id}/members/{characterId}`); as `addMember`. */
+  removeMember(characterId: string): Promise<void> {
+    const member = encodeURIComponent(characterId);
+    return this.saveChange(this.api.delete<Conversation>(`/conversations/${this.conversationId}/members/${member}`));
+  }
+
+  /**
+   * Chooses who answers in the open group a message that calls nobody (`PATCH /conversations/{id}`), null for the rule
+   * that follows how many characters there are. It counts from the next message; otherwise as `addMember`.
+   */
+  setReplyMode(mode: GroupReplyMode | null): Promise<void> {
+    return this.saveChange(
+      this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { group_reply_mode: mode }),
+    );
+  }
+
+  /** Chooses whether the characters of the open group can answer each other, null as in `setReplyMode`. */
+  setCrossReplies(on: boolean | null): Promise<void> {
+    return this.saveChange(
+      this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { group_cross_replies: on }),
+    );
+  }
+
   /** The character stops writing first in the open chat. Resolves false and sets `actionError` on failure. */
   stopProactive(): Promise<boolean> {
     return this.act(() => this.changeProactive({ enabled: false }));
@@ -929,6 +983,15 @@ export class ConversationStore {
 
   private replacePending(entry: PendingSend): void {
     this.pendingState.update((list) => list.map((item) => (item.clientMessageId === entry.clientMessageId ? entry : item)));
+  }
+
+  /** Sends a change of the open chat and shows the answer, unless another chat was opened meanwhile. */
+  private async saveChange(request: Observable<Conversation>): Promise<void> {
+    const ticket = this.generation;
+    const updated = await firstValueFrom(request);
+    if (ticket === this.generation) {
+      this.conversationState.set(updated);
+    }
   }
 
   /** Runs a list action on the open chat and applies `next` to it, or copies the list's failure into `actionError`. */

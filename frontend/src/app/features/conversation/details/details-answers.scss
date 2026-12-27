@@ -1,0 +1,35 @@
+// **Chi risponde** in the Chat tab: two rows of the global list group. The choices are sentences, so the menu takes the
+// whole line under its row, as the one of the voice replies does.
+.wrap {
+  white-space: normal;
+}
+
+.menu {
+  display: flex;
+  margin: 0 var(--ob-sp-4) var(--ob-sp-3);
+}
+
+.error {
+  margin: 0;
+  padding: 0 var(--ob-sp-4) var(--ob-sp-3);
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}
+
+.automatic {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ob-sp-2);
+  padding: 0 var(--ob-sp-4) var(--ob-sp-3);
+
+  > p {
+    flex: 1 1 160px;
+    margin: 0;
+    color: var(--ob-text-muted);
+    font-size: var(--ob-fs-meta);
+    line-height: var(--ob-lh-normal);
+  }
+}

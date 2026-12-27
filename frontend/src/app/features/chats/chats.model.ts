@@ -27,7 +27,14 @@ export interface ChatMember {
   readonly avatar_url: string | null;
   /** Its number in the chat, from 0, which nobody else ever takes. Absent, it is its place among the members. */
   readonly place?: number;
+  /** The number of the last message before it came; 0 (or absent) for one that was there from the start. */
+  readonly joined_seq?: number;
+  /** The number of the last message before it left; null (or absent) while it is there. */
+  readonly left_seq?: number | null;
 }
+
+/** How many characters of a group answer a message that calls nobody: all of them, or two at a time (ADR 0120). */
+export type GroupReplyMode = 'all' | 'some';
 
 /** What the character is doing in a chat: producing text, drawing an image, or waiting in the queue. */
 export type ConversationActivity = 'typing' | 'drawing' | 'queued';
@@ -45,6 +52,14 @@ export interface Conversation {
   readonly members?: readonly ChatMember[];
   /** The characters that left the group, whose messages stay (ADR 0120). Read them through `memberOf`. */
   readonly past_members?: readonly ChatMember[];
+  /** Who answers in the group; null (or absent) in a chat with one character. */
+  readonly group_reply_mode?: GroupReplyMode | null;
+  /** Whether the user chose `group_reply_mode`; otherwise it follows how many characters there are. */
+  readonly group_reply_mode_chosen?: boolean;
+  /** Whether a character answers another one that asks it something; null (or absent) in a chat with one character. */
+  readonly group_cross_replies?: boolean | null;
+  /** As `group_reply_mode_chosen`, for `group_cross_replies`. */
+  readonly group_cross_replies_chosen?: boolean;
   readonly title: string;
   readonly language: string | null;
   readonly effective_language: string;
@@ -123,6 +138,23 @@ export function namesBesideTitle(chat: Conversation): string {
   const members = groupMembers(chat);
   const names = members.length > 0 ? members.map((member) => member.first_name).join(', ') : chat.character_name;
   return names === chat.title ? '' : names;
+}
+
+/** How a group answers while the user has chosen nothing. */
+export interface AutomaticAnswers {
+  readonly mode: GroupReplyMode;
+  readonly cross: boolean;
+}
+
+/** How a group of `size` characters answers by itself: the same rule as the backend's `Conversation` (ADR 0120). */
+export function automaticAnswers(size: number): AutomaticAnswers {
+  return size > 2 ? { mode: 'some', cross: true } : { mode: 'all', cross: false };
+}
+
+/** The names that no character of a group can have because the user has them: the persona's whole name and its first word. */
+export function namesOfPersona(persona: string | null | undefined): readonly string[] {
+  const whole = persona?.trim() ?? '';
+  return whole === '' ? [] : [...new Set([whole, whole.split(/\s+/)[0] ?? whole])];
 }
 
 export interface ConversationList {

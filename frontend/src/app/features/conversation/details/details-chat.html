@@ -1,5 +1,10 @@
 @let chat = conversation.conversation();
 @if (chat !== null) {
+  @if (conversation.group().length > 0) {
+    <lyr-details-members />
+    <lyr-details-answers />
+  }
+
   <ul class="ob-list-group">
     @if (chat.scenario_title) {
       <li>
@@ -61,7 +66,7 @@
     </form>
   </section>
 
-  <lyr-details-worlds [chatId]="chat.id" [group]="conversation.group().length > 0" />
+  <lyr-details-worlds [chatId]="chat.id" [group]="conversation.group().length > 0" [people]="people()" />
 
   <!-- Nobody writes first in a group (ADR 0090). -->
   @if (conversation.group().length === 0) {

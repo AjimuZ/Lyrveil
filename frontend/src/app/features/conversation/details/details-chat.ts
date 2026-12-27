@@ -1,5 +1,6 @@
-// lyr-details-chat: the Chat tab of the details: how the chat was set up, what the character knows of the user, the
-// linked worlds, the shared memory, the spontaneous messages, the debug mode and the chat's own actions.
+// lyr-details-chat: the Chat tab of the details: who is in a group and who answers, how the chat was set up, what the
+// character knows of the user, the linked worlds, the shared memory, the spontaneous messages, the debug mode and the
+// chat's own actions.
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,11 +22,14 @@ import { DeleteChatDialog } from '../../chats/delete-chat-dialog';
 import { PERSONA_LIMITS } from '../../personas/persona.model';
 import { ConversationStore } from '../conversation-store';
 import { DetailsMode } from './conversation-details-store';
+import { DetailsAnswers } from './details-answers';
+import { DetailsMembers } from './details-members';
 import { DetailsProactive } from './details-proactive';
 import { DetailsVoice } from './details-voice';
 import { DetailsWorlds } from './details-worlds';
 
 /**
+ * - In a group **Personaggi del gruppo** (`lyr-details-members`) and **Chi risponde** (`lyr-details-answers`, P33.6).
  * - The setup, fixed when the chat started: **Scenario** (the title of the chat's copy, when it has one), **Lingua
  *   della chat** and **Persona** (a name only: it never changes), with a note that says so.
  * - **Cosa sa di te**: the note of this chat about the user, saved with `PATCH` and applied from the next reply
@@ -47,7 +51,16 @@ import { DetailsWorlds } from './details-worlds';
  */
 @Component({
   selector: 'lyr-details-chat',
-  imports: [TranslatePipe, DeleteChatDialog, DetailsProactive, DetailsVoice, DetailsWorlds, ObIcon],
+  imports: [
+    TranslatePipe,
+    DeleteChatDialog,
+    DetailsAnswers,
+    DetailsMembers,
+    DetailsProactive,
+    DetailsVoice,
+    DetailsWorlds,
+    ObIcon,
+  ],
   templateUrl: './details-chat.html',
   styleUrl: './details-chat.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -78,6 +91,8 @@ export class DetailsChat {
     const code = this.conversation.conversation()?.effective_language ?? '';
     return (LANGUAGE_CODES as readonly string[]).includes(code) ? `language.${code as LanguageCode}` : null;
   });
+  /** The ids of the characters that are in the chat, as one key. */
+  protected readonly people = computed(() => this.conversation.characters().map(({ id }) => id).join(' '));
   private readonly chatId = computed(() => this.conversation.conversation()?.id ?? null);
 
   constructor() {

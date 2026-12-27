@@ -14,7 +14,8 @@ import { Message, imageOriginalUrl } from './conversation.model';
  * `open(imageId)` shows a photo of the chat in the photo viewer, which steps through the photos of the messages loaded
  * so far and no others. Under the photo is the caption that came with it. **Apri in Immagini** opens it in the gallery,
  * where its request and its technical data are. **Rigenera** draws it again as another version of the message, and is
- * there only where the server accepts it: the last message of a chat that is not archived.
+ * there only where the server accepts it: the last message of a chat that is not archived, from a character that is still
+ * in it.
  *
  * A photo that is drawn again leaves its message until the new one is ready, so the viewer closes. The button that opened
  * it is gone too, and `redrawn` tells the screen to place the focus.
@@ -57,6 +58,7 @@ export class ChatPhotos {
       message !== null &&
       !isActive(message) &&
       this.store.messages().at(-1)?.id === message.id &&
+      this.store.authorPresent(message) &&
       this.store.conversation()?.status === 'active'
     );
   });

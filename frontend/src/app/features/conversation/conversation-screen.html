@@ -219,7 +219,7 @@
                     }
 
                     @let alt = store.alternatives();
-                    @if (row.canRegenerate && alt !== null && !editingThis) {
+                    @if (row.canCompare && alt !== null && !editingThis) {
                       <div class="alt" role="group" [attr.aria-label]="alternativeLabel(alt.index, alt.count)">
                         <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.alt.previous' | t" [disabled]="alt.index === 0" (click)="store.stepAlternative(-1)">
                           <ob-icon name="chevron-left" [size]="16" />

@@ -530,6 +530,26 @@ describe('ConversationScreen', () => {
       ]);
     });
 
+    it('asks no other version of who has left, whose versions can still be compared (T-GRP-21)', async () => {
+      const [alba, dario] = (group.members ?? []) as [ChatMember, ChatMember];
+      const chiara: ChatMember = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null };
+      const reply = from('ch2', 'd1', 2, { variant_count: 2, active_variant_id: 'v2' });
+      await open([message('u1', 1, now, { author: 'user' }), reply], {
+        ...group,
+        members: [alba, chiara],
+        past_members: [{ ...dario, left_seq: 2 }],
+      });
+      // `open` answered the versions with an empty list: a change of the message reads them again.
+      receive('message.updated', { message: { ...reply, edited_at: now } });
+      backend.expectOne('/api/v1/messages/d1/variants').flush({
+        items: ['v1', 'v2'].map((id) => ({ id, message_id: 'd1', content: id, status: 'complete' })),
+      });
+      await settle();
+      expect(bubble('d1', '.alt')).not.toBeNull();
+      expect(bubble('d1', 'button[aria-label="Rigenera"], lyr-regenerate-menu')).toBeNull();
+      expect(bubble('d1', 'button[aria-label="Modifica"]')).not.toBeNull();
+    });
+
     it('says who is in the group under a title of its own, until somebody writes (T-GRP-21)', async () => {
       const line = (selector: string): string | undefined =>
         root().querySelector(`lyr-conversation-header ${selector}`)?.textContent?.trim();

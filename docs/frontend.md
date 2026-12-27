@@ -626,7 +626,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     the gallery), **Memoria** (the eight newest active or uncertain memories of the chat, with their kind, a lock when
     locked, and **Apri la memoria**), **Relazione** (the description, the four dimensions in words with gauges, the
     last four applied changes with **Vedi tutti** to the Rapporto tab, and the values under **Valori numerici**) and
-    **Chat** (scenario, language and persona with `data-testid="context-persona"`, the note **Cosa sa di te** with
+    **Chat** (in a group **Personaggi del gruppo** and **Chi risponde**, then scenario, language and persona with
+    `data-testid="context-persona"`, the note **Cosa sa di te** with
     **Salva la nota** and **Nota salvata.**, **Mondi di questa chat**, the **Memoria condivisa** switch, **Messaggi
     spontanei**, **Risposte vocali**, the **Modalità debug** switch, and pin, archive and **Elimina la chat**, which
     opens the confirmation of [Deleting a chat](#1-conversation-list)). Each part loads on its own and says **Non è
@@ -641,7 +642,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     add a link of this chat, and are not there when no world would add anything; in a group they also offer a world
     that one character brings, because a link of the chat makes everyone read it, and a note says that the worlds of a
     profile and the own book are read by that character alone. After a change the focus goes to the title when its
-    control is gone. The list is read again after `lore.updated` and after a resync. Tests: T-LOR-12 in
+    control is gone. The list is read again after `lore.updated`, after a resync and when the characters of a group
+    change. Tests: T-LOR-12 in
     `details-worlds.spec.ts` and `details.spec.mjs`.
   - **Memoria condivisa** (P21.6, `role="switch"`), with the hint "Le chat con lo stesso personaggio e la stessa
     persona che hanno questa opzione attiva usano i ricordi l'una dell'altra. Vale dalla prossima risposta."
@@ -679,7 +681,33 @@ provides its own `ConversationStore` and opens the chat named by the route.
     photos are those of the whole chat, each named after who sent it, and the **Chat** tab is the same for everybody,
     without **Messaggi spontanei**, because nobody writes first in a group. The header's **Altre azioni** has **Profilo
     di ‹nome›** and **Memoria di ‹nome›** for each one. From three characters on (P33.6) it has **Personaggi del
-    gruppo** instead, which opens the details on **Profilo**, where the row of the names is.
+    gruppo** instead, which opens the details on **Profilo**, where the row of the names is. When the character on show
+    is removed, the first one takes its place on the same tab.
+  - **Personaggi del gruppo** (P33.6, `lyr-details-members`, [ADR 0120](decisions/0120-larger-groups.md)), first in the
+    **Chat** tab of a group: who is there, in their order, each name with the way to its profile.
+    - The first one says that it always stays. Every other one has **Rimuovi**, which asks once: the messages and the
+      memories stay, and the removal can be taken back until somebody writes. With two characters there is no
+      **Rimuovi**, and a line says why.
+    - A removal that can still be taken back has a row with **Annulla**. The app knows it from the number of the last
+      message (`left_seq`), so after a message was written and deleted only the server can refuse, and its reason shows.
+    - **Aggiungi personaggi** opens `lyr-character-picker` with the room that is left. It leaves out who is in the group
+      and who left it, and says that these take a new group. The names of all of them and of the persona are taken.
+      Before anybody is added a text says that they read the whole chat, and in a chat that shares its memories a second
+      one says that they bring those of their other chats. The chosen ones are added one after the other
+      (`POST /conversations/{id}/members`); the first that is refused stops the others, which stay chosen.
+    - While a message of the chat is still to come (`ConversationStore.producing`), and in an archived chat, the buttons
+      are off (`aria-disabled`) and a line says why. Every refusal is the server's own sentence, in the open dialog or
+      over the list. What was done is said in a region of the section, because the drawer is a modal dialog and the
+      region of the shell is outside of it.
+    - A message of a character that has left has no **Rigenera**, in the chat and in the photo viewer; its versions can
+      still be compared.
+  - **Chi risponde** (P33.6, `lyr-details-answers`), under it: a menu with the automatic rule, which says what it is for
+    the characters that are there now (**Automatico: tutti**, **Automatico: due alla volta**), **Tutti** and **Due alla
+    volta**, with a line on what the rule in force does. **Possono rispondersi tra loro** is a switch; a line says what
+    its automatic value is and why, or that the user chose it, with **Torna all'automatico**. Both are saved at once
+    with `PATCH /conversations/{id}` (`group_reply_mode`, `group_cross_replies`, null for automatic), and a refused
+    change is put back with the reason under its control. Tests of both: T-GRP-21 in `details-members.spec.ts`,
+    `details-answers.spec.ts`, `details.spec.ts` and `conversation-store.spec.ts`.
   - **Loading:** the parts are read when the details are shown and again after each finished reply; the backend
     publishes no `memory.updated`, so nothing refreshes them while the chat is idle. A drawer that stays mounted while
     closed reads nothing.

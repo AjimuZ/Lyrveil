@@ -847,6 +847,64 @@ describe('ConversationStore', () => {
       expect(store.character(null).name).toBe('Alba');
     });
 
+    it('adds and removes a character, and rejects with the reason of a refusal (T-GRP-21)', async () => {
+      const [alba, dario] = group.members;
+      const chiara = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null };
+      await openWith([from('ch2', 'r1', 1, { status: 'complete' })], null, group);
+      expect(store.producing()).toBe(false);
+
+      const adding = store.addMember('ch3');
+      const add = backend.expectOne('/api/v1/conversations/c1/members');
+      expect([add.request.method, add.request.body]).toEqual(['POST', { character_id: 'ch3' }]);
+      add.flush({ ...group, members: [alba, dario, chiara] });
+      await adding;
+      expect(store.characters().map(({ name }) => name)).toEqual(['Alba', 'Dario', 'Chiara']);
+
+      const removing = store.removeMember('ch2');
+      const remove = backend.expectOne('/api/v1/conversations/c1/members/ch2');
+      expect(remove.request.method).toBe('DELETE');
+      remove.flush({ ...group, members: [alba, chiara], past_members: [{ ...dario, left_seq: 1 }] });
+      await removing;
+      expect(store.characters().map(({ name }) => name)).toEqual(['Alba', 'Chiara']);
+      // Who left is still named, but writes no other version of what it wrote.
+      const written = from('ch2', 'r1', 1);
+      expect([store.characterOf(written).name, store.authorPresent(written)]).toEqual(['Dario', false]);
+      expect(store.authorPresent(from('ch3', 'r2', 2))).toBe(true);
+
+      const refused = store.removeMember('ch1');
+      backend
+        .expectOne('/api/v1/conversations/c1/members/ch1')
+        .flush({ code: 'CONFLICT', detail: 'Resta.' }, { status: 409, statusText: 'Conflict' });
+      await expect(refused).rejects.toMatchObject({ detail: 'Resta.' });
+      expect(store.characters()).toHaveLength(2);
+      expect(store.actionError()).toBeNull();
+    });
+
+    it('chooses how the group answers, and leaves another chat alone (T-GRP-21)', async () => {
+      await openWith([from('ch1', 'r1', 1)], null, group);
+      expect(store.producing()).toBe(true);
+      const isPatch = (request: { method: string }): boolean => request.method === 'PATCH';
+
+      const choosing = store.setReplyMode('some');
+      const mode = backend.expectOne(isPatch);
+      expect([mode.request.url, mode.request.body]).toEqual(['/api/v1/conversations/c1', { group_reply_mode: 'some' }]);
+      mode.flush({ ...group, group_reply_mode: 'some', group_reply_mode_chosen: true });
+      await choosing;
+      expect(store.conversation()?.group_reply_mode).toBe('some');
+
+      const switching = store.setCrossReplies(null);
+      const cross = backend.expectOne(isPatch);
+      expect(cross.request.body).toEqual({ group_cross_replies: null });
+      const opened = store.open('c2');
+      cross.flush(group);
+      await switching;
+      expect(store.conversation()).toBeNull();
+      backend.expectOne('/api/v1/conversations/c2').flush({ ...chat, id: 'c2' });
+      backend.expectOne((request) => request.url === '/api/v1/conversations/c2/messages').flush(page([]));
+      await opened;
+      expect(store.conversation()?.id).toBe('c2');
+    });
+
     it('gives the one character of a chat for every id (T-GRP-21)', async () => {
       expect(store.character('ch1').name).toBe('');
       await openWith([]);

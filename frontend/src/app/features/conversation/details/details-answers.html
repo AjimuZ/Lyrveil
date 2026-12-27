@@ -1,0 +1,63 @@
+<ul class="ob-list-group" data-testid="details-answers">
+  <li>
+    <div class="ob-list-row">
+      <span class="ob-icon-tile ob-icon-tile--blue"><ob-icon name="message-square-more" /></span>
+      <span class="ob-list-row__body">
+        <label class="ob-list-row__label wrap" for="dtl-answers">{{ 'conv.details.answers' | t }}</label>
+        <span class="ob-list-row__sublabel wrap" id="dtl-answers-hint">{{ modeHint() | t }}</span>
+      </span>
+    </div>
+    <span class="ob-select menu">
+      <select
+        id="dtl-answers"
+        aria-describedby="dtl-answers-hint"
+        [attr.aria-disabled]="saving() ? 'true' : null"
+        (change)="chooseMode($event)"
+      >
+        <option [value]="automaticValue" [selected]="choice() === automaticValue">{{ automaticName() | t }}</option>
+        <option value="all" [selected]="choice() === 'all'">{{ 'conv.details.answers.all' | t }}</option>
+        <option value="some" [selected]="choice() === 'some'">{{ 'conv.details.answers.some' | t }}</option>
+      </select>
+      <ob-icon name="chevron-down" [size]="18" />
+    </span>
+    @if (refusalOf('mode'); as text) {
+      <p class="error" role="alert">{{ text }}</p>
+    }
+  </li>
+  <li>
+    <label class="ob-list-row">
+      <span class="ob-icon-tile ob-icon-tile--blue"><ob-icon name="users-round" /></span>
+      <span class="ob-list-row__body">
+        <span class="ob-list-row__label wrap" id="dtl-cross">{{ 'conv.details.cross' | t }}</span>
+        <span class="ob-list-row__sublabel wrap" id="dtl-cross-hint">{{ 'conv.details.crossHint' | t }}</span>
+      </span>
+      <input
+        #crossSwitch
+        class="ob-switch"
+        type="checkbox"
+        role="switch"
+        aria-labelledby="dtl-cross"
+        aria-describedby="dtl-cross-hint dtl-cross-note"
+        [checked]="cross()"
+        [attr.aria-disabled]="saving() ? 'true' : null"
+        (change)="toggleCross($event)"
+      />
+    </label>
+    @if (refusalOf('cross'); as text) {
+      <p class="error" role="alert">{{ text }}</p>
+    }
+    <div class="automatic">
+      <p id="dtl-cross-note">{{ crossNote() | t }}</p>
+      @if (crossChosen()) {
+        <button
+          type="button"
+          class="ob-btn ob-btn--secondary ob-btn--sm"
+          [attr.aria-disabled]="saving() ? 'true' : null"
+          (click)="resetCross()"
+        >
+          {{ 'conv.details.cross.reset' | t }}
+        </button>
+      }
+    </div>
+  </li>
+</ul>

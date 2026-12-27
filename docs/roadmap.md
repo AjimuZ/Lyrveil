@@ -1211,7 +1211,7 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   tests without a database passed; waiting on T-GRP-20 in the `integration` level.
 - [ ] P33.2 Up to six characters: two answer at a time from three, and words such as "ragazzi" call everybody.
   Written: who answers a message or a voice note, and the short identities of block 1 ([Groups](prompting.md#groups));
-  the limit of six, and the choice of who answers in the API alone until P33.6 ([Conversations](api.md#conversations)).
+  the limit of six, and the choice of who answers ([Conversations](api.md#conversations)).
   The tests without a database passed; waiting on T-GRP-13 and T-GRP-14 in the `integration` level.
 - [ ] P33.3 The user makes one character speak, and a character can answer another one, once.
   Written: **Fai parlare** in the API ([Messages](api.md#messages)), with its limit of 12 messages, and the answers
@@ -1220,7 +1220,7 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
 - [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
   Written: what each one reads and remembers ([Memory engine](memory-engine.md#written-in-p334)), the names of who left
   in the prompts, the summaries and the download, and the routes that add and remove
-  ([Conversations](api.md#conversations)), in the API alone until P33.6. The tests without a database passed; waiting on
+  ([Conversations](api.md#conversations)). The tests without a database passed; waiting on
   T-GRP-17 and T-GRP-18 in the `integration` level.
 - [ ] P33.5 A scenario can start a group.
   Written: who writes the opening message, one name for `{{char}}` in every prompt, and who answers first
@@ -1229,7 +1229,8 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
 - [ ] P33.6 The app shows and handles up to six characters.
   Written: their pictures, names and colours in the list, in the header and in the chat, also of who has left
   ([Conversation](frontend.md#2-conversation)); up to six characters for a new chat, with who will answer
-  ([Personas](frontend.md#12-personas)). Waiting on T-GRP-21 in the `unit` level.
+  ([Personas](frontend.md#12-personas)); who is added and removed, and who answers, in the **Chat** tab of the details
+  ([Conversation](frontend.md#2-conversation)). Waiting on T-GRP-21 in the `unit` level.
 - [ ] P33.7 The owner's PC: three voices kept apart (T-QLT-11), the time of a round and the memory jobs of a group of six.
 
 Exit: T-GRP-13 to T-GRP-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a group of three

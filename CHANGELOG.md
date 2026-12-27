@@ -17,6 +17,11 @@ still not run.
 
 ### Added
 
+- Change who is in a group, and who answers (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)). In the details of
+  the chat, under **Chat**, **Personaggi del gruppo** adds characters and removes them, after telling you what they
+  will read and remember, and takes a removal back until somebody writes. **Chi risponde** lets everybody answer or two
+  at a time, and **Possono rispondersi tra loro** lets a character answer another one. Both are automatic until you
+  choose. Written, not yet run.
 - Start a group with up to six characters (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)). In **Nuova
   conversazione** you tick the others under **Insieme a**, where a long list has a search, and a line says who will
   answer you. A name that is already in the chat, yours included, is not offered. Written, not yet run.
@@ -41,8 +46,7 @@ still not run.
 - Add a character to a group, or remove one (P33.4, [ADR 0120](docs/decisions/0120-larger-groups.md)). Who comes later
   has read the chat, but remembers only what is written from then on, also when you correct an older message. Who leaves
   reads nothing more; its messages and its memories stay. You can take a removal back until somebody writes, and the
-  character that the chat started with always stays. For now only the API does it: the app follows. Written, not yet
-  run.
+  character that the chat started with always stays. Written, not yet run.
 - Sound effects (P34, [ADR 0121](docs/decisions/0121-sound-effects.md)). In the open chat a short sound says that your
   message left, that a reply or a photo is there, or that something went wrong. A message in another chat has its own
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
@@ -69,8 +73,7 @@ still not run.
   it. **Nuova conversazione** finds it already chosen, and there you can change it. Written, not yet run.
 - In a group a character can answer another one (P33.3, [ADR 0120](docs/decisions/0120-larger-groups.md)): when a reply
   asks somebody else something by name, that one answers, once for each message of yours. It happens by itself from
-  three characters on. With two it is off, and for now only the API turns it on or off: the app follows. Written, not
-  yet run.
+  three characters on. With two it is off until you turn it on in the details of the chat. Written, not yet run.
 - Make one character of a group write without sending a message (P33.3,
   [ADR 0120](docs/decisions/0120-larger-groups.md)): it goes on from what the others have just said. At most 12 messages
   of characters follow each of yours. For now only the API does it: the button in the app follows. Written, not yet run.
@@ -80,6 +83,8 @@ still not run.
   the app follows. Written, not yet run.
 - **Scenari** shows the name of the character and yours where a scenario has `{{char}}` and `{{user}}`, and the form
   says what the two mean. Written, not yet run.
+  "ragazzi", "ciao a tutti" or "hi everyone" and everybody does, by voice too. The details of the chat change who
+  answers. Written, not yet run.
 - Start a new character from a character card made for another chat application (P32, [ADR
   0119](docs/decisions/0119-a-character-that-starts-from-a-character-card.md)). In **Nuovo personaggio**, **Parti da una
   character card** reads its PNG or JSON file and shows the text, which you can correct; **Importa un personaggio**

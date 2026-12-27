@@ -40,7 +40,7 @@ import { ChatFindStore } from './chat-find-store';
 import { ChatPhotos } from './chat-photos';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
-import { ConversationStore, isActive, isDrawing } from './conversation-store';
+import { ConversationStore, isActive, isDrawing, isPhoto } from './conversation-store';
 import { MAX_MESSAGE_CHARS, Message, imageThumbnailUrl } from './conversation.model';
 import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
 import { ConversationDetails } from './details/conversation-details';
@@ -141,6 +141,8 @@ export interface MessageRow {
   readonly afterImage: boolean;
   readonly canEdit: boolean;
   readonly canDelete: boolean;
+  /** The last message, a finished text of a character: its other versions can be shown, also when that one has left. */
+  readonly canCompare: boolean;
   readonly canRegenerate: boolean;
   /** A finished text of the character: **Perché questa risposta** can say which memories it had. */
   readonly canExplain: boolean;
@@ -391,6 +393,8 @@ export class ConversationScreen {
       const recording = isRecording(message);
       const waiting = active && text === '' && !recording;
       const noText = lacksTranscript(message) ? noTranscriptReason(message) : null;
+      // An image is regenerated from the photo viewer (`lyr-chat-photos`); the text route does not apply to it.
+      const newestText = latestReply?.id === message.id && !active && !isPhoto(message);
       rows.push({
         kind: 'message',
         key: message.id,
@@ -405,8 +409,8 @@ export class ConversationScreen {
         // A recording without a text has none to correct: it is typed, which is another request (`saveEdit`).
         canEdit: message.author !== 'system' && !active && noText === null,
         canDelete: !active || recording,
-        // An image is regenerated from the photo viewer (`lyr-chat-photos`); the text route does not apply to it.
-        canRegenerate: latestReply?.id === message.id && !active && message.kind !== 'image' && message.kind !== 'mixed',
+        canCompare: newestText,
+        canRegenerate: newestText && this.store.authorPresent(message),
         canExplain: message.author === 'character' && message.kind === 'text' && !active && message.status !== 'failed',
         canRemember: message.author !== 'system' && !active && message.status !== 'failed' && message.content.trim() !== '',
         canListen: this.speech.offeredOn(message),
@@ -733,7 +737,8 @@ export class ConversationScreen {
       const conversation = this.store.conversation();
       // Until the new chat has loaded, the store still holds the previous one, whose character is not this chat's.
       const character = conversation?.id === id ? conversation.character_id : null;
-      untracked(() => this.details.follow(id, character));
+      const present = this.store.group().map((member) => member.character_id);
+      untracked(() => this.details.follow(id, character, present));
     });
     this.router.events
       .pipe(

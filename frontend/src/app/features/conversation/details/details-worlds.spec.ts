@@ -205,6 +205,13 @@ describe('DetailsWorlds (T-LOR-12)', () => {
     expect(root.querySelector('[role="alert"]')).not.toBeNull();
     expect(rows().map(named)).toEqual(['Aldara']);
 
+    // Who leaves a group takes its books away: the list is read again, and stays until the answer is there (T-GRP-21).
+    fixture.componentRef.setInput('people', 'c1');
+    fixture.detectChanges();
+    expect(rows().map(named)).toEqual(['Aldara']);
+    await answer([book('w2', 'Brume', [OF_CHAT])], [ALDARA, BRUME]);
+    expect(rows().map(named)).toEqual(['Brume']);
+
     fixture.componentRef.setInput('chatId', 'k2');
     fixture.detectChanges();
     expect(rows()).toHaveLength(0);

@@ -9,7 +9,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideApi } from '../../../core/api/providers';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../../core/realtime/events-socket';
-import { Conversation } from '../../chats/chats.model';
+import { ChatMember, Conversation } from '../../chats/chats.model';
 import { ConversationScreen } from '../conversation-screen';
 import { ConversationDetailsStore } from './conversation-details-store';
 
@@ -325,8 +325,8 @@ describe('ConversationDetailsStore', () => {
     setup(1440);
     const first = store.load();
     store.choose('ch2');
-    // The chat tells its first character again whenever it changes, and the choice stays.
-    store.follow('c1', 'ch1');
+    // The chat tells its characters again whenever it changes, and the choice stays while that one is there.
+    store.follow('c1', 'ch1', ['ch1', 'ch2']);
     expect([store.characterId(), store.subject()]).toEqual(['ch2', 'c1:ch2']);
     for (const request of backend.match(() => true)) {
       answer(request);
@@ -351,6 +351,20 @@ describe('ConversationDetailsStore', () => {
 
     store.follow('c2', 'ch3');
     expect(store.characterId()).toBe('ch3');
+  });
+
+  it('is about the first character again once the chosen one has left the group (T-GRP-21)', () => {
+    setup(1440);
+    store.select('memory');
+    store.choose('ch2');
+    // While the same chat is read again nobody is known to be in it, which says nothing about the choice.
+    store.follow('c1', null);
+    store.follow('c1', 'ch1', ['ch1', 'ch2', 'ch3']);
+    expect(store.characterId()).toBe('ch2');
+
+    store.follow('c1', 'ch1', ['ch1', 'ch3']);
+    expect([store.characterId(), store.section()]).toEqual(['ch1', 'memory']);
+    expect(store.character().loading).toBe(true);
   });
 
   it('drops the answers of a chat that is no longer open', async () => {
@@ -468,9 +482,45 @@ describe('details in the conversation screen', () => {
     await flushAll();
     expect(aside.querySelector('[data-testid="context-persona"]')?.textContent?.trim()).toBe('Ben');
     expect(aside.querySelector('[data-testid="details-proactive"]')).toBeNull();
+    expect(aside.querySelectorAll('[data-testid="group-member"]')).toHaveLength(2);
+    expect(aside.querySelector('[data-testid="details-answers"]')).not.toBeNull();
 
     const menu = Array.from(root().querySelectorAll('#conversation-menu a')).map((item) => item.textContent?.trim());
     expect(menu).toEqual(['Profilo di Alba', 'Memoria di Alba', 'Profilo di Dario', 'Memoria di Dario']);
+  });
+
+  it('shows who is still there, and their books, once the character on show was removed (T-GRP-21)', async () => {
+    const chiara = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null, joined_seq: 0 };
+    const [alba, dario] = (group.members ?? []) as [ChatMember, ChatMember];
+    opened = { ...group, title: 'Alba, Dario, Chiara', members: [alba, dario, chiara] };
+    await open(1440, '/chats/c1');
+    const aside = root().querySelector('aside#context-panel') as HTMLElement;
+    const press = async (name: string, within: ParentNode = aside): Promise<void> => {
+      Array.from(within.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => (button.getAttribute('aria-label') ?? button.textContent?.trim()) === name)
+        ?.click();
+      await harness.fixture.whenStable();
+    };
+    await press('Dario', aside.querySelector('[aria-label="Di chi sono i dettagli"]') as Element);
+    await press('Chat');
+    await flushAll();
+    expect(aside.querySelector('h2')?.textContent?.trim()).toBe('Dario Conti');
+
+    await press('Rimuovi Dario dal gruppo');
+    await press('Rimuovi', aside.querySelector('lyr-details-members dialog[open]') as Element);
+    opened = { ...group, title: 'Alba, Chiara', members: [alba, chiara], past_members: [{ ...dario, left_seq: 0 }] };
+    backend.expectOne((request) => request.method === 'DELETE').flush(opened);
+    await settle();
+    await harness.fixture.whenStable();
+    const asked = backend.match(() => true).map((request) => {
+      answer(request);
+      return request.request.url;
+    });
+    expect(asked).toContain('/api/v1/characters/ch1');
+    expect(asked).toContain('/api/v1/conversations/c1/lore');
+    await flushAll();
+    expect(aside.querySelector('h2')?.textContent?.trim()).toBe('Alba Neri');
+    expect(aside.querySelector('[data-testid="group-removed"]')?.textContent).toContain('Hai rimosso Dario');
   });
 
   it('is where the menu of a larger group leads, with the focus on one of its characters (T-GRP-21)', async () => {
@@ -531,6 +581,7 @@ describe('details in the conversation screen', () => {
     expect(dialog.querySelector('[data-testid="context-persona"]')?.textContent?.trim()).toBe('Ben');
     expect(dialog.textContent).toContain('Serata film');
     expect(dialog.querySelector('[data-testid="details-proactive"]')?.textContent).toContain('Messaggi spontanei');
+    expect(dialog.querySelector('lyr-details-members, lyr-details-answers')).toBeNull();
 
     dialog.querySelector<HTMLButtonElement>('button[aria-label="Chiudi i dettagli"]')?.click();
     await harness.fixture.whenStable();

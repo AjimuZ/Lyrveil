@@ -1,5 +1,14 @@
-// Who is in a chat, who was in it, and which names stand beside its title.
-import { ChatMember, Conversation, everyoneIn, groupMembers, memberOf, namesBesideTitle } from './chats.model';
+// Who is in a chat, who was in it, how a group answers by itself, and which names stand beside a title or are taken.
+import {
+  ChatMember,
+  Conversation,
+  automaticAnswers,
+  everyoneIn,
+  groupMembers,
+  memberOf,
+  namesBesideTitle,
+  namesOfPersona,
+} from './chats.model';
 
 const member = (id: string, firstName: string, place: number): ChatMember => ({
   character_id: id,
@@ -50,5 +59,18 @@ describe('the characters of a chat (T-GRP-21)', () => {
     expect(namesBesideTitle(chat([ALBA, DARIO, CHIARA], { title: 'Cena di sabato' }))).toBe('Alba, Dario, Chiara');
     expect(namesBesideTitle(chat([ALBA], { title: 'Alba Neri' }))).toBe('');
     expect(namesBesideTitle(chat([ALBA], { title: 'Cena di sabato' }))).toBe('Alba Neri');
+  });
+
+  it('lets everybody answer in a group of two, and two at a time who can answer each other from three on', () => {
+    expect(automaticAnswers(2)).toEqual({ mode: 'all', cross: false });
+    expect([automaticAnswers(3), automaticAnswers(6)]).toEqual([
+      { mode: 'some', cross: true },
+      { mode: 'some', cross: true },
+    ]);
+  });
+
+  it('takes the whole name of the user and its first word', () => {
+    expect(namesOfPersona(' Bea  Riva ')).toEqual(['Bea  Riva', 'Bea']);
+    expect([namesOfPersona('Bea'), namesOfPersona(' '), namesOfPersona(null)]).toEqual([['Bea'], [], []]);
   });
 });
