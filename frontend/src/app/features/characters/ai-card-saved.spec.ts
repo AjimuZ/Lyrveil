@@ -76,9 +76,11 @@ describe('AiCardSaved (T-CHR-30)', () => {
       .flush({ code: 'CONTENT_POLICY_BLOCKED', detail }, { status: 422, statusText: 'Unprocessable Content' });
     await settle();
     expect(said()).toContain(`Lo scenario non è stato salvato. ${detail}`);
+    root.querySelector('button')?.focus();
     root.querySelector('button')?.click();
     await settle();
     expect(root.querySelector('button')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('[role="status"]'));
     backend.expectOne('/api/v1/scenarios').flush({ id: 's1' });
     await settle();
     expect(said()).toContain('Ho salvato anche lo scenario.');

@@ -32,6 +32,9 @@
         </p>
       </div>
     }
+    @if (portraits.state().ownLost) {
+      <p class="note" role="status">{{ 'portrait.ownLost' | t }}</p>
+    }
     @if (outdated()) {
       <p class="note">{{ 'portrait.outdated' | t }}</p>
     } @else if (!ready()) {

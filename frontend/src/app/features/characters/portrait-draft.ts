@@ -34,9 +34,11 @@ export interface DraftPortraits {
   readonly drawn: readonly Portrait[];
   readonly chosen: string | null;
   readonly running: RunningPortrait | null;
+  /** True when the image that the user had chosen went with the page, until another picture is chosen. */
+  readonly ownLost: boolean;
 }
 
-export const NO_PORTRAITS: DraftPortraits = { drawn: [], chosen: null, running: null };
+export const NO_PORTRAITS: DraftPortraits = { drawn: [], chosen: null, running: null, ownLost: false };
 
 /** The job of the portrait being drawn as last read. */
 type Progress = Pick<QueuedJob, 'status' | 'queue_position'> & { readonly stage: string };
@@ -55,8 +57,9 @@ export function portraitLook(model: CreatorModel): string {
  * each has a new seed. The one that ends becomes the chosen one, and the oldest goes when there are more than
  * MAX_PORTRAITS. The server keeps a portrait for 24 hours, and until a character takes it.
  *
- * The user's own image is a file, which the draft in the browser cannot keep: it goes when the page is left. The signals
- * are for the screen and its panel to read; only the methods change them.
+ * The user's own image, or the picture of a card of another application, is a file, which the draft in the browser
+ * cannot keep: it goes when the page is left, and `ownLost` tells so. The signals are for the screen and its panel to
+ * read; only the methods change them.
  */
 @Injectable()
 export class PortraitDraft {
@@ -132,7 +135,12 @@ export class PortraitDraft {
     const drawn = kept.drawn.filter((_, at) => present[at]);
     const chosen = drawn.some((portrait) => portrait.jobId === kept.chosen) ? kept.chosen : null;
     const lost = kept.chosen !== null && chosen === null;
-    this.state.set({ drawn, chosen: lost ? (drawn.at(-1)?.jobId ?? null) : chosen, running: kept.running });
+    this.state.set({
+      drawn,
+      chosen: lost ? (drawn.at(-1)?.jobId ?? null) : chosen,
+      running: kept.running,
+      ownLost: kept.ownLost || kept.chosen === OWN_IMAGE,
+    });
   }
 
   /** Follows the portrait that was being drawn when the page was left, if there is one. Returns as `draw` does. */
@@ -161,7 +169,7 @@ export class PortraitDraft {
    */
   choose(id: string | null): void {
     const here = id === OWN_IMAGE ? this.own() !== null : this.state().drawn.some(({ jobId }) => jobId === id);
-    this.state.update((state) => ({ ...state, chosen: here ? id : null }));
+    this.state.update((state) => ({ ...state, chosen: here ? id : null, ownLost: false }));
   }
 
   /** Takes the user's own image in place of a portrait. A file that the server would refuse leaves things as they are. */
@@ -202,7 +210,7 @@ export class PortraitDraft {
    * here: a picture that is missing is remembered in the store, for the next screen to say so.
    */
   async handOver(character: Character): Promise<void> {
-    const { drawn, chosen, running } = this.state();
+    const { drawn, chosen, running, ownLost } = this.state();
     const own = this.own();
     this.cancel();
     for (const { jobId } of drawn) {
@@ -215,7 +223,7 @@ export class PortraitDraft {
         await this.store.uploadAvatar(character.id, own.file);
       } else if (chosen === null && running !== null) {
         await this.store.generateAvatar(character.id);
-      } else if (chosen !== null && !character.avatar_url) {
+      } else if ((chosen !== null || ownLost) && !character.avatar_url) {
         this.store.rememberMissingPicture(character.id);
       }
     } catch {
@@ -304,6 +312,7 @@ export class PortraitDraft {
       drawn: [...drawn.filter((portrait) => portrait.jobId !== surplus), { jobId, look }],
       chosen: jobId,
       running: null,
+      ownLost: false,
     });
     this.busy.set(false);
     this.progress.set(null);

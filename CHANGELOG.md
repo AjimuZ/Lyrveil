@@ -859,6 +859,8 @@ still not run.
   says `{{user}}` and `{{char}}` (P31.2). Before, the chat showed those words. Messages already there stay as they are.
   Written, not yet run.
 - Saving the form of a scenario no longer removes the persona it was made for (P31.2). Written, not yet run.
+- When you leave or reload the page of a new character, the image that you had chosen for its portrait is lost. The page
+  now says so when you come back, and again after the save. Before, the image went without a word. Written, not yet run.
 - In a group, a second voice message sent while the reply to the first one still waited could also be answered by a
   character that it did not call. Written, not yet run.
 - A voice message that asked for a photo could also get a written reply, when you sent a second one before the first had

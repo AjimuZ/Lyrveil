@@ -239,14 +239,18 @@ describe('CharacterCreatorScreen', () => {
     await arrive();
   }
 
-  /** Ticks, or unticks, the choice that says `label`. */
-  async function tick(label: string): Promise<void> {
+  function choice(label: string): HTMLInputElement {
     const found = [...root.querySelectorAll('label')].find((item) => item.textContent?.trim() === label);
     const box = found?.querySelector('input');
     if (!box) {
       throw new Error(`no choice says ${label}`);
     }
-    box.click();
+    return box;
+  }
+
+  /** Ticks, or unticks, the choice that says `label`. */
+  async function tick(label: string): Promise<void> {
+    choice(label).click();
     await settle();
   }
 
@@ -1352,6 +1356,79 @@ describe('CharacterCreatorScreen', () => {
     press(RESTORE);
     await settle();
     expect(root.textContent).toContain(offered);
+  });
+
+  it('keeps the ticks of the scenario and of the lore when a change to the form is undone (T-CHR-30)', async () => {
+    const scenario = 'Salva anche lo scenario «Il turno di notte»';
+    const lore = 'Aggiungi anche le 3 voci di lore della card';
+    await openNew();
+    await pickCard({ ...AI_CARD, lore_entries: 3 });
+    await writeFromCard('j1', written({ opening: OPENING, card_shortened: false }));
+    await refusePortrait();
+    await type('#creator-assist', 'Fallo più ironico.');
+    press('Cambia questa scheda');
+    await settle();
+    backend.expectOne('/api/v1/characters/drafts').flush(queued('j2', 'character_draft'));
+    await arrive();
+    const card = { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, occupation: 'Comico' } };
+    const change = written({ card, proposed_fields: ['identity.occupation'] });
+    await endJob('j2', ended('j2', 'character_draft', 'completed', change));
+    await tick(scenario);
+    await tick(lore);
+
+    press(RESTORE);
+    await settle();
+    expect(input('#creator-occupation').value).not.toBe('Comico');
+    expect([choice(scenario).checked, choice(lore).checked]).toEqual([false, true]);
+  });
+
+  it('does not hold the refusal of one card against the next (T-CHR-30)', async () => {
+    const detail = 'Il testo della card parla di un minore o di bambini. Lyrveil crea solo personaggi adulti.';
+    const refusal = (): string | undefined =>
+      root.querySelector('lyr-describe-character [role="alert"]')?.textContent?.trim();
+    const refuse = async (): Promise<void> => {
+      press('Crea personaggio');
+      await settle();
+      backend
+        .expectOne('/api/v1/characters/drafts')
+        .flush({ code: 'CONTENT_POLICY_BLOCKED', detail }, { status: 422, statusText: 'Unprocessable Content' });
+      await arrive();
+      expect(refusal()).toBe(detail);
+    };
+    await openNew();
+    await pickCard();
+    await refuse();
+    // The reason is needed while the text is corrected.
+    await type('lyr-ai-card-panel textarea', 'Name: Dario Venturi');
+    expect(refusal()).toBe(detail);
+    press('Togli la card');
+    await settle();
+    expect(refusal()).toBeUndefined();
+
+    await pickCard();
+    await refuse();
+    await pickCard({ ...AI_CARD, name: 'Luna Moretti', first_name: 'Luna', text: 'Name: Luna Moretti' });
+    expect(refusal()).toBeUndefined();
+  });
+
+  it('says that the picture of the card went with the page, before and after the save (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard();
+    await usePictureOfCard();
+    await writeFromCard('j1', written({ opening: null, card_shortened: false }));
+    const panel = (): string => root.querySelector('lyr-portrait-panel')?.textContent ?? '';
+    expect(panel()).not.toContain("non c'è più");
+
+    await openNew();
+    expect(root.querySelector('[data-testid="portrait"]')).toBeNull();
+    expect(panel()).toContain("l'immagine che avevi scelto per il ritratto non c'è più");
+    await save();
+    backend
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
+      .flush({ id: 'c1', first_name: 'Dario', avatar_url: null, tags_job: null, primary_language: 'it' });
+    await arrive();
+    await openCharacter(stored('c1', 'Dario'));
+    expect(root.textContent).toContain('la sua immagine non è stata aggiunta');
   });
 
   it('keeps the corrected text of the card over a reload, without its picture (T-CHR-30)', async () => {

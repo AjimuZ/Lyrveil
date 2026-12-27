@@ -89,8 +89,11 @@ interface PreviousForm {
   readonly portrait: string | null;
   /** The user's own image: another one, or the picture of a card, can take its place meanwhile. */
   readonly ownImage: File | null;
-  /** The card of another application that this form was written from. */
-  readonly aiCardOrigin: AiCardOrigin | null;
+  /**
+   * The card of another application that its character was written from, when a new character took its place. Null when
+   * the character is still the one on show, whose ticks stay as they are.
+   */
+  readonly replaced: { readonly origin: AiCardOrigin | null } | null;
   readonly followGender: boolean;
   readonly followRegister: boolean;
 }
@@ -397,6 +400,15 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       } else {
         clearDraft();
       }
+    });
+    // A refusal at the opening question is of the card that was there: another one, or none, starts afresh.
+    effect(() => {
+      this.aiCard.changes();
+      untracked(() => {
+        if (this.assistTask() === 'draft' && this.assistState() === 'failed') {
+          this.assistState.set('idle');
+        }
+      });
     });
     // External sync: another character in the address replaces the one on show. The router keeps this screen from one
     // edit address to the next, which is where a file imported in the header opens its new character.
@@ -783,7 +795,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       tagsMissing: this.tagsMissing(),
       portrait: this.portraits.state().chosen,
       ownImage: this.portraits.own()?.file ?? null,
-      aiCardOrigin: this.aiCard.origin(),
+      replaced: null,
       followGender: this.followGender,
       followRegister: this.followRegister,
     };
@@ -928,7 +940,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       this.proposed.set([]);
       return;
     }
-    this.previous.set(this.canChange() ? this.present() : null);
+    const replaced = this.assistTask() === 'draft' ? { origin: this.aiCard.origin() } : null;
+    this.previous.set(this.canChange() ? { ...this.present(), replaced } : null);
     this.lookOutcome.set('');
     this.draftJobId.set(jobId);
     const drafted = toModel(result.card);
@@ -979,7 +992,9 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     } else {
       this.portraits.choose(previous.portrait ?? ofLook ?? null);
     }
-    this.aiCard.setOrigin(previous.aiCardOrigin);
+    if (previous.replaced !== null) {
+      this.aiCard.setOrigin(previous.replaced.origin);
+    }
     this.draftJobId.set(previous.portrait === null && ofLook !== undefined ? ofLook : previous.draftJobId);
     if (running?.look !== look) {
       this.portraits.cancel();

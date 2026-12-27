@@ -26,7 +26,8 @@ interface Choice {
  * because it has the card. `ready` tells whether the form has what a portrait needs, and `look` is the look it shows
  * now (`portraitLook`), so that a portrait of an earlier look says that it is one.
  *
- * A picture that is not drawn never stops the user: the reason shows here, and the form goes on.
+ * A picture that is not drawn never stops the user: the reason shows here, and the form goes on. The panel also says
+ * when the image that the user had chosen went with the page.
  */
 @Component({
   selector: 'lyr-portrait-panel',

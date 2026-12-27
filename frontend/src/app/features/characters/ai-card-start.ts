@@ -42,7 +42,9 @@ export class AiCardStart {
   private latest = 0;
 
   readonly card = signal<KeptAiCard | null>(null);
-  /** The file of `card`; null without a card, and after the page was reloaded. */
+  /** Raised whenever a file is read or the card goes: what was said of the last card is over then. */
+  readonly changes = signal(0);
+  /** The file of `card`; null without a card, and once the page was left or reloaded. */
   readonly file = signal<File | null>(null);
   readonly picture = signal<AiCardPicture | null>(null);
   /** True while the server reads a file. */
@@ -96,6 +98,7 @@ export class AiCardStart {
   /** Takes the card off. The character that was already written from it keeps its `origin`. */
   remove(): void {
     this.latest += 1;
+    this.changes.update((count) => count + 1);
     this.reading.set(false);
     this.failure.set(null);
     this.card.set(null);
@@ -162,6 +165,7 @@ export class AiCardStart {
     const kept = this.card();
     // After a reload the same file brings back what was lost, so what the user made of its text stays.
     const again = this.file() === null && kept?.original === reading.text;
+    this.changes.update((count) => count + 1);
     this.card.set({
       ...reading,
       text: again ? kept.text : reading.text,

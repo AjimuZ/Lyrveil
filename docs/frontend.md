@@ -982,7 +982,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
     what was cut and what is not used.
   - **The question** becomes **Vuoi qualcosa di diverso dalla card?** and can stay empty. **Crea personaggio** sends the
     text of the card with the language of the interface (`ai_card_text`, `language`), and the answer is shown as that of
-    a description.
+    a description. The reason of a refusal stays while the text is corrected, and goes with the card or with another
+    one.
   - **The picture** is looked at first by `POST /api/v1/look`, when its model is ready. One that is refused there is not
     offered, and one that nobody could look at says so beside its tick. **Usa l'immagine della card come ritratto** is
     off. When it is on, the picture takes the place of the portrait as a file of the user does, but only for a character
@@ -990,7 +991,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
     says why above the form. **Ricava l'aspetto dall'immagine della card** keeps the look that the check read, as
     **Ricava l'aspetto da un'immagine** does.
   - **What the form was written from** (`origin`) is not what is at the question: a draft from a description and
-    **Compila a mano** clear it, and **Torna alla scheda di prima** puts back the one of that form.
+    **Compila a mano** clear it, and **Torna alla scheda di prima** puts back the one of that form. A change to the card
+    on show leaves the character the same, so to undo it keeps the ticks as they are.
   - **The scenario and the lore** (P32.4). Above the form, **Come può iniziare la chat** shows the beginning that the
     model wrote, with **Salva anche lo scenario** already ticked. The names stand in place of `{{char}}` and `{{user}}`
     (`core/text/placeholders.ts`): the one in the form, and that of the default persona, which a new chat takes. The
@@ -1000,8 +1002,9 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   - **After the save** `AiCardExtras` (`ai-card-extras.ts`, one for the whole application) sends `POST /scenarios`, with
     the saved name in the title, and then `POST /characters/{id}/lore/import`. The character is stored already, so one
     that fails loses nothing else. The page of the character opens at once and `ai-card-saved.ts` tells there what runs,
-    what was saved, with the way to **Scenari** and to the lore, and what failed and why, with **Riprova**. The lore of
-    a large card takes a while: it goes on when the user leaves the page.
+    what was saved, with the way to **Scenari** and to the lore, and what failed and why, with **Riprova**, which moves
+    the focus to that notice, because the button goes. The lore of a large card takes a while: it goes on when the user
+    leaves the page.
 - **The card.** It fills every field and gets its portrait. Nothing is saved: only **Salva personaggio** creates the
   character. A note lists the fields the model wrote (`proposed_fields`), and each has the mark **proposto**.
 - **The portrait** (P28.3, `portrait-draft.ts` and `portrait-panel.ts`, the routes of
@@ -1014,17 +1017,18 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   (`picture.rights`, also in the avatar tools, P29.2). A portrait that fails says why, and the card goes on without it.
 - **The save of a new character** sends `portrait_job_id`, then removes the portraits it did not take. When the only
   portrait is still being drawn, it stops and an avatar is asked for in its place, which the edit screen follows. A
-  character saved without the picture chosen for it says so, with **Vai all'avatar**. The screen then moves to the
-  character's edit address. The draft in the browser goes as soon as the character is stored, before anything else is
-  sent.
-- **Draft and leaving.** The browser keeps one new character in `localStorage` (`lyrveil.character-draft`): the form, the
-  description, the words and tags read in a picture (never the picture), the corrected text and the scenario of a card
-  of another application (never its file, its picture or its lore), the job that writes the card, the ids of the
+  character saved without the picture chosen for it, one that went with the page included, says so, with **Vai
+  all'avatar**. The screen then moves to the character's edit address. The draft in the browser goes as soon as the
+  character is stored, before anything else is sent.
+- **Draft and leaving.** The browser keeps one new character in `localStorage` (`lyrveil.character-draft`): the form,
+  the description, the words and tags read in a picture (never the picture), the corrected text and the scenario of a
+  card of another application (never its file, its picture or its lore), the job that writes the card, the ids of the
   portraits and the one being drawn. Reopening `/characters/new`, also after a reload or a locked phone, goes on from
   there. The same card picked again then brings back its picture and leaves the corrected text. A portrait the server no
-  longer has is dropped without a word, and a file the user chose is gone. **Scarta la bozza** removes the portraits
-  too. Leaving a form with unsaved changes asks for confirmation (`leave-guard.ts`); leaving the question does not. Up
-  to four reads in a row without an answer do not end a wait.
+  longer has is dropped without a word. A file that was the portrait, of the user or of a card, is gone, and the panel
+  of the portrait says so until there is another picture. **Scarta la bozza** removes the portraits too. Leaving a form
+  with unsaved changes asks for confirmation (`leave-guard.ts`); leaving the question does not. Up to four reads in a
+  row without an answer do not end a wait.
 - **A change to the card on show** (P28.4). **Cambia con le parole** is there when the form holds something.
   **Cambia questa scheda** sends the text as a change to the form (`card`), or to the stored character while the form
   shows it unchanged (`character_id`). The server keeps the locked traits and fields. A note lists the fields that

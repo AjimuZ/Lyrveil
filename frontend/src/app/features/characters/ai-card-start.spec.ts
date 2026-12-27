@@ -91,6 +91,8 @@ describe('AiCardStart (T-CHR-30)', () => {
     sent().flush({ code: 'IMPORT_INVALID', detail }, { status: 422, statusText: 'Unprocessable Content' });
     expect(await refused).toBe(false);
     expect([start.failure()?.detail, start.card()?.text, start.reading()]).toEqual([detail, 'Name: Mia', false]);
+    // One card was read. The correction and the refused file are no other card.
+    expect(start.changes()).toBe(1);
 
     await pick({ ...CARD, name: 'Luna', text: 'Name: Luna' });
     expect([start.failure(), start.card()?.text]).toEqual([null, 'Name: Luna']);
@@ -103,6 +105,7 @@ describe('AiCardStart (T-CHR-30)', () => {
     expect(start.reading()).toBe(false);
     late.flush(CARD);
     expect(await read).toBe(false);
+    expect(start.changes()).toBe(1);
     expect([start.card(), start.file(), start.failure()]).toEqual([null, null, null]);
   });
 

@@ -8,7 +8,14 @@ import { Character } from '../chats/chats.model';
 import { MAX_UPLOAD_BYTES } from './asset.model';
 import { emptyModel } from './card-form';
 import { CharactersStore } from './characters-store';
-import { MAX_PORTRAITS, OWN_IMAGE, PORTRAIT_POLL_MS, PortraitDraft, portraitLook } from './portrait-draft';
+import {
+  MAX_PORTRAITS,
+  NO_PORTRAITS,
+  OWN_IMAGE,
+  PORTRAIT_POLL_MS,
+  PortraitDraft,
+  portraitLook,
+} from './portrait-draft';
 
 const CARD = { identity: { first_name: 'Dario', age: 34 } };
 const CREATED = { id: 'c1', avatar_url: null } as unknown as Character;
@@ -71,7 +78,7 @@ describe('PortraitDraft (T-CHR-19)', () => {
     read('p1').flush(job('p1', 'completed'));
 
     expect(await answer).toEqual({ jobId: 'p1', look: 'rosso', from: 'j1' });
-    expect(portraits.state()).toEqual({ drawn: [{ jobId: 'p1', look: 'rosso' }], chosen: 'p1', running: null });
+    expect(portraits.state()).toEqual({ ...NO_PORTRAITS, drawn: [{ jobId: 'p1', look: 'rosso' }], chosen: 'p1' });
     expect(portraits.chosenLook()).toBe('rosso');
     expect(portraits.busy()).toBe(false);
   });
@@ -176,14 +183,31 @@ describe('PortraitDraft (T-CHR-19)', () => {
       { jobId: 'p2', look: 'nero' },
       { jobId: 'p3', look: 'nero' },
     ];
-    const restored = portraits.restore({ drawn: kept, chosen: OWN_IMAGE, running: null });
+    const restored = portraits.restore({ ...NO_PORTRAITS, drawn: kept, chosen: OWN_IMAGE });
     read('p1').flush(job('p1', 'completed'));
     // One that cannot be asked about stays; one that is gone goes.
     read('p2').error(new ProgressEvent('error'));
     read('p3').flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
     await restored;
-    expect(portraits.state()).toEqual({ drawn: kept.slice(0, 2), chosen: 'p2', running: null });
+    expect(portraits.state()).toEqual({ drawn: kept.slice(0, 2), chosen: 'p2', running: null, ownLost: true });
     expect(await portraits.resume()).toBeNull();
+  });
+
+  it('remembers that the image of the user went with the page, until there is another picture', async () => {
+    await portraits.restore({ ...NO_PORTRAITS, chosen: OWN_IMAGE });
+    expect(portraits.state()).toEqual({ ...NO_PORTRAITS, ownLost: true });
+    // The page is left once more.
+    await portraits.restore(portraits.state());
+    expect(portraits.state().ownLost).toBe(true);
+    await portraits.handOver(CREATED);
+    expect(TestBed.inject(CharactersStore).takeMissingPicture('c1')).toBe(true);
+
+    await portraits.restore({ ...NO_PORTRAITS, chosen: OWN_IMAGE });
+    portraits.takeFile(new File(['x'], 'foto.png', { type: 'image/png' }));
+    expect(portraits.state().ownLost).toBe(false);
+    await portraits.restore({ ...NO_PORTRAITS, chosen: OWN_IMAGE });
+    await drawn('p1');
+    expect(portraits.state().ownLost).toBe(false);
   });
 
   it('compares the looks by what a portrait shows', () => {

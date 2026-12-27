@@ -1,6 +1,15 @@
 // lyr-ai-card-saved: what became of the scenario and the lore of a character written from the card of another application,
 // on the page of that character after its save (ADR 0119).
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
@@ -19,6 +28,7 @@ import { AiCardExtras, CardLore, isRunning } from './ai-card-extras';
 export class AiCardSaved {
   private readonly translator = inject(Translator);
   private readonly extras = inject(AiCardExtras);
+  private readonly notice = viewChild<ElementRef<HTMLElement>>('notice');
 
   readonly characterId = input.required<string>();
 
@@ -44,7 +54,9 @@ export class AiCardSaved {
     return failure.detail ?? this.translator.t(failure.textKey);
   }
 
+  /** The button goes while the work runs, so the focus moves to the notice, which tells how it ends. */
   protected retry(): void {
+    this.notice()?.nativeElement.focus();
     void this.extras.retry();
   }
 }
