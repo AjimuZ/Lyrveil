@@ -310,17 +310,24 @@ describe('BookEditor', () => {
     save();
     backend.expectOne('/api/v1/lore/books/w1/entries/batch').error(new ProgressEvent('error'));
     await vi.waitFor(() => backend.expectOne('/api/v1/lore/books/w1').flush(book()));
-    await settle();
     const alert = 'lyr-more-entries [role="alert"]';
-    expect(text(alert)).toContain('Lyrveil non risponde');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(text(alert)).toContain('Lyrveil non risponde');
+      expect(button('Salva 2 voci').disabled).toBe(false);
+    });
 
     // Before it sends them again it reads the book, which has them by now.
     save();
     const grown = book({ entry_count: 3 });
     backend.expectOne('/api/v1/lore/books/w1').flush(grown);
     await answerRefresh(grown, [entry('a'), entry('n'), entry('m')]);
-    expect(text(alert)).toContain('forse queste sono già salvate');
-    expect(document.activeElement).toBe(nth(alert, 0));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(text(alert)).toContain('forse queste sono già salvate');
+      expect(document.activeElement).toBe(nth(alert, 0));
+      expect(button('Scarta la proposta').disabled).toBe(false);
+    });
     expect(root.querySelectorAll('.card')).toHaveLength(3);
     expect(proposed()).toBe(2);
 
