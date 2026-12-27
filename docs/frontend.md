@@ -549,7 +549,10 @@ provides its own `ConversationStore` and opens the chat named by the route.
   `left_seq` of `members` and `past_members`: before the first loaded message with a higher number, or at the end. While
   older messages are not loaded, a line that may belong among them waits for them. Who came and left while nobody wrote
   has none, and neither has who was there from the start. No time is stored, so none is shown. The next message starts
-  a new run. Tests: T-GRP-21 in `group-history.spec.ts` and `conversation-screen.spec.ts`.
+  a new run. After a removal a new version of the last message moves the line before that message, because who left has
+  not read it. No event says so: `ConversationStore` reads the chat again when the version has ended, and until then the
+  line stays where it was. Tests: T-GRP-21 in `group-history.spec.ts`, `conversation-store.spec.ts` and
+  `conversation-screen.spec.ts`.
 - **Fai parlare qualcuno (P33.6, [ADR 0120](decisions/0120-larger-groups.md))** (`speak-menu.ts`). In a group the field
   of the composer has a button (`users-round`) before **Chiedi una foto**. Its menu has the characters that are there,
   under a line that says what a choice does; the chosen one writes now
@@ -720,6 +723,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
       **Rimuovi**, and a line says why.
     - A removal that can still be taken back has a row with **Annulla**. The app knows it from the number of the last
       message (`left_seq`), so after a message was written and deleted only the server can refuse, and its reason shows.
+      Who leaves before anybody has written since it came is forgotten by the server: there is no row and no line, the
+      question says that it can be added again, and **Aggiungi personaggi** offers it.
     - **Aggiungi personaggi** opens `lyr-character-picker` with the room that is left. It leaves out who is in the group
       and who left it, and says that these take a new group. The names of all of them and of the persona are taken.
       Before anybody is added a text says that they read the whole chat, and in a chat that shares its memories a second

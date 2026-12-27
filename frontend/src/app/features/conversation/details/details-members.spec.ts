@@ -232,6 +232,29 @@ describe('DetailsMembers (T-GRP-21)', () => {
     await vi.waitFor(() => expect(said()).toBe('Dario è di nuovo nel gruppo.'));
   });
 
+  it('forgets who leaves before anybody has written since it came, and offers it again', async () => {
+    const tessa = member('ch7', 'Tessa', 3, { joined_seq: 1 });
+    await show(group([ALBA, DARIO, tessa]));
+    await press('Rimuovi Tessa dal gruppo');
+    expect(openDialog().textContent).toContain('se cambi idea puoi aggiungere di nuovo Tessa');
+    expect(openDialog().textContent).not.toContain('Puoi annullare');
+    await press('Rimuovi', openDialog());
+    await answer(removing('ch7'), group([ALBA, DARIO]));
+    expect([rows('group-member').length, rows('group-removed').length]).toEqual([2, 0]);
+    await vi.waitFor(() => expect(said()).toBe('Hai rimosso Tessa'));
+
+    await press('Aggiungi personaggi');
+    backend.expectOne('/api/v1/characters').flush({ items: [character('ch1', 'Alba'), character('ch7', 'Tessa')] });
+    await settle();
+    expect(openDialog().textContent).not.toContain('Chi è già uscito dal gruppo non è in elenco');
+    await tick('Tessa');
+    await press('Aggiungi', openDialog());
+    const again = adding();
+    expect(again.request.body).toEqual({ character_id: 'ch7' });
+    await answer(again, group([ALBA, DARIO, tessa]));
+    expect(rows('group-member')).toHaveLength(3);
+  });
+
   it('takes no removal back once somebody has written, and says why a late one is refused', async () => {
     const left = [{ ...DARIO, left_seq: 1 }];
     await show(group([ALBA, CHIARA], { past_members: left }), [message('m1', 1), message('m2', 2, { author: 'user' })]);

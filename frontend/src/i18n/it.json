@@ -1742,6 +1742,7 @@
   "conv.details.members.removeNamed": "Rimuovi {name} dal gruppo",
   "conv.details.members.removeTitle": "Rimuovere {name} dal gruppo?",
   "conv.details.members.removeText": "{name} non leggerà più questa chat e non risponderà. I suoi messaggi restano, e anche i suoi ricordi. Puoi annullare finché nessuno scrive; dopo, per riavere {name} serve un gruppo nuovo.",
+  "conv.details.members.removeUnread": "{name} non leggerà più questa chat e non risponderà. Nessuno ha scritto da quando è nel gruppo, quindi se cambi idea puoi aggiungere di nuovo {name}.",
   "conv.details.members.undo": "Annulla",
   "conv.details.members.undoNamed": "Annulla la rimozione di {name}",
   "conv.details.members.undoHint": "Puoi annullare finché nessuno scrive.",

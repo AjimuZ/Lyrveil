@@ -508,7 +508,7 @@ describe('details in the conversation screen', () => {
 
     await press('Rimuovi Dario dal gruppo');
     await press('Rimuovi', aside.querySelector('lyr-details-members dialog[open]') as Element);
-    opened = { ...group, title: 'Alba, Chiara', members: [alba, chiara], past_members: [{ ...dario, left_seq: 0 }] };
+    opened = { ...group, title: 'Alba, Chiara', members: [alba, chiara], past_members: [{ ...dario, left_seq: 1 }] };
     backend.expectOne((request) => request.method === 'DELETE').flush(opened);
     await settle();
     await harness.fixture.whenStable();

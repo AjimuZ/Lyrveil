@@ -133,7 +133,7 @@
 >
   @if (leaving(); as member) {
     <h2 class="title">{{ leavingTitle() }}</h2>
-    <p class="info">{{ 'conv.details.members.removeText' | t: { name: member.first_name } }}</p>
+    <p class="info">{{ leavingText() | t: { name: member.first_name } }}</p>
     @if (refusal(); as text) {
       <p class="error" role="alert">{{ text }}</p>
     }

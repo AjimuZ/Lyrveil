@@ -149,8 +149,9 @@ function toPendingProposal(value: unknown): ImageProposal | null {
  * read again when the events may have a gap and when a changed message, or a photo asked for in words, may have closed it.
  * No event says that an offer has expired, so it is taken from the answer of a read mark too and leaves after a reply.
  *
- * `conversation` is read again after a `conversation.updated` that no change made here explains, after a resync, and when
- * a message comes from a character that the group does not hold.
+ * `conversation` is read again after a `conversation.updated` that no change made here explains, after a resync, when a
+ * message comes from a character that the group does not hold, and after a new version of a message that was there when a
+ * character left.
  *
  * An answer that arrives after `open` was called again for another chat is dropped.
  */
@@ -1331,7 +1332,8 @@ export class ConversationStore {
     if (message === null || message.conversation_id !== this.conversationId) {
       return;
     }
-    const known = this.messagesState().some((item) => item.id === message.id);
+    const before = this.messagesState().find((item) => item.id === message.id);
+    const known = before !== undefined;
     this.messagesState.update((list) => [...list.filter((item) => item.id !== message.id), message].sort((a, b) => a.seq - b.seq));
     if (!known && message.author === 'character' && isPhoto(message) && this.proposal() !== null && !this.answeringState()) {
       // The words that asked for this photo have answered the offer, or closed it.
@@ -1342,6 +1344,9 @@ export class ConversationStore {
     }
     if (!isActive(message)) {
       this.endImage(message.id);
+      if (known && isActive(before)) {
+        this.versionEnded(message.seq);
+      }
     }
     if (this.variantsState()?.messageId === message.id) {
       this.variantsState.set(null);
@@ -1371,6 +1376,7 @@ export class ConversationStore {
     });
     // The failed reply keeps the words that were streamed, which the stored text may not hold yet.
     const streamed = this.streamsState()[id] ?? '';
+    const failed = this.messagesState().find((item) => item.id === id);
     this.messagesState.update((list) =>
       list.map((item) =>
         item.id === id
@@ -1381,7 +1387,21 @@ export class ConversationStore {
     this.endStream(id);
     this.endImage(id);
     this.typingState.set(false);
+    if (failed !== undefined) {
+      this.versionEnded(failed.seq);
+    }
     this.afterChange();
+  }
+
+  /**
+   * Reads the chat again when the message `seq` ended and a character had left after it. Nobody can leave while a message
+   * is to come, so it was a new version: the character has not read it, the server now says that it left before the
+   * message, and no event tells it.
+   */
+  private versionEnded(seq: number): void {
+    if ((this.conversationState()?.past_members ?? []).some((member) => (member.left_seq ?? -1) >= seq)) {
+      void this.readChat();
+    }
   }
 
   /** Forgets the live text of a reply once the stored message holds its final text. */

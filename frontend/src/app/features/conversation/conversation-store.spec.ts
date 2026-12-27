@@ -932,6 +932,33 @@ describe('ConversationStore', () => {
       expect(store.character('ch3').name).toBe('Chiara');
     });
 
+    it('reads the chat again after a new version of what was written before a character left (T-GRP-21)', async () => {
+      const [alba, dario] = group.members;
+      const chiara = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null };
+      const left = (seq: number): Conversation =>
+        ({ ...group, members: [alba, chiara], past_members: [{ ...dario, left_seq: seq }] }) as Conversation;
+      const reply = (status: Message['status']): Message => from('ch1', 'r1', 2, { status, content: 'Ciao' });
+      await openWith([message('u1', 1, { author: 'user' }), reply('complete')], null, left(2));
+      // Its sound, for example: no other version.
+      socket.receive(event('message.updated', { message: reply('complete') }));
+      socket.receive(event('message.updated', { message: reply('streaming') }));
+      backend.expectNone(isChat);
+      socket.receive(event('message.failed', { message_id: 'r1', error_code: 'RUNTIME_ERROR' }));
+      backend.expectOne(isChat).flush(left(2));
+      await vi.advanceTimersByTimeAsync(0);
+
+      socket.receive(event('message.updated', { message: reply('streaming') }));
+      socket.receive(event('message.completed', { message: reply('complete') }));
+      backend.expectOne(isChat).flush(left(1));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.conversation()?.past_members?.[0]?.left_seq).toBe(1);
+
+      // The character left before the message now, so one more version changes nothing.
+      socket.receive(event('message.updated', { message: reply('streaming') }));
+      socket.receive(event('message.completed', { message: reply('complete') }));
+      backend.expectNone(isChat);
+    });
+
     it('gives the one character of a chat for every id (T-GRP-21)', async () => {
       expect(store.character('ch1').name).toBe('');
       await openWith([]);

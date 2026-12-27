@@ -1742,6 +1742,7 @@
   "conv.details.members.removeNamed": "Remove {name} from the group",
   "conv.details.members.removeTitle": "Remove {name} from the group?",
   "conv.details.members.removeText": "{name} will no longer read this chat or answer. The messages stay, and so do the memories. You can undo this until somebody writes; after that, having {name} back takes a new group.",
+  "conv.details.members.removeUnread": "{name} will no longer read this chat or answer. Nobody has written since {name} came to the group, so if you change your mind you can add {name} again.",
   "conv.details.members.undo": "Undo",
   "conv.details.members.undoNamed": "Undo the removal of {name}",
   "conv.details.members.undoHint": "You can undo this until somebody writes.",

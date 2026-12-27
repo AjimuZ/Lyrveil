@@ -30,7 +30,8 @@ import { ConversationStore } from '../conversation-store';
  * one that the chat started with says that it stays; every other one has **Rimuovi**, while more than two are there.
  *
  * **Rimuovi** asks once, and says what stays and until when it can be undone. A removal that can still be taken back has
- * its own row with **Annulla**, which goes once somebody has written. **Aggiungi personaggi** opens the picker of
+ * its own row with **Annulla**, which goes once somebody has written. Who leaves before anybody has written since it came
+ * leaves no trace: there is no row, and the picker offers it as anybody else. **Aggiungi personaggi** opens the picker of
  * **Nuova conversazione**, without who is or was in the group and with the names of all of them, and the user's, taken.
  * Before it adds anybody it says that they read the whole chat, and that in a chat that shares its memories they bring
  * those of their other chats. Several are added one after the other, up to the first that the server refuses.
@@ -82,11 +83,12 @@ export class DetailsMembers {
     ...everyoneIn(this.chat()).map((member) => member.first_name),
     ...namesOfPersona(this.chat()?.persona_name),
   ]);
+  /** The number of the last message, 0 while nobody has written. */
+  private readonly newest = computed(() => this.store.messages().at(-1)?.seq ?? 0);
   /** Those whose removal can be taken back: nobody has written since. */
-  protected readonly returnable = computed(() => {
-    const newest = this.store.messages().at(-1)?.seq ?? 0;
-    return (this.chat()?.past_members ?? []).filter((member) => (member.left_seq ?? -1) >= newest);
-  });
+  protected readonly returnable = computed(() =>
+    (this.chat()?.past_members ?? []).filter((member) => (member.left_seq ?? -1) >= this.newest()),
+  );
   /** Somebody left the group for good, so the picker is without them and says why. */
   protected readonly gone = computed(() => (this.chat()?.past_members ?? []).length > this.returnable().length);
   /** Why nobody can be added or removed now, or null. */
@@ -98,6 +100,10 @@ export class DetailsMembers {
   });
   protected readonly leavingTitle = computed(() =>
     this.translator.t('conv.details.members.removeTitle', { name: this.leaving()?.first_name ?? '' }),
+  );
+  /** What the question says: nobody has written since the character came, or it leaves something behind. */
+  protected readonly leavingText = computed<TextKey>(() =>
+    (this.leaving()?.joined_seq ?? 0) >= this.newest() ? 'conv.details.members.removeUnread' : 'conv.details.members.removeText',
   );
   private readonly chatId = computed(() => this.chat()?.id ?? null);
 
