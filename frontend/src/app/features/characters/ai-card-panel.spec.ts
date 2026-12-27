@@ -134,6 +134,11 @@ describe('AiCardPanel (T-CHR-30)', () => {
 
     const text = find<HTMLTextAreaElement>('textarea');
     expect(find<HTMLDetailsElement>('details').open).toBe(false);
+    // axe counts no name that comes from a text scrolled out of the screen, so the box has its own.
+    expect([text.getAttribute('aria-label'), text.getAttribute('aria-labelledby')]).toEqual([
+      words(find('summary')),
+      null,
+    ]);
     expect([text.value, text.maxLength]).toEqual([CARD.text, 30_000]);
     text.value = 'Name: Mia';
     text.dispatchEvent(new Event('input', { bubbles: true }));

@@ -17,7 +17,7 @@
 
   <details class="text" [open]="card.warnings.length > 0">
     <summary>
-      <span id="ai-card-text-title">{{ 'aiCard.text' | t }}</span>
+      <span>{{ 'aiCard.text' | t }}</span>
       <ob-icon class="chevron" name="chevron-down" [size]="18" />
     </summary>
     <div class="text-body">
@@ -25,7 +25,7 @@
       <textarea
         class="ob-textarea"
         rows="14"
-        aria-labelledby="ai-card-text-title"
+        [attr.aria-label]="'aiCard.text' | t"
         aria-describedby="ai-card-text-hint"
         [attr.maxlength]="limit"
         [value]="card.text"

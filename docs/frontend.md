@@ -1816,6 +1816,8 @@ The target `https` of the same file, on the same nginx, holds only `nginx-https.
 
 - Unit and component: Vitest through `ng test`, with `TestBed` and component harnesses, in jsdom. `npm run test` also runs the Node tests of `tools/`, T-SEC-09 and the API types check among them. The socket tests replace the browser's `WebSocket` through the `EVENTS_SOCKET_FACTORY` token and drive the timers with Vitest's fake timers. `scripts\lyrveil.cmd test unit` runs both.
 - End-to-end: Playwright against the fake runtimes. See [Testing](testing.md).
-- Accessibility: `@axe-core/playwright` on the ten screens and, since P13.10, the characters list.
+- Accessibility: `@axe-core/playwright` on the ten screens and, since P13.10, the characters list. A box with
+  `aria-describedby` takes its name from its `<label>` or its own `aria-label`: axe does not count one that
+  `aria-labelledby` takes from a text scrolled out of the screen (`label-title-only`).
 - Phones: `tests/e2e/specs/phone.spec.mjs` (P13.12) at 390 x 844 with a touch screen: the bottom bar with five links of at least 44 px and the current one on ten routes, no sideways scroll there, the chat list's app bar and single FAB, list, chat, details page and Back, and a real long press that opens a row's menu and a message's selection bar.
 - `ng build` must pass with no warnings before any commit that touches `frontend/`. `scripts\lyrveil.cmd test lint` runs `npm run lint` (ESLint with no warnings allowed, then the style check of `tools/check-styles.mjs`, then the icons check, then the API types check) and `npm run build` (`tools/build-strict.mjs`). The build fails on any line with `WARNING`, on a `url()`, `@import`, `src` or `href` that names another origin, and when a font the CSS names is missing from the output.
