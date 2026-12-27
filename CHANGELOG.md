@@ -17,6 +17,9 @@ still not run.
 
 ### Added
 
+- Start a group with up to six characters (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)). In **Nuova
+  conversazione** you tick the others under **Insieme a**, where a long list has a search, and a line says who will
+  answer you. A name that is already in the chat, yours included, is not offered. Written, not yet run.
 - The app shows groups of up to six characters (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)). Each has a
   colour of its own, the picture of the chat says how many are not in it, and the line under the title says who is there
   while nobody writes. Who leaves a group keeps the name on its messages. In the menu of a larger group **Personaggi del
@@ -54,8 +57,8 @@ still not run.
   of characters follow each of yours. For now only the API does it: the button in the app follows. Written, not yet run.
 - Groups of up to six characters (P33.2, [ADR 0120](docs/decisions/0120-larger-groups.md)). From three on, two answer
   each message: the one who wrote last and the one silent for longest. Call somebody by name and only they answer; write
-  "ragazzi", "ciao a tutti" or "hi everyone" and everybody does, by voice too. For now only the API starts one with more
-  than two characters and changes who answers: the app follows. Written, not yet run.
+  "ragazzi", "ciao a tutti" or "hi everyone" and everybody does, by voice too. For now only the API changes who answers:
+  the app follows. Written, not yet run.
 - A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on
   **Foto proposte dal personaggio** in **Impostazioni**: now and then, when you stop writing and there is something to
   see in what you were speaking of, the chat asks whether you want it. Only a yes draws it: **Sì**, or a message that

@@ -1,6 +1,7 @@
 // Shapes of the character card as the REST API reads and writes it (docs/character-system.md, Card schema), and the
 // tag vocabulary of `GET /characters/vocabulary`. The committed OpenAPI document does not hold these routes yet; once
 // `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
+import { fold } from '../../core/text/fold';
 import { GrammaticalGender, RenderStyle } from '../chats/chats.model';
 
 export const TRAIT_CATEGORIES = [
@@ -214,15 +215,6 @@ export interface VocabularyEntry {
 
 export interface VocabularyList {
   readonly items: readonly VocabularyEntry[];
-}
-
-/** Lowercase and without accents, so a search for "capelli ramati" or "ramàto" matches the same words. */
-function fold(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .trim();
 }
 
 /** The tags of the vocabulary indexed by category, with membership and Italian search. Immutable once built. */

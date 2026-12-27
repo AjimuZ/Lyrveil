@@ -1,0 +1,85 @@
+// The rows of the choice, 44 px each, and the chips of those chosen. The 6 px around the rows, given back by the
+// margin, keep the focus ring visible inside the scroller, which clips both axes. Five rows and a half are seen, so
+// that a longer list shows that it goes on.
+:host {
+  display: block;
+}
+
+.rows {
+  max-height: 260px;
+  margin: calc(var(--ob-sp-1-5) * -1);
+  padding: var(--ob-sp-1-5);
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  min-height: var(--ob-target);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-snug);
+  cursor: pointer;
+
+  > input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ob-primary);
+  }
+}
+
+.row--off {
+  color: var(--ob-text-muted);
+  cursor: default;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.about {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding-left: var(--ob-sp-3);
+  border: 1px solid var(--ob-primary);
+  border-radius: var(--ob-r-md);
+  background: var(--ob-selected);
+  font-size: var(--ob-fs-ui);
+
+  > .ob-icon-btn {
+    flex: none;
+  }
+}
+
+// A long name is cut on one line; its button has all of it.
+.chip__name {
+  overflow: hidden;
+  line-height: var(--ob-lh-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// The region stays there for assistive technology while it is empty, without the space of a line between two fields.
+.note:empty {
+  margin-top: calc(var(--ob-sp-1-5) * -1);
+}

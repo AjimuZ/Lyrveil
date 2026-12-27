@@ -1,4 +1,4 @@
-// The "Nuova conversazione" dialog: the switch **Memoria condivisa**, off at every opening, the second character of a
+// The "Nuova conversazione" dialog: the switch **Memoria condivisa**, off at every opening, the other characters of a
 // group, the worlds of the chat, what a start sends, and the style of the pictures of a character made in its short form.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -27,7 +27,7 @@ const CHARACTER: Character = {
 
 const PERSONA: Persona = {
   id: 'p1',
-  name: 'Marco',
+  name: 'Marco Rossi',
   grammatical_gender: 'maschile',
   age: 32,
   appearance: '',
@@ -40,6 +40,7 @@ const PERSONA: Persona = {
 };
 
 const DARIO: Character = { ...CHARACTER, id: 'c2', first_name: 'Dario', full_name: 'Dario Conti' };
+const CHIARA: Character = { ...CHARACTER, id: 'c3', first_name: 'Chiara', full_name: 'Chiara' };
 
 const [ALDARA, BRUME, CENERE] = (['Aldara', 'Brume', 'Cenere'] as const).map(
   (name): LoreBook => ({
@@ -114,8 +115,6 @@ describe('NewChatDialog', () => {
     dialog().querySelector(`#${id ?? 'none'}`)?.textContent?.trim();
 
   const select = (id: string): HTMLSelectElement | null => dialog().querySelector(`select#new-chat-${id}`);
-  const offered = (id: string): (string | undefined)[] =>
-    [...(select(id)?.options ?? [])].map((option) => option.textContent?.trim());
   const choose = async (id: string, value: string): Promise<void> => {
     const field = select(id) as HTMLSelectElement;
     field.value = value;
@@ -126,6 +125,22 @@ describe('NewChatDialog', () => {
     [...dialog().querySelectorAll<HTMLButtonElement>('button')]
       .find((item) => item.textContent?.trim() === 'Inizia conversazione')
       ?.click();
+
+  /** The checkboxes of **Insieme a**, by the full name of their character. */
+  const others = (): Map<string | undefined, HTMLInputElement> =>
+    new Map(
+      [...dialog().querySelectorAll<HTMLInputElement>('lyr-character-picker input[type="checkbox"]')].map((box) => [
+        textOf(box.getAttribute('aria-labelledby')),
+        box,
+      ]),
+    );
+  const chosenOthers = (): (string | undefined)[] =>
+    [...others()].filter(([, box]) => box.checked).map(([name]) => name);
+  const pressOther = async (name: string): Promise<void> => {
+    others().get(name)?.click();
+    await settle();
+  };
+  const whoAnswers = (): string | undefined => dialog().querySelector('.answers')?.textContent?.trim();
 
   const worldsGroup = (): HTMLElement | null => dialog().querySelector('lyr-world-picker [role="group"]');
   const chosenWorlds = (): (string | undefined)[] =>
@@ -176,7 +191,7 @@ describe('NewChatDialog', () => {
     share().click();
     await settle();
     expect(share().checked).toBe(true);
-    expect(select('other')).toBeNull();
+    expect(dialog().querySelector('lyr-character-picker')).toBeNull();
     expect(await start()).toEqual({
       character_id: 'c1',
       other_character_ids: [],
@@ -197,21 +212,24 @@ describe('NewChatDialog', () => {
   it('makes a group with a second character, without a scenario, and shows why one is refused (T-GRP-10)', async () => {
     const rain: Partial<Scenario> = { id: 's1', title: 'Pioggia', character_id: null, persona_id: null };
     await open([CHARACTER, DARIO], [rain]);
-    expect(offered('other')).toEqual(['Nessuno: siete in due', 'Dario Conti']);
+    expect([...others().keys()]).toEqual(['Dario Conti']);
+    expect(whoAnswers()).toBe('');
     await choose('scenario', 's1');
 
     // A group has no scenario: the choice leaves, and it is empty when it comes back.
-    await choose('other', 'c2');
+    await pressOther('Dario Conti');
+    expect(whoAnswers()).toBe('Rispondono tutti e due, o solo chi chiami per nome.');
     expect(select('scenario')).toBeNull();
-    await choose('other', '');
+    await pressOther('Dario Conti');
+    expect(whoAnswers()).toBe('');
     expect(select('scenario')?.value).toBe('');
 
-    // The same character is never offered twice: the first one, once it is the other, leaves that place empty.
-    await choose('other', 'c2');
+    // The same character is never in the chat twice: one of the others that becomes the first leaves them.
+    await pressOther('Dario Conti');
     await choose('character', 'c2');
-    expect(offered('other')).toEqual(['Nessuno: siete in due', 'Alba']);
-    expect(select('other')?.value).toBe('');
-    await choose('other', 'c1');
+    expect([...others().keys()]).toEqual(['Alba']);
+    expect(chosenOthers()).toEqual([]);
+    await pressOther('Alba');
 
     pressStart();
     const refusal = { code: 'VALIDATION_ERROR', detail: 'In un gruppo ognuno deve avere un nome diverso.' };
@@ -222,6 +240,28 @@ describe('NewChatDialog', () => {
 
     expect(await start()).toMatchObject({ character_id: 'c2', other_character_ids: ['c1'], scenario_id: null });
     expect(dialog().open).toBe(false);
+  });
+
+  it('makes a larger group in the order of the choice, and says who will answer (T-GRP-21)', async () => {
+    const marco: Character = { ...CHARACTER, id: 'c4', first_name: 'Marco', full_name: 'Marco Blu' };
+    const otherAlba: Character = { ...CHARACTER, id: 'c5', full_name: 'Alba Neri' };
+    await open([CHARACTER, DARIO, CHIARA, marco, otherAlba]);
+    // The names of the first character and of the user are taken.
+    const refused = [...others()].filter(([, box]) => box.disabled).map(([name]) => name);
+    expect(refused).toEqual(['Marco Blu', 'Alba Neri']);
+
+    await pressOther('Chiara');
+    await pressOther('Dario Conti');
+    expect(whoAnswers()).toContain('A ogni messaggio rispondono in due');
+    expect(await start()).toMatchObject({ character_id: 'c1', other_character_ids: ['c3', 'c2'], scenario_id: null });
+
+    // The next chat starts with nobody else, and the others stay when only the first one changes.
+    await open([CHARACTER, DARIO, CHIARA]);
+    expect(chosenOthers()).toEqual([]);
+    await pressOther('Chiara');
+    await choose('character', 'c2');
+    expect(chosenOthers()).toEqual(['Chiara']);
+    expect(await start()).toMatchObject({ character_id: 'c2', other_character_ids: ['c3'] });
   });
 
   it('links the chosen worlds to the new chat, a group too, and works without any world (T-LOR-11)', async () => {
@@ -235,7 +275,7 @@ describe('NewChatDialog', () => {
     await pressWorld('Aldara');
     await pressWorld('Brume');
     expect(chosenWorlds()).toEqual(['Aldara', 'Cenere']);
-    await choose('other', 'c2');
+    await pressOther('Dario Conti');
     expect(await start()).toMatchObject({ other_character_ids: ['c2'], world_ids: [CENERE.id, ALDARA.id] });
 
     await open([CHARACTER], [], [ALDARA]);

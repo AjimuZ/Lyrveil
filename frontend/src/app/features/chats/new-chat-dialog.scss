@@ -25,8 +25,20 @@
 }
 
 .ob-field,
+.others,
 .worlds {
   margin-bottom: var(--ob-sp-4);
+}
+
+// Who answers in the group. The region stays there for assistive technology while it is empty.
+.answers {
+  margin: var(--ob-sp-2) 0 0;
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+
+  &:empty {
+    margin: 0;
+  }
 }
 
 .ob-select {

@@ -31,6 +31,7 @@ frontend/
                               voice-recorder.ts (the one microphone), sound-effects.ts and sound-recipes.ts (the short
                               sounds), see Sound
         i18n/                 translator.ts, translate-pipe.ts
+        text/                 fold.ts: text without case and accents, for the searches and to compare names
         session/              first-start notice, display name
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
                               main-nav.ts (lyr-main-nav), brand-mark.ts (the butterfly), status-block.ts (Stato delle
@@ -42,7 +43,8 @@ frontend/
         pipes/                relative-time.ts, day-label.ts
       features/
         chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
-                              filter by world, the list store, unread-total.ts (the navigation's unread total),
+                              filter by world, character-picker.ts (the characters of a group), the list store,
+                              unread-total.ts (the navigation's unread total),
                               arrival-cue.ts (the sound of a message in another chat, ADR 0121)
         conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen), proposal-card.ts
                               (the photo that the character offers, ADR 0117), chat-cues.ts (the sounds of the open
@@ -1633,11 +1635,19 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Tests: `new-chat-dialog.spec.ts` and
   `chats-store.spec.ts`.
 - Since P23.10 the picker has **Insieme a** once two characters exist
-  ([ADR 0090](decisions/0090-group-conversations.md)): a second character makes a group of the chat, sent as
-  `other_character_ids`. It offers everybody but the first one, and starts from **Nessuno: siete in due**. A group has
-  no scenario, so **Scenario** leaves while one is chosen, with its choice. Two equal first names, the persona's
-  included, are refused by the server, and its reason shows in the dialog. Tests: `new-chat-dialog.spec.ts` and
-  `chats-store.spec.ts`.
+  ([ADR 0090](decisions/0090-group-conversations.md)): other characters make a group of the chat, sent as
+  `other_character_ids` in the order they were chosen. A group has no scenario, so **Scenario** leaves while somebody is
+  chosen, with its choice.
+  - Since P33.6 it takes up to five of them ([ADR 0120](decisions/0120-larger-groups.md)). `lyr-character-picker`
+    (`features/chats/character-picker.*`) has a checkbox for each character but the first, with its picture, its name
+    and its job. From seven on it has a search by name and job, and repeats those chosen under the list, each with
+    **Togli ‹nome›**. The focus then goes to the next one, else to the search.
+  - With five chosen the others are disabled and a line says **Il gruppo è al completo.** So is a first name that is
+    already in the chat, the persona's included, and its row says why. The server decides all the same, for example when
+    the persona changes afterwards, and its reason shows in the dialog.
+  - A status line says who will answer: both, or from three characters two at a time, and what a name or "ragazzi"
+    changes. The rule itself is the server's ([Groups](prompting.md#groups)).
+  - Tests: T-GRP-10 and T-GRP-21 in `new-chat-dialog.spec.ts`, `character-picker.spec.ts` and `chats-store.spec.ts`.
 - The context panel (since P13.9 the **Chat** tab of the details) shows the chat's persona name as plain text, the
   only place it appears, so an existing conversation offers no way to change it, and a **Cosa sa di te** field with
   **Salva la nota** (`PATCH /conversations/{id}` with `persona_note`; a blank note clears it). The note applies from

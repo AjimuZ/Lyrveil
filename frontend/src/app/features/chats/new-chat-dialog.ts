@@ -14,8 +14,9 @@ import { Scenario } from '../scenarios/scenario.model';
 import { ScenariosStore } from '../scenarios/scenarios-store';
 import { ObIcon } from '../../shared/ui/icon';
 import { StyleChoice } from '../characters/style-choice';
+import { CharacterPicker } from './character-picker';
 import { ChatsStore } from './chats-store';
-import { Character, GrammaticalGender, LANGUAGE_CODES, RenderStyle } from './chats.model';
+import { Character, GrammaticalGender, LANGUAGE_CODES, MAX_MEMBERS, RenderStyle } from './chats.model';
 
 interface Option<T extends string> {
   readonly value: T;
@@ -70,12 +71,13 @@ interface Start {
  * character and of the scenario need no choice, and the details of the chat list them all. A chat started from a world
  * has it chosen, with a character linked to it; one started from a list filtered by a world has that world chosen.
  *
- * **Insieme a** makes a group of the chat with a second character (ADR 0090), and is there once two characters exist. A
- * group has no scenario, so that choice leaves meanwhile. The server says why it refuses two equal names.
+ * **Insieme a** makes a group of the chat with up to five more characters (ADR 0090, ADR 0120), and is there once two
+ * characters exist. A line then says who will answer. A group has no scenario, so that choice leaves meanwhile. Two
+ * equal names are not offered, and the server says why it refuses those that are chosen all the same.
  */
 @Component({
   selector: 'lyr-new-chat-dialog',
-  imports: [TranslatePipe, RouterLink, ObIcon, StyleChoice, WorldPicker],
+  imports: [TranslatePipe, RouterLink, CharacterPicker, ObIcon, StyleChoice, WorldPicker],
   templateUrl: './new-chat-dialog.html',
   styleUrl: './new-chat-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -99,15 +101,31 @@ export class NewChatDialog {
 
   protected readonly characterId = signal('');
   protected readonly language = signal('');
-  /** The second character of a group; empty for a chat with one. */
-  protected readonly otherId = signal('');
+  /** Everybody but the first character, who can be with it in a group. */
   protected readonly others = computed(() => this.characters().filter(({ id }) => id !== this.characterId()));
+  /** The other characters of a group, in the order of the choice; empty for a chat with one. */
+  protected readonly otherIds = signal<readonly string[]>([]);
+  protected readonly roomForOthers = MAX_MEMBERS - 1;
+  /** The names that nobody else in a group can have: the first character's, and the user's, whole and first word. */
+  protected readonly takenNames = computed(() => {
+    const first = this.characters().find(({ id }) => id === this.characterId())?.first_name ?? '';
+    const yours = this.personas().find(({ id }) => id === this.personaId())?.name.trim() ?? '';
+    return [first, yours, yours.split(/\s+/)[0] ?? ''].filter((name) => name !== '');
+  });
+  /** Who answers a message in the group of this choice, by the server's own rule for its size (ADR 0120). */
+  protected readonly whoAnswers = computed<TextKey | null>(() => {
+    const others = this.otherIds().length;
+    if (others === 0) {
+      return null;
+    }
+    return others === 1 ? 'newChat.answers.both' : 'newChat.answers.two';
+  });
   protected readonly scenarios = signal<readonly Scenario[]>([]);
   protected readonly scenarioId = signal('');
   /** The scenarios the chosen character can use: those for it and those for any character. None for a group. */
   protected readonly choices = computed(() => {
     const first = this.characterId();
-    const alone = this.otherId() === '';
+    const alone = this.otherIds().length === 0;
     return alone ? this.scenarios().filter(({ character_id: only }) => only === null || only === first) : [];
   });
 
@@ -154,7 +172,7 @@ export class NewChatDialog {
   async open({ scenarioId = null, worldId = null }: Start = {}): Promise<void> {
     this.error.set(null);
     this.characterId.set('');
-    this.otherId.set('');
+    this.otherIds.set([]);
     this.language.set('');
     this.scenarioId.set('');
     this.scenarios.set([]);
@@ -226,9 +244,8 @@ export class NewChatDialog {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const others = this.otherId() === '' ? [] : [this.otherId()];
       await this.store.startChat({
-        characterIds: [this.characterId(), ...others],
+        characterIds: [this.characterId(), ...this.otherIds()],
         language: this.language() || null,
         scenarioId: this.scenarioId() || null,
         personaId: this.personaId() || null,
@@ -271,15 +288,15 @@ export class NewChatDialog {
     }
   }
 
-  /** Chooses a character, which then is not the other one too, and drops a chosen scenario that it cannot use. */
+  /** Chooses the first character, which then is not one of the others, and drops a scenario that it cannot use. */
   protected chooseCharacter(id: string): void {
     this.characterId.set(id);
-    this.chooseOther(this.otherId() === id ? '' : this.otherId());
+    this.chooseOthers(this.otherIds().filter((other) => other !== id));
   }
 
-  /** Chooses the second character (empty for none) and drops a chosen scenario that the chat can no longer use. */
-  protected chooseOther(id: string): void {
-    this.otherId.set(id);
+  /** Chooses the other characters and drops a chosen scenario that the chat can no longer use. */
+  protected chooseOthers(ids: readonly string[]): void {
+    this.otherIds.set(ids);
     if (!this.choices().some((scenario) => scenario.id === this.scenarioId())) {
       this.scenarioId.set('');
     }

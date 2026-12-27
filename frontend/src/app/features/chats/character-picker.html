@@ -1,0 +1,74 @@
+<div
+  class="ob-field"
+  role="group"
+  [attr.aria-labelledby]="idPrefix() + '-title'"
+  [attr.aria-describedby]="idPrefix() + '-hint'"
+>
+  <span class="ob-field__label" [id]="idPrefix() + '-title'">{{ label() | t }}</span>
+  @if (searchable()) {
+    <div class="ob-searchbox">
+      <ob-icon class="ob-searchbox__icon" name="search" [size]="18" />
+      <input
+        #searchField
+        class="ob-searchbox__input"
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        enterkeyhint="search"
+        [attr.aria-label]="'characters.search.label' | t"
+        [placeholder]="'characters.search.placeholder' | t"
+        [value]="query()"
+        (input)="search($event)"
+        (keydown.escape)="clearSearch($event)"
+      />
+    </div>
+  }
+  <div class="rows">
+    @for (row of rows(); track row.character.id) {
+      @let id = idPrefix() + '-' + row.character.id;
+      <label class="row" [class.row--off]="row.disabled">
+        <input
+          type="checkbox"
+          [attr.aria-labelledby]="id + '-name'"
+          [attr.aria-describedby]="row.sameName || row.character.occupation ? id + '-about' : null"
+          [checked]="row.chosen"
+          [disabled]="row.disabled"
+          (change)="toggle(row.character.id)"
+        />
+        <ob-avatar [name]="row.character.first_name" [src]="row.character.avatar_url ?? null" [size]="36" />
+        <span class="text">
+          <span [id]="id + '-name'">{{ row.character.full_name }}</span>
+          @if (row.sameName) {
+            <span class="about" [id]="id + '-about'">{{ 'characterPicker.sameName' | t }}</span>
+          } @else if (row.character.occupation) {
+            <span class="about" [id]="id + '-about'">{{ row.character.occupation }}</span>
+          }
+        </span>
+      </label>
+    }
+  </div>
+  @if (searchable() && chosen().length > 0) {
+    <ul class="chips" [attr.aria-label]="'characterPicker.chosen' | t">
+      @for (character of chosen(); track character.id) {
+        <li class="chip">
+          <span class="chip__name">{{ character.full_name }}</span>
+          <button
+            #removeButton
+            type="button"
+            class="ob-icon-btn ob-icon-btn--ghost"
+            [attr.aria-label]="'characterPicker.remove' | t: { name: character.full_name }"
+            (click)="remove(character.id)"
+          >
+            <ob-icon name="x" [size]="16" />
+          </button>
+        </li>
+      }
+    </ul>
+  }
+  <p class="ob-field__hint note" role="status">
+    @if (note(); as text) {
+      {{ text | t }}
+    }
+  </p>
+  <p class="ob-field__hint" [id]="idPrefix() + '-hint'">{{ hint() | t }}</p>
+</div>

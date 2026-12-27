@@ -4,9 +4,10 @@ import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { Announcer } from '../../core/shell/announcer';
+import { fold } from '../../core/text/fold';
 import { Character, Conversation } from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
-import { CharactersScreen, foldForSearch, matchesCharacter } from './characters-screen';
+import { CharactersScreen, matchesCharacter } from './characters-screen';
 
 function character(id: string, overrides: Partial<Character> = {}): Character {
   return {
@@ -43,13 +44,12 @@ const LIST_URL = '/api/v1/characters';
 const isList = (request: { url: string; method: string }) => request.method === 'GET' && request.url === LIST_URL;
 
 describe('character search', () => {
-  it('folds case and accents for the search', () => {
-    expect(foldForSearch('  Bellè Studentessa D’Arte ')).toBe('belle studentessa d’arte');
-    expect(matchesCharacter(MARCO, foldForSearch('belle'), '41 anni')).toBe(true);
-    expect(matchesCharacter(NEREA, foldForSearch('29 anni'), '29 anni')).toBe(true);
-    expect(matchesCharacter(NEREA, foldForSearch('29 years'), '29 anni')).toBe(false);
-    expect(matchesCharacter(NEREA, foldForSearch('FOTO'), '29 anni')).toBe(true);
-    expect(matchesCharacter(MARCO, foldForSearch('foto'), '41 anni')).toBe(false);
+  it('looks in the name, the age and the job, without case and accents', () => {
+    expect(matchesCharacter(MARCO, fold('belle'), '41 anni')).toBe(true);
+    expect(matchesCharacter(NEREA, fold('29 anni'), '29 anni')).toBe(true);
+    expect(matchesCharacter(NEREA, fold('29 years'), '29 anni')).toBe(false);
+    expect(matchesCharacter(NEREA, fold('FOTO'), '29 anni')).toBe(true);
+    expect(matchesCharacter(MARCO, fold('foto'), '41 anni')).toBe(false);
     expect(matchesCharacter(MARCO, '', '41 anni')).toBe(true);
   });
 });

@@ -20,6 +20,7 @@ import { TextKey, Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { focusMainHeading } from '../../core/shell/focus';
 import { NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { fold } from '../../core/text/fold';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
@@ -34,11 +35,6 @@ type CharacterStatus = Character['status'];
 /** How long the search waits after the last key before it announces the number of matches. */
 const ANNOUNCE_DELAY_MS = 400;
 
-/** The text a search looks in: lower case without accents, so "arte" finds "Studentessa d'Arte" and "e" finds "è". */
-export function foldForSearch(text: string): string {
-  return text.normalize('NFD').replace(/\p{Mn}/gu, '').toLocaleLowerCase('it').trim();
-}
-
 /**
  * Whether `character` matches the folded `query`: its full name, its age as the card shows it (`ageText`, the catalog's
  * `characters.age`, such as "29 anni") or its job contains it.
@@ -48,7 +44,7 @@ export function matchesCharacter(character: Character, query: string, ageText: s
     return true;
   }
   const haystack = `${character.full_name} ${ageText} ${character.occupation ?? ''}`;
-  return foldForSearch(haystack).includes(query);
+  return fold(haystack).includes(query);
 }
 
 /**
@@ -105,9 +101,9 @@ export class CharactersScreen implements OnInit, OnDestroy {
 
   private readonly narrow = signal(matchesMedia(NARROW_QUERY));
   protected readonly avatarSize = computed(() => (this.narrow() ? 72 : 88));
-  protected readonly searching = computed(() => foldForSearch(this.query()) !== '');
+  protected readonly searching = computed(() => fold(this.query()) !== '');
   protected readonly shown = computed(() => {
-    const query = foldForSearch(this.query());
+    const query = fold(this.query());
     return this.items().filter((character) => matchesCharacter(character, query, this.ageText(character)));
   });
   protected readonly emptyText = computed<TextKey>(() => {

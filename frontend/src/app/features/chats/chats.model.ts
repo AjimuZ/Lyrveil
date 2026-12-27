@@ -129,6 +129,9 @@ export interface ConversationList {
   readonly items: readonly Conversation[];
 }
 
+/** How many characters a group has at most (backend `MAX_MEMBERS`, ADR 0120). */
+export const MAX_MEMBERS = 6;
+
 /** What a new chat starts from. Whatever is left out takes the server's default. */
 export interface NewChat {
   /** The characters, the first of the chat first; more than one make a group (ADR 0090). */

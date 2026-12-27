@@ -41,7 +41,7 @@ test('two characters answer in one chat, or only the one called by name (T-GRP-1
   await page.getByRole('button', { name: 'Nuova conversazione' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nuova conversazione' });
   await dialog.getByLabel('Personaggio').selectOption({ label: alba });
-  await dialog.getByLabel('Insieme a').selectOption({ label: dario });
+  await dialog.getByRole('group', { name: 'Insieme a' }).getByRole('checkbox', { name: dario }).check();
   expect(await axeViolations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Inizia conversazione' }).click();
   await expect(dialog).toBeHidden();
