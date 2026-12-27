@@ -120,11 +120,13 @@ catalog (`ImageGrid`); without a file name it runs these four files:
 .\scripts\lyrveil.cmd test quality Extraction group                  # T-QLT-06 on the windows of a group, on every text profile
 .\scripts\lyrveil.cmd test quality Consistency short rocinante-x-12b # the smoke mode of T-QLT-05
 .\scripts\lyrveil.cmd test quality GroupChat short rocinante-x-12b   # the smoke mode of T-QLT-11
+.\scripts\lyrveil.cmd test quality GroupChat three rocinante-x-12b   # T-QLT-11 on a group of three
 .\scripts\lyrveil.cmd test quality ImageGrid                         # T-QLT-02 and T-QLT-07 on every SDXL checkpoint
 .\scripts\lyrveil.cmd test quality ImageGrid short noobai-xl-1.1 # the smoke mode of both on the default image profile
 ```
 
-`group` goes with `Extraction` and with no other file, and may go with `short`.
+`group` goes with `Extraction` and with no other file, `three` with `GroupChat` and with no other file. Both may go
+with `short`.
 
 A plain `quality` run leaves out `LongMemory`, the file of T-QLT-09 and T-QLT-10, because it needs more than half an
 hour per profile. Only a command that names it runs it: `test quality LongMemory`, with `short`, with `long` or with
@@ -619,7 +621,8 @@ with `extraction.v5` the full T-QLT-06 passed on `rocinante-x-12b` on 2026-12-09
 
 `tests/quality/GroupChat.Tests.ps1` holds **T-QLT-11**, the [group chat
 evaluation](consistency-engine.md#group-chat-evaluation) that accepts or rejects
-[ADR 0090](decisions/0090-group-conversations.md).
+[ADR 0090](decisions/0090-group-conversations.md) and, with `three`, the larger groups of
+[ADR 0120](decisions/0120-larger-groups.md).
 [`backend/tests/gpu_probe/group_chat.py`](../backend/tests/gpu_probe/group_chat.py) writes the prompts from the product's
 own blocks, with the product's turns and cut, judges the replies and gives the decision. For each profile the test does
 two loads of `lyrveil-llm` alone:
@@ -632,8 +635,13 @@ two loads of `lyrveil-llm` alone:
 It passes when everything was measured and the probe gave a decision. A layout that misses a target is a result, not a
 failed test. The short mode takes one pair and three messages, and its decision is always `undecided`. The results go to
 `test-results/quality/group-<mode>-<time>.json`, with every reply, so the owner can read whether the voices stay apart.
-`backend/tests/unit/test_gpu_group_chat_probe.py` checks the probe, and passed on 2026-12-25. No real model has been
-measured with it, and how long a full run takes is not known.
+
+With `three` it plays the group of Nerea, Ilario and Tessa in the place of the pairs, only as the product writes it, and
+each of them alone: 84 replies, of which 36 are of the group. Two answer each message that names nobody, as in the
+product, and the targets are the same. The results go to `group-three-<mode>-<time>.json`.
+
+`backend/tests/unit/test_gpu_group_chat_probe.py` checks the probe, and passed on 2026-12-25; its cases of three came
+later and wait for GitHub. No real model has been measured with it, and how long a full run takes is not known.
 
 #### T-QLT-01: generation, blind sheet and import
 
@@ -1781,8 +1789,9 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 ### Group chats
 
 Written with P23 ([ADR 0090](decisions/0090-group-conversations.md)), [passed on
-2026-12-25](verification/2026-12-25-automated-levels.md). What two characters write in the same chat on the real model
-is [T-QLT-11](#the-quality-level).
+2026-12-25](verification/2026-12-25-automated-levels.md). T-GRP-13 to T-GRP-21 are of the larger groups of P33
+([ADR 0120](decisions/0120-larger-groups.md)). What two and three characters write in the same chat on the real model is
+[T-QLT-11](#the-quality-level).
 
 | ID | Test | Level | Phase |
 | --- | --- | --- | --- |
@@ -1898,7 +1907,7 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-08 | Interface languages ([ADR 0059](decisions/0059-italian-and-english-interface.md)): `frontend/tools/check-i18n.mjs` in `npm run lint` keeps `en.json` to the keys, kinds and placeholders of `it.json`; `language.spec.ts`, `translator.spec.ts` and `settings-screen.spec.ts` cover the stored choice, the English catalog and the menu; `tests/e2e/specs/language.spec.mjs` switches to English in **Impostazioni**, keeps it after a reload, runs `axe` in English and switches back | P14 |
 | T-QLT-09 | [Long memory](consistency-engine.md#long-memory-and-phone-chat-protocol): facts, updates, dates and things never told, asked over a chat of 336 or 1,008 messages, with the step that lost each wrong answer; every reply, the memory work of every chapter and a merged summary in the prompt of a question. `tests/quality/LongMemory.Tests.ps1`, not yet run; the plan and the scores in `tests/scripts/LongMemory.Tests.ps1`, which passed on 2026-12-25 | P21 |
 | T-QLT-10 | [Phone chat](consistency-engine.md#long-memory-and-phone-chat-protocol): the rate of V14 after a gesture and elsewhere over the same chat, and in a second chat that opens in person and goes on by message; the checks of every reply are read. `tests/quality/LongMemory.Tests.ps1`, not yet run; the scores in `tests/scripts/LongMemory.Tests.ps1`, which passed on 2026-12-25 | P21 |
-| T-QLT-11 | [Group chat evaluation](consistency-engine.md#group-chat-evaluation) on every catalog text profile: whether one text model keeps two voices apart in two prompt layouts, against the same characters alone, and what a change of speaker costs. `tests/quality/GroupChat.Tests.ps1`, with the probe `backend/tests/gpu_probe/group_chat.py`, not yet run; the unit tests of the probe, `test_gpu_group_chat_probe.py`, passed on 2026-12-25 | P23 |
+| T-QLT-11 | [Group chat evaluation](consistency-engine.md#group-chat-evaluation) on every catalog text profile: whether one text model keeps two voices apart in two prompt layouts, against the same characters alone, and what a change of speaker costs. With `three`, the same for a group of three as the product writes it. `tests/quality/GroupChat.Tests.ps1`, with the probe `backend/tests/gpu_probe/group_chat.py`, not yet run; the unit tests of the probe, `test_gpu_group_chat_probe.py`, passed on 2026-12-25, before the cases of three | P23, P33 |
 | T-QLT-12 | The two image models of each style compared blind on the same people, scenes and seeds ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)), with a key that a second run cannot overwrite and a rule written before looking: `tests/quality/ImageModels.Tests.ps1`, not yet run; `tests/scripts/ImageModels.Tests.ps1` and `backend/tests/unit/test_gpu_image_models_probe.py`, in the `unit` level, passed on 2026-12-25 | P26 |
 
 ### Character cards

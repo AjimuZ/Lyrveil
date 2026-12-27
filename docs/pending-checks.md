@@ -256,9 +256,15 @@ changed.
   result and not a failed test. Decides whether group chats stay as they were built
   ([P23.2](roadmap.md#p23-group-conversations), [T-QLT-11](testing.md#the-quality-level), [ADR
   0090](decisions/0090-group-conversations.md), [targets](consistency-engine.md#group-chat-evaluation)).
-- [ ] **Read the group replies** in `group-full-<time>.json`: you can tell who speaks, and the two voices do not
-  become alike over time. Also look at the time of a whole round and at `extra_prompt_s`, the cost of a change of
-  speaker ([P23.1](roadmap.md#p23-group-conversations)).
+- [ ] `test quality GroupChat three short rocinante-x-12b`, then `test quality GroupChat three rocinante-x-12b`: Nerea,
+  Ilario and Tessa in one chat and each of them alone, 84 replies, time not known. The three voices stay apart and
+  nobody writes for another one, with the same targets as two. Run it after the full run with two: when only this one
+  misses them, the limit of six goes down. Without a profile it runs on each text model
+  ([P33.7](roadmap.md#p33-larger-groups), [ADR 0120](decisions/0120-larger-groups.md),
+  [targets](consistency-engine.md#a-group-of-three)).
+- [ ] **Read the group replies** in `group-full-<time>.json` and `group-three-full-<time>.json`: you can tell who
+  speaks, and the voices do not become alike over time. Also look at the time of a whole round and at `extra_prompt_s`,
+  the cost of a change of speaker ([P23.1](roadmap.md#p23-group-conversations)).
 - [ ] **What a group leaves in the memory.** `test quality Extraction group short rocinante-x-12b`, then
   `test quality Extraction group`: 18 windows with each text model, time not known. The words of one character are
   never stored as a fact about you or about the other one, and at least 85 % of what should be kept is found, as in a
@@ -281,19 +287,25 @@ changed.
   the replies are the same as written. Note the seconds from "Ragazzi, ci siete?" to the last of six replies, and
   whether you can tell who speaks without reading the names. Decides whether the limit of six stays, and which words
   the two lists need ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-13 and T-GRP-14](testing.md#group-chats)).
-- [ ] **Make one character write** in that group of three, once the chat has **Fai parlare**
-  ([P33.6](roadmap.md#p33-larger-groups)). Turn on the diagnostic mode, write one message, then choose the characters in
-  turn until the chat refuses, after 12 messages of theirs. Each of them speaks of what the others wrote, nobody writes
-  for another one or says the same thing again, and the last replies are neither cut nor much slower. In the
-  **Diagnostica** of the last one the tokens of the prompt are within its limit. Decides whether 12 stays, or how many
-  the prompt can hold ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-15](testing.md#group-chats)).
+- [ ] **What six characters cost after an evening** ([P33.7](roadmap.md#p33-larger-groups)). In a group of six write
+  30 messages or more, then stop, note the time and open **Risorse AI**. The jobs of the memory can start some minutes
+  later. While **Coda** is not empty write in another chat, and note how long its reply takes. Then note when the
+  queue is empty again: that is how long the graphics card works on what each of the six remembers. Decides whether
+  six jobs are too many for one card, so whether the limit goes down ([ADR 0120](decisions/0120-larger-groups.md)).
+- [ ] **Make one character write** in that group of three, with **Fai parlare qualcuno** beside the message field,
+  also on the phone ([P33.6](roadmap.md#p33-larger-groups)). Turn on the diagnostic mode, write one message, then
+  choose the characters in turn until the chat refuses, after 12 messages of theirs. Each of them speaks of what the
+  others wrote, nobody writes for another one or says the same thing again, and the last replies are neither cut nor
+  much slower. In the **Diagnostica** of the last one the tokens of the prompt are within its limit. Decides whether
+  12 stays, or how many the prompt can hold ([ADR 0120](decisions/0120-larger-groups.md),
+  [T-GRP-15](testing.md#group-chats)).
 - [ ] **Let the characters answer each other** in that group of three. Write 20 messages of a usual evening without
   naming anybody, and count three things: the replies that ask another character something, those that got its answer,
   and the answers that nobody needed, as after "hai sentito Tessa?". Then ask one of them "chiedi a Tessa cosa fa
   domani": Tessa answers, and nobody answers Tessa. Decides whether these answers are too many, too few or right, so
   whether they stay on by themselves from three characters
   ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-16](testing.md#group-chats)).
-- [ ] **Add a character to a long group, then remove another one**, once the details of the chat can do it
+- [ ] **Add a character to a long group, then remove another one**, in **Personaggi del gruppo** of the details
   ([P33.6](roadmap.md#p33-larger-groups)). In a group with more than 50 messages tell something about yourself, let the
   others answer, then add a character. Ask that one "ti ricordi cosa ti ho detto di me?": it may know it from what it
   read, and it does not say that it was there. Write ten more messages, wait 20 minutes, and open the **Memory Studio**
@@ -302,12 +314,16 @@ changed.
   to who left as if they were still reading, nobody writes in its place, and its memories have grown no more. Decides
   whether the two lines of the prompt about who came and who left are enough
   ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-17 and T-GRP-18](testing.md#group-chats)).
-- [ ] **Start a group from a scenario**, once **Nuova conversazione** can do it
-  ([P33.6](roadmap.md#p33-larger-groups)). Write a scenario for one character, with `{{char}}` in the description and in
-  the opening message, and start a group of three where that character comes second. It writes first, answers your first
-  message before the others, and the others speak of the story as its own and not as theirs. Nobody writes as if all of
-  you were in the same place, also when the scenario describes one. Decides whether a scenario needs a sentence of its
-  own in a group ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-19](testing.md#group-chats)).
+- [ ] **Follow a group on two devices.** Open the same group on the computer and on the phone. On one of them add a
+  character, remove another one and undo it, then change **Chi risponde**: the other shows the names, the lines **Hai
+  aggiunto** and **Hai rimosso** and the new rule within a few seconds, without a reload, and what you are writing there
+  stays ([P33.6](roadmap.md#p33-larger-groups), [T-GRP-21](testing.md#group-chats)).
+- [ ] **Start a group from a scenario**, in **Nuova conversazione** ([P33.5](roadmap.md#p33-larger-groups)). Write a
+  scenario for one character, with `{{char}}` in the description and in the opening message, and start a group of
+  three where that character comes second. It writes first, answers your first message before the others, and the
+  others speak of the story as its own and not as theirs. Nobody writes as if all of you were in the same place, also
+  when the scenario describes one. Decides whether a scenario needs a sentence of its own in a group ([ADR
+  0120](decisions/0120-larger-groups.md), [T-GRP-19](testing.md#group-chats)).
 
 ### Text models
 
@@ -1113,8 +1129,9 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 ## Decisions that wait
 
 - [ ] **The targets for group chats**, before the first full run and in writing
-  ([ADR 0090](decisions/0090-group-conversations.md), "Measurement"). After it: keep, change or remove group
-  chats, and say whether they must work with three members and with your own model
+  ([ADR 0090](decisions/0090-group-conversations.md), "Measurement"). They are the same with two and with three. After
+  it: keep, change or remove group chats, lower the limit of six if only three miss them ([ADR
+  0120](decisions/0120-larger-groups.md)), and say whether they must hold with your own model
   ([P23.1](roadmap.md#p23-group-conversations), [P23.3](roadmap.md#p23-group-conversations)).
 - [ ] **What "out of video memory" means on Windows**, where the driver uses normal memory instead of failing. Set
   "CUDA - Sysmem Fallback Policy" to "Prefer No Sysmem Fallback" in the NVIDIA control panel, which also changes other

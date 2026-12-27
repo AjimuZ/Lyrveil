@@ -17,6 +17,9 @@ still not run.
 
 ### Added
 
+- A measurement for groups of three (P33.7, [ADR 0120](docs/decisions/0120-larger-groups.md)):
+  `scripts\lyrveil.cmd test quality GroupChat three` says whether one text model keeps three characters apart in the
+  same chat, with the targets of two. Its result decides whether larger groups stay. Written, not yet run.
 - The memory of a character still lists the groups that it has left (P33.6, [ADR
   0120](docs/decisions/0120-larger-groups.md)): in **Conversazione** they say **non è più nel gruppo**, and what the
   character remembers of them can be read and corrected as before. Written, not yet run.

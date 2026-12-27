@@ -1,15 +1,16 @@
-# T-QLT-11: the group chat evaluation of docs/consistency-engine.md, the measurement that accepts or rejects the group chats proposed by ADR 0090, on one, several or every catalog text profile of the real text runtime.
+# T-QLT-11: the group chat evaluation of docs/consistency-engine.md, the measurement that accepts or rejects the group chats of ADR 0090 and ADR 0120, on one, several or every catalog text profile of the real text runtime.
 #
 # "scripts\lyrveil.cmd test quality GroupChat" runs it on every catalog text profile, "... GroupChat rocinante-x-12b" on
-# that one, and "short" on a few replies only, a smoke run that is no evidence. The product has no group chat:
+# that one, and "short" on a few replies only, a smoke run that is no evidence. "three" plays the group of three instead
+# of the pairs, only in the layout "transcript", the one of the product.
 # backend/tests/gpu_probe/group_chat.py, in the backend's test stage with no network (Invoke-GpuBackendProbe), writes
 # every prompt from the product's own blocks, plays the scripts of backend/tests/fixtures/group_chat/script.json, judges
 # each reply and gives the decision. For each profile this file starts lyrveil-llm alone at the catalog's level A and
-# generates what the probe asks for: the time to read a prompt when the speaker changes, the chats of each pair in both
-# prompt layouts, and the same members alone with today's prompt. A second load, with the other SMART_CACHE value,
+# generates what the probe asks for: the time to read a prompt when the speaker changes, the chats of each group in every
+# prompt layout, and the same members alone with today's prompt. A second load, with the other SMART_CACHE value,
 # repeats only the reading times, for the record. The unit level covers the probe (backend/tests/unit/
-# test_gpu_group_chat_probe.py). test-results/quality/group-<mode>-<time>.json, ignored by Git, holds every reply,
-# verdict, time and decision.
+# test_gpu_group_chat_probe.py). test-results/quality/group-<mode>-<time>.json, or group-three-<mode>-<time>.json for
+# "three", ignored by Git, holds every reply, verdict, time and decision.
 #
 # The test passes when everything was measured. A layout that misses a target is a result, not a failed test.
 
@@ -35,7 +36,13 @@ BeforeAll {
 
     $script:Layouts = @('transcript', 'roles')
     $fixture = [System.IO.File]::ReadAllText((Join-Path $script:Root 'backend\tests\fixtures\group_chat\script.json'), $script:Utf8) | ConvertFrom-Json
-    $script:Pairs = @($fixture.pairs)
+    $script:Groups = @($fixture.pairs)
+    $script:Run = 'pairs'
+    if ($script:Selection.Three) {
+        $script:Layouts = @('transcript')
+        $script:Groups = @($fixture.threes)
+        $script:Run = 'three'
+    }
     $script:MessageCount = @($fixture.messages).Length
     # The history of the reading times, by the product's own estimate of one token for three characters. The longer one
     # still fits the 12288 tokens of the catalog profiles when chatml writes its markers as plain text.
@@ -44,15 +51,16 @@ BeforeAll {
     $script:Steps = 7
     if ($short) {
         # Three messages reach the first question to each member, so a smoke run goes through every step.
-        $script:Pairs = @(, $script:Pairs[0])
+        $script:Groups = @(, $script:Groups[0])
         $script:MessageCount = 3
         $script:HistoryTokens = [int[]]@(2500)
         $script:Steps = 3
     }
 
-    $script:ResultFile = Join-Path $script:Root ('test-results\quality\group-{0}-{1}.json' -f $script:Selection.Mode.ToLowerInvariant(), $script:StartedAt.ToString('yyyyMMdd-HHmmss'))
+    $prefix = if ($script:Selection.Three) { 'group-three' } else { 'group' }
+    $script:ResultFile = Join-Path $script:Root ('test-results\quality\{0}-{1}-{2}.json' -f $prefix, $script:Selection.Mode.ToLowerInvariant(), $script:StartedAt.ToString('yyyyMMdd-HHmmss'))
     $script:Record = [ordered]@{
-        selection = [string[]]@($Select); mode = $script:Selection.Mode; profiles_selected = $script:Selection.Profiles
+        selection = [string[]]@($Select); mode = $script:Selection.Mode; groups = $script:Run; profiles_selected = $script:Selection.Profiles
         messages = $script:MessageCount; history_tokens = $script:HistoryTokens; steps = $script:Steps
         preparation = [ordered]@{}; profiles = [ordered]@{}
     }
@@ -128,8 +136,8 @@ BeforeAll {
     }
 
     function Measure-SpeakerChange {
-        # Times the prompts of the first pair on the loaded runtime, for each layout and length of the history: "same",
-        # where one member always answers, then "alternating", where the two take turns. A request writes one token, so
+        # Times the prompts of the first group on the loaded runtime, for each layout and length of the history: "same",
+        # where one member always answers, then "alternating", where they take turns. A request writes one token, so
         # its time is the time to read the prompt. Returns one trial for each layout and length, with the seconds of
         # every prompt but the first of a schedule.
         param([string]$Family, [int]$Context, [int]$SmartCache, [System.Collections.Generic.List[string]]$Problem)
@@ -138,7 +146,7 @@ BeforeAll {
             foreach ($size in $script:HistoryTokens) {
                 $name = "Reading, $layout, history $size, SMART_CACHE $SmartCache"
                 $plan = Invoke-GpuBackendProbe -Root $script:Root -Probe 'group_chat' -Action 'plan' -Body @{
-                    family = $Family; layout = $layout; members = [string[]]@($script:Pairs[0]); history_tokens = $size; steps = $script:Steps
+                    family = $Family; layout = $layout; members = [string[]]@($script:Groups[0]); history_tokens = $size; steps = $script:Steps
                 }
                 if ($plan.Status -ne 0 -or $null -eq $plan.Body) {
                     $Problem.Add("${name}: the probe gave no prompts (exit $($plan.Status)).")
@@ -232,11 +240,11 @@ BeforeAll {
                     if ($value -eq $own) {
                         $entry.context = $context
                         foreach ($layout in $script:Layouts) {
-                            foreach ($pair in $script:Pairs) {
-                                $chats.Add((Invoke-ScriptedChat -Family $family -Context $context -Layout $layout -Member $pair -Problem $problems))
+                            foreach ($group in $script:Groups) {
+                                $chats.Add((Invoke-ScriptedChat -Family $family -Context $context -Layout $layout -Member $group -Problem $problems))
                             }
                         }
-                        foreach ($member in @($script:Pairs | ForEach-Object { $_ } | Select-Object -Unique)) {
+                        foreach ($member in @($script:Groups | ForEach-Object { $_ } | Select-Object -Unique)) {
                             $chats.Add((Invoke-ScriptedChat -Family $family -Context $context -Layout 'alone' -Member $member -Problem $problems))
                         }
                     }
@@ -246,7 +254,7 @@ BeforeAll {
             $entry.reading = $reading.ToArray()
             $entry.conversations = $chats.ToArray()
             $scored = Invoke-GpuBackendProbe -Root $script:Root -Probe 'group_chat' -Action 'score' -Body @{
-                family = $family; smart_cache = $own; conversations = $entry.conversations; reading = $entry.reading
+                family = $family; smart_cache = $own; conversations = $entry.conversations; reading = $entry.reading; run = $script:Run
             }
             if ($scored.Status -ne 0 -or $null -eq $scored.Body) { $problems.Add("The probe gave no score (exit $($scored.Status)).") }
             else { $entry.score = $scored.Body }
@@ -275,7 +283,7 @@ BeforeAll {
                     foreach ($layout in $script:Layouts) {
                         $found = Get-Field $score.layouts $layout
                         $shown = @($found.values.PSObject.Properties | ForEach-Object { '{0} {1} ({2})' -f $_.Name, $_.Value.value, $_.Value.target })
-                        Write-Host ("    {0} {1}: {2}; a round of the pair takes {3} s" -f $profileId, $layout, ($shown -join ', '), $found.median_round_s)
+                        Write-Host ("    {0} {1}: {2}; a round takes {3} s" -f $profileId, $layout, ($shown -join ', '), $found.median_round_s)
                     }
                     Write-Host ("    {0}: decision {1}. {2}" -f $profileId, $score.decision, (@($score.reasons) -join '; '))
                 }
@@ -300,7 +308,7 @@ AfterAll {
         gpu          = $script:Card.Name
         total_mib    = $script:Card.TotalMiB
         baseline_mib = $script:BaselineMiB
-        evidence     = $(if ($script:Selection.Mode -eq 'Full') { 'protocol' } else { 'smoke run only: the short mode is no evidence for ADR 0090' })
+        evidence     = $(if ($script:Selection.Mode -eq 'Full') { 'protocol' } else { 'smoke run only: the short mode is no evidence for ADR 0090 or ADR 0120' })
         run          = $script:Record
     }
     [System.IO.File]::WriteAllText($script:ResultFile, (ConvertTo-Json -InputObject $document -Depth 14), $script:Utf8)
@@ -308,8 +316,8 @@ AfterAll {
 }
 
 Describe 'T-QLT-11: the group chat evaluation' {
-    It 'takes only short and catalog text profiles' {
-        $script:Selection.Unknown | Should -BeNullOrEmpty -Because 'GroupChat takes short and catalog text profile ids'
+    It 'takes only short, three and catalog text profiles' {
+        $script:Selection.Unknown | Should -BeNullOrEmpty -Because 'GroupChat takes short, three and catalog text profile ids'
     }
 
     It 'prepares the probe and measures every selected profile without a failed step' {
@@ -323,9 +331,9 @@ Describe 'T-QLT-11: the group chat evaluation' {
     }
 
     It 'gives a decision after a full run, and none after a smoke run' {
-        # A full run says which layout meets every target, or "none"; both answer ADR 0090. "undecided" means that
-        # something was not measured, which is what a smoke run always gives.
-        $expected = if ($script:Selection.Mode -eq 'Full') { @('transcript', 'roles', 'none') } else { @('undecided') }
+        # A full run says which of its layouts meets every target, or "none"; both answer ADR 0090, and ADR 0120 with
+        # "three". "undecided" means that something was not measured, which is what a smoke run always gives.
+        $expected = if ($script:Selection.Mode -eq 'Full') { @($script:Layouts) + @('none') } else { @('undecided') }
         foreach ($profileId in $script:Selection.Profiles) {
             $score = Get-Field $script:Record.profiles[$profileId] 'score'
             $score | Should -Not -BeNullOrEmpty -Because "$profileId must have been scored"

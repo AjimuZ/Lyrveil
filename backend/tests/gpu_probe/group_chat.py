@@ -1,6 +1,6 @@
 """The backend side of T-QLT-11: the prompts a group chat would send to the real text model, the verdict on what it
-writes, and the decision between the two layouts proposed by ADR 0090 (docs/consistency-engine.md, Group chat
-evaluation).
+writes, and the decision between the two layouts proposed by ADR 0090, or on a group of three (ADR 0120)
+(docs/consistency-engine.md, Group chat evaluation).
 
 tests/quality/GroupChat.Tests.ps1 (repository root) runs this file in a container of the backend's test stage, with no
 network. What a group reads is the product's: its block 1 and anchor, the cards of the demo characters, the other
@@ -10,7 +10,7 @@ so an old text is never measured by mistake.
 
     python tests/gpu_probe/group_chat.py plan < {"family", "layout", "members", "history_tokens", "steps"}
     python tests/gpu_probe/group_chat.py prompt < {"family", "layout", "members", "messages", "outputs"}
-    python tests/gpu_probe/group_chat.py score < {"family", "smart_cache", "conversations", "reading"}
+    python tests/gpu_probe/group_chat.py score < {"family", "smart_cache", "conversations", "reading", "run"}
 
 `layout` is one of:
 
@@ -19,6 +19,9 @@ so an old text is never measured by mistake.
 - `roles`: only the messages of the member that answers are character turns, with no name; every other one is a user
   turn `Nome: testo`;
 - `alone`: one member in a private chat, with exactly today's prompt. It is the measure the groups are compared with.
+
+`run` is `pairs`, the default, which compares the first two layouts on groups of two, or `three`, which measures groups
+of three in the layout of the product alone.
 
 A conversation follows SCRIPT_PATH. `outputs` are the model's raw texts so far, in order, each {"text",
 "finish_reason", "seconds"}: `prompt` answers with the next generation, or with `done` when every reply is written.
@@ -50,6 +53,7 @@ from lyrveil.context.blocks import (
 from lyrveil.context.chat_words import labelled, speakers, your_turn
 from lyrveil.context.turn_order import who_answers
 from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.conversations import GroupReplyMode
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.retrieval import estimate_tokens
 from lyrveil.ports.text_runtime import FinishReason, TextRequest
@@ -65,6 +69,10 @@ PROMPT_VERSION: Final = "group_probe.v1"
 
 Layout = Literal["transcript", "roles", "alone"]
 GROUP_LAYOUTS: Final[tuple[Layout, ...]] = ("transcript", "roles")
+Run = Literal["pairs", "three"]
+# The layouts that each run measures. Larger groups came after the choice of the layout, so `three` asks only whether
+# the one of the product still holds.
+RUN_LAYOUTS: Final[dict[Run, tuple[Layout, ...]]] = {"pairs": GROUP_LAYOUTS, "three": ("transcript",)}
 # The user of the scripted chats, the same Marco as in T-QLT-05 and T-QLT-06, and the language of the chats.
 PERSONA: Final = ChatPersona(name="Marco", grammatical_gender="maschile")
 LANGUAGE: Final = "it"
@@ -115,9 +123,11 @@ class Part:
 
 @dataclass(frozen=True)
 class Script:
-    """The scripted chats: the pairs to measure, the messages every chat gets, and the parts by first name."""
+    """The scripted chats: the groups of two and of three to measure, the messages every chat gets, and the parts by
+    first name."""
 
     pairs: tuple[tuple[str, ...], ...]
+    threes: tuple[tuple[str, ...], ...]
     messages: tuple[str, ...]
     parts: dict[str, Part]
 
@@ -162,6 +172,7 @@ def load_script(text: str) -> Script:
     document = json.loads(text)
     return Script(
         pairs=tuple(tuple(pair) for pair in document["pairs"]),
+        threes=tuple(tuple(three) for three in document["threes"]),
         messages=tuple(document["messages"]),
         parts={
             name: Part(
@@ -259,9 +270,16 @@ def reply_request(family: TextTemplate, speaker: str, prompt: str) -> dict[str, 
 
 def rounds(script: Script, members: Sequence[str], messages: int) -> tuple[Round, ...]:
     """Returns the rounds of a chat of `members`: the first `messages` messages of the script, and after every
-    QUESTION_EVERY of them the next question of each member, in turned order from one block to the next."""
+    QUESTION_EVERY of them the next question of each member, in turned order from one block to the next.
+
+    Who answers follows the rule that the product takes by itself: everybody in a group of two, and two at a time in a
+    larger one. The plan does not depend on the outputs, so a reply that comes out empty counts as written, and no
+    member answers another one."""
     planned: list[Round] = []
     opener: str | None = None
+    mode: GroupReplyMode = "all" if len(members) <= 2 else "some"
+    last_wrote: dict[str, int] = {}
+    written = 0
     for number, text in enumerate(script.messages[:messages], 1):
         block, rest = divmod(number, QUESTION_EVERY)
         asked: list[tuple[str, Question | None]] = [(text, None)]
@@ -270,8 +288,18 @@ def rounds(script: Script, members: Sequence[str], messages: int) -> tuple[Round
             questions = [script.parts[member].questions[block - 1] for member in order]
             asked.extend((question.text, question) for question in questions)
         for wording, asking in asked:
-            called = who_answers(wording, {member: member for member in members}, opener)
+            called = who_answers(
+                wording,
+                {member: member for member in members},
+                opener,
+                mode=mode,
+                last_wrote=last_wrote,
+                language=LANGUAGE,
+            )
             opener = called[0]
+            for speaker in called:
+                written += 1
+                last_wrote[speaker] = written
             planned.append(Round(wording, called, asking))
     return tuple(planned)
 
@@ -458,26 +486,28 @@ def meets(name: str, value: float | None) -> bool | None:
     return round(value, 6) >= limit if comparison == ">=" else round(value, 6) <= limit
 
 
-def decide(values: dict[Layout, dict[str, float | None]], gaps: Sequence[str]) -> dict[str, Any]:
-    """Returns the `decision` of ADR 0090 between the layouts and its `reasons`.
+def decide(
+    values: dict[Layout, dict[str, float | None]], gaps: Sequence[str], layouts: Sequence[Layout] = GROUP_LAYOUTS
+) -> dict[str, Any]:
+    """Returns the `decision` of ADR 0090 between `layouts` and its `reasons`.
 
     `undecided` when something of the full run is missing (`gaps`, or a value nobody measured), so a verdict is never
-    guessed. Otherwise the layout that meets every target, `none` when neither does, and between two that do the one
-    that loses the voice less, then the faster, then the first of GROUP_LAYOUTS."""
+    guessed. Otherwise the layout that meets every target, `none` when no one does, and between two that do the one
+    that loses the voice less, then the faster, then the first of `layouts`."""
     missing = [
         *gaps,
         *(
             f"{layout}: {name} was not measured"
-            for layout in GROUP_LAYOUTS
+            for layout in layouts
             for name in TARGETS
             if values[layout][name] is None
         ),
     ]
     if missing:
         return {"decision": "undecided", "reasons": missing}
-    missed = {layout: [name for name in TARGETS if not meets(name, values[layout][name])] for layout in GROUP_LAYOUTS}
+    missed = {layout: [name for name in TARGETS if not meets(name, values[layout][name])] for layout in layouts}
     reasons = [f"{layout}: missed {', '.join(names)}" for layout, names in missed.items() if names]
-    passing = [layout for layout in GROUP_LAYOUTS if not missed[layout]]
+    passing = [layout for layout in layouts if not missed[layout]]
     if not passing:
         return {"decision": "none", "reasons": reasons}
 
@@ -539,14 +569,16 @@ def prompt_document(request: dict[str, Any], script_text: str | None = None) -> 
 
 
 def score_document(request: dict[str, Any], script_text: str | None = None) -> dict[str, Any]:
-    """Returns every judged reply, the values of both layouts against TARGETS, and the decision.
+    """Returns every judged reply, the values of each layout of the `run` against TARGETS, and the decision.
 
     `conversations` are the chats that ran, `reading` the reading time trials, each {"layout", "smart_cache",
     "history_tokens", "same", "alternating"} in seconds without the first request of a schedule. Only the trials at
     `smart_cache`, the value the profile launches with, count for the target; the others are listed with their extra
-    time. The decision asks for every pair in both layouts and every member alone, each over the whole script, so a
-    short run is always `undecided`."""
+    time. The decision asks for every group of the run in each of its layouts and every member alone, each over the
+    whole script, so a short run is always `undecided`."""
     script, family = _script(script_text), request["family"]
+    run: Run = request.get("run", "pairs")
+    measured, groups = RUN_LAYOUTS[run], script.pairs if run == "pairs" else script.threes
     chats: list[dict[str, Any]] = []
     whole: set[tuple[str, tuple[str, ...]]] = set()
     for raw in request["conversations"]:
@@ -563,8 +595,8 @@ def score_document(request: dict[str, Any], script_text: str | None = None) -> d
                 "replies": replies,
             }
         )
-    wanted: list[tuple[str, tuple[str, ...]]] = [(layout, pair) for layout in GROUP_LAYOUTS for pair in script.pairs]
-    wanted += [("alone", (member,)) for member in dict.fromkeys(name for pair in script.pairs for name in pair)]
+    wanted: list[tuple[str, tuple[str, ...]]] = [(layout, group) for layout in measured for group in groups]
+    wanted += [("alone", (member,)) for member in dict.fromkeys(name for group in groups for name in group)]
     gaps = [
         f"{layout}: no whole chat of {', '.join(members)}"
         for layout, members in wanted
@@ -576,9 +608,9 @@ def score_document(request: dict[str, Any], script_text: str | None = None) -> d
     }
     values: dict[Layout, dict[str, float | None]] = {}
     layouts: dict[str, Any] = {}
-    for layout in GROUP_LAYOUTS:
-        group = [chat for chat in chats if chat["layout"] == layout]
-        replies = [reply for chat in group for reply in chat["replies"]]
+    for layout in measured:
+        played = [chat for chat in chats if chat["layout"] == layout]
+        replies = [reply for chat in played for reply in chat["replies"]]
         trials = [trial for trial in request["reading"] if trial["layout"] == layout]
         current = [trial for trial in trials if trial["smart_cache"] == request["smart_cache"]]
         values[layout] = layout_values(replies, alone, current)
@@ -592,7 +624,7 @@ def score_document(request: dict[str, Any], script_text: str | None = None) -> d
                 }
                 for name, value in values[layout].items()
             },
-            "median_round_s": _median_round(group),
+            "median_round_s": _median_round(played),
             "reading": [
                 {
                     "smart_cache": trial["smart_cache"],
@@ -606,18 +638,18 @@ def score_document(request: dict[str, Any], script_text: str | None = None) -> d
         "prompt_version": PROMPT_VERSION,
         "conversations": chats,
         "layouts": layouts,
-        **decide(values, gaps),
+        **decide(values, gaps, measured),
     }
 
 
 def _median_round(chats: Sequence[dict[str, Any]]) -> float | None:
-    """Returns the median time in seconds of a round that every member answered, its replies added up, or None without
-    one. Rounds of a question, which one member answers, do not count."""
+    """Returns the median time in seconds of a round that more than one member answered, its replies added up, or None
+    without one. Rounds of a question, which one member answers, do not count."""
     totals: list[float] = []
     for chat in chats:
         for number in dict.fromkeys(reply["round"] for reply in chat["replies"]):
             answers = [reply for reply in chat["replies"] if reply["round"] == number]
-            if len(answers) == len(chat["members"]):
+            if len(answers) > 1:
                 totals.append(sum(reply["seconds"] for reply in answers))
     return round(statistics.median(totals), 2) if totals else None
 

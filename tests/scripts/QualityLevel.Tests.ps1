@@ -82,6 +82,17 @@ Describe 'Resolve-QualityArgument' {
         (Resolve-QualityArgument -Argument @('Extraction', 'Consistency', 'group') -TestFile $script:Files -TextProfileId $script:Ids).Problems | Should -Be @("'group' is only for Extraction.")
     }
 
+    It 'takes three next to GroupChat alone, also with short, and refuses it anywhere else' {
+        $files = $script:Files + @('tests/quality/GroupChat.Tests.ps1')
+        $alone = Resolve-QualityArgument -Argument @('GroupChat', 'three', 'short', 'rocinante-x-12b') -TestFile $files -TextProfileId $script:Ids
+        $alone.Files | Should -Be @('tests/quality/GroupChat.Tests.ps1')
+        $alone.Items | Should -Be @('three', 'short', 'rocinante-x-12b')
+        $alone.Problems | Should -BeNullOrEmpty
+        (Resolve-QualityArgument -Argument @('three') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'three' is only for GroupChat.")
+        (Resolve-QualityArgument -Argument @('Extraction', 'three') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'three' is only for GroupChat.")
+        (Resolve-QualityArgument -Argument @('GroupChat', 'Extraction', 'three') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'three' is only for GroupChat.")
+    }
+
     It 'takes a style next to ImageModels alone, and refuses it anywhere else' {
         $files = $script:Files + @('tests/quality/ImageModels.Tests.ps1')
         $alone = Resolve-QualityArgument -Argument @('ImageModels', 'realistic', 'short') -TestFile $files -TextProfileId $script:Ids
@@ -124,6 +135,16 @@ Describe 'Get-QualitySelection and Get-QualityChangeProfile' {
         $selection.Mode | Should -Be 'Short'
         $selection.Unknown | Should -BeNullOrEmpty
         (Get-QualitySelection -Select @('short') -TextProfileId $script:Ids).Group | Should -BeFalse
+    }
+
+    It 'reads three beside the mode, not as an unknown item' {
+        $selection = Get-QualitySelection -Select @('three', 'rocinante-x-12b') -TextProfileId $script:Ids
+        $selection.Three | Should -BeTrue
+        $selection.Group | Should -BeFalse
+        $selection.Mode | Should -Be 'Full'
+        $selection.Profiles | Should -Be @('rocinante-x-12b')
+        $selection.Unknown | Should -BeNullOrEmpty
+        (Get-QualitySelection -Select @('group') -TextProfileId $script:Ids).Three | Should -BeFalse
     }
 
     It 'reads long as its own mode, not as an unknown item' {

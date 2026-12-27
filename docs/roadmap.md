@@ -39,7 +39,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
 | P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.7 written, their tests pending; the check on the owner's PC (P31.8) to do |
 | P32 | A character that starts from a Character Card | In progress: P32.1 to P32.4 written, their tests pending; the owner's PC to do |
-| P33 | Groups of up to six characters | In progress: P33.1 to P33.5 written, their automated tests pending; the rest planned |
+| P33 | Groups of up to six characters | In progress: P33.1 to P33.6 written, their automated tests pending; the owner's PC (P33.7) to do |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
@@ -1234,7 +1234,10 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   **Fai parlare** beside the composer ([Conversation](frontend.md#2-conversation)); the groups that a character has left
   in its memory ([Memory Studio](frontend.md#5-character-memory-studio)). Waiting on T-GRP-21 in the `unit` and `e2e`
   levels.
-- [ ] P33.7 The owner's PC: three voices kept apart (T-QLT-11), the time of a round and the memory jobs of a group of six.
+- [ ] P33.7 The owner's PC: three voices kept apart (T-QLT-11), the time of a round and the memory jobs of a group of
+  six. Written: `test quality GroupChat three`, which measures a group of three with the targets of the pairs ([group
+  of three](consistency-engine.md#a-group-of-three)). The unit tests of its probe wait for GitHub, and nothing has run
+  on a real model ([Checks still to run](pending-checks.md#memory-and-group-chats)).
 
 Exit: T-GRP-13 to T-GRP-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a group of three
 meets the targets of T-QLT-11.

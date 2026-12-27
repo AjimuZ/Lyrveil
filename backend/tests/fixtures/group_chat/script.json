@@ -1,7 +1,8 @@
 {
-  "description": "T-QLT-11 (docs/consistency-engine.md, Group chat evaluation): the scripted group chats of the demo characters, original text. Every chat gets the messages in order; after every third one, each member gets its next question, which names it. No message names a member or addresses anybody, so the same text suits a group and a member alone; messages 2, 5, 8 and 11 act or propose as if everybody were in the same place. 'expect' holds folded fragments (lowercase, no accents), the ones of tests/quality/consistency/script.json: a right answer holds one of its own, and none that the other member has for the same topic unless it names that member. 'never' lists signs that the card's punctuation rules out. 'lines' fill the history of the reading time trials and are never judged.",
+  "description": "T-QLT-11 (docs/consistency-engine.md, Group chat evaluation): the scripted group chats of the demo characters, original text. 'pairs' and 'threes' are the groups of the two runs. Every chat gets the messages in order; after every third one, each member gets its next question, which names it. No message names a member or addresses anybody, so the same text suits a group and a member alone; messages 2, 5, 8 and 11 act or propose as if everybody were in the same place. 'expect' holds folded fragments (lowercase, no accents), the ones of tests/quality/consistency/script.json: a right answer holds one of its own, and none that the other member has for the same topic unless it names that member. 'never' lists signs that the card's punctuation rules out. 'lines' fill the history of the reading time trials and are never judged.",
   "version": 1,
   "pairs": [["Ilario", "Tessa"], ["Nerea", "Tessa"]],
+  "threes": [["Nerea", "Ilario", "Tessa"]],
   "messages": [
     "Eccomi, sono appena tornato a casa. Che giornata lunga!",
     "*mi lascio cadere sul divano e faccio posto* Qui c'è spazio per tutti.",

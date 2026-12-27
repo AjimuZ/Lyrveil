@@ -494,7 +494,8 @@ of the prompt or the guard change.
 
 ## Group chat evaluation
 
-T-QLT-11 measures the group chats of [ADR 0090](decisions/0090-group-conversations.md). The test is
+T-QLT-11 measures the group chats of [ADR 0090](decisions/0090-group-conversations.md), and with `three` those of
+[ADR 0120](decisions/0120-larger-groups.md). The test is
 `tests/quality/GroupChat.Tests.ps1`. Since P23.5 the probe `backend/tests/gpu_probe/group_chat.py` sends the product's
 own [group texts](prompting.md#groups), so what is measured is what the product does. Only the layout `roles`, which the
 product does not have, changes one sentence of block 1. When the product changes that sentence, the probe stops and its
@@ -524,6 +525,21 @@ the values show what the model does by itself:
 The decision for a profile is the layout that meets every target, or `none`. Between two that do, it is the one that
 loses the voice less, then the faster. It is `undecided` when something was not measured. The evaluation is written and
 has not run.
+
+### A group of three
+
+`test quality GroupChat three` plays Nerea, Ilario and Tessa in one chat, and each of them alone, with the same
+messages, questions and targets. What changes from the pairs:
+
+- only the layout `transcript` is measured, because it is the one of the product. The decision is `transcript` when it
+  meets every target, or `none`;
+- a message that names nobody is answered by two, with the turns of the product: the one that wrote last, then the one
+  silent for longest. Over the whole script each of the three writes 12 of the 36 replies;
+- the reading times change the speaker among the three.
+
+The probe asks for no answer from one character to another, so how many of those there are is for the owner to judge in
+a real chat ([Checks still to run](pending-checks.md#memory-and-group-chats)). When this run misses its targets and the
+pairs meet them, `MAX_MEMBERS` goes down.
 
 ## Tests
 

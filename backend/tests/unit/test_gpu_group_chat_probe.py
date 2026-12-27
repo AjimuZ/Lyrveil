@@ -34,6 +34,7 @@ from lyrveil.services.chat_inference import ReplySettings
 PROBE_PATH = Path(__file__).resolve().parents[1] / "gpu_probe" / "group_chat.py"
 FAMILIES: tuple[TextTemplate, ...] = ("mistral_v3_tekken", "chatml", "gemma4")
 PAIR = ["Ilario", "Tessa"]
+THREE = ["Nerea", "Ilario", "Tessa"]
 
 
 def _load_probe() -> ModuleType:
@@ -213,6 +214,32 @@ def test_a_chat_asks_each_member_its_question_after_every_third_message() -> Non
     ]
     assert [step.question.topic for step in planned[3:5]] == ["occupation", "occupation"]
     assert sum(len(step.speakers) for step in probe.rounds(SCRIPT, ["Nerea"], 12)) == 16
+
+
+def test_in_a_group_of_three_two_answer_and_everybody_gets_a_turn() -> None:
+    planned = probe.rounds(SCRIPT, THREE, 12)
+    assert len(planned) == 24
+    assert [step.speakers for step in planned[:8]] == [
+        ("Nerea", "Ilario"),
+        ("Ilario", "Tessa"),
+        ("Tessa", "Nerea"),
+        ("Nerea",),
+        ("Ilario",),
+        ("Tessa",),
+        # The one that wrote last, then the one silent for longest.
+        ("Tessa", "Nerea"),
+        ("Nerea", "Ilario"),
+    ]
+    assert {len(step.speakers) for step in planned if step.question is None} == {2}
+    written = [speaker for step in planned for speaker in step.speakers]
+    assert {name: written.count(name) for name in THREE} == {"Nerea": 12, "Ilario": 12, "Tessa": 12}
+
+
+def test_the_plan_gives_the_word_to_each_of_three_in_turn() -> None:
+    request = {"family": "mistral_v3_tekken", "layout": "transcript", "members": THREE, "history_tokens": 300}
+    alternating = probe.plan_document({**request, "steps": 4})["schedules"]["alternating"]
+    for text, name in zip(alternating, [*THREE, "Nerea"], strict=True):
+        assert f"Adesso tocca a te, {name}" in text
 
 
 def test_a_delivered_reply_enters_the_history_and_an_empty_one_does_not() -> None:
@@ -456,11 +483,59 @@ def test_a_short_or_broken_run_decides_nothing() -> None:
     assert document["reasons"] == ["transcript: no whole chat of Ilario, Tessa"]
 
 
+def _run_of_three(transcript: dict[str, Any]) -> dict[str, Any]:
+    """Returns the request of a full run of three whose group chat is `transcript`."""
+    chats = [transcript, *(_chat("alone", [member]) for member in THREE)]
+    reading = [
+        {
+            "layout": "transcript",
+            "smart_cache": 0,
+            "history_tokens": 5000,
+            "same": [1.0, 1.2],
+            "alternating": [1.5, 1.7],
+        }
+    ]
+    return {"family": "chatml", "smart_cache": 0, "conversations": chats, "reading": reading, "run": "three"}
+
+
+def test_a_run_of_three_measures_only_the_layout_of_the_product() -> None:
+    document = probe.score_document(_run_of_three(_chat("transcript", THREE)))
+    assert list(document["layouts"]) == ["transcript"]
+    transcript = document["layouts"]["transcript"]
+    assert transcript["replies"] == 36
+    assert transcript["values"]["answers_right"]["value"] == 1.0
+    # Two replies of two seconds each: a round is one that more than one member answered.
+    assert transcript["median_round_s"] == 4.0
+    assert document["decision"] == "transcript"
+    assert document["reasons"] == ["transcript: every target met"]
+
+
+def test_a_run_of_three_where_one_writes_for_the_others_keeps_no_layout() -> None:
+    mixed = _chat("transcript", THREE, Tessa="ehi!!\nNerea: il mare non collabora")
+    document = probe.score_document(_run_of_three(mixed))
+    assert document["layouts"]["transcript"]["values"]["speaks_for_other_raw"]["passed"] is False
+    assert document["decision"] == "none"
+    assert document["reasons"] == ["transcript: missed speaks_for_other_raw"]
+
+
+def test_a_run_of_three_needs_the_group_and_every_member_alone() -> None:
+    request = _run_of_three(_chat("transcript", THREE))
+    assert probe.score_document({**request, "conversations": request["conversations"][:-1]})["reasons"][0] == (
+        "alone: no whole chat of Tessa"
+    )
+    # The chats of a pair do not stand for the three.
+    pair = [_chat("transcript", PAIR), *request["conversations"][1:]]
+    assert probe.score_document({**request, "conversations": pair})["reasons"] == [
+        "transcript: no whole chat of Nerea, Ilario, Tessa"
+    ]
+
+
 # The script
 
 
 def test_the_script_fits_the_demo_cards_and_the_plan() -> None:
     assert SCRIPT.pairs == (("Ilario", "Tessa"), ("Nerea", "Tessa"))
+    assert SCRIPT.threes == (("Nerea", "Ilario", "Tessa"),)
     assert set(SCRIPT.parts) == set(CARDS)
     assert len(SCRIPT.messages) == 12
     for name, part in SCRIPT.parts.items():
