@@ -72,8 +72,9 @@ interface Start {
  * has it chosen, with a character linked to it; one started from a list filtered by a world has that world chosen.
  *
  * **Insieme a** makes a group of the chat with up to five more characters (ADR 0090, ADR 0120), and is there once two
- * characters exist. A line then says who will answer. A group has no scenario, so that choice leaves meanwhile. Two
- * equal names are not offered, and the server says why it refuses those that are chosen all the same.
+ * characters exist. A line then says who will answer. **Scenario** offers those for any character and those for one of
+ * the chosen ones, in any place of the group, and a chosen scenario leaves with its character. Two equal names are not
+ * offered, and the server says why it refuses those that are chosen all the same.
  */
 @Component({
   selector: 'lyr-new-chat-dialog',
@@ -122,11 +123,10 @@ export class NewChatDialog {
   });
   protected readonly scenarios = signal<readonly Scenario[]>([]);
   protected readonly scenarioId = signal('');
-  /** The scenarios the chosen character can use: those for it and those for any character. None for a group. */
+  /** The scenarios that this chat can start from: those for any character and those for one of the chosen ones. */
   protected readonly choices = computed(() => {
-    const first = this.characterId();
-    const alone = this.otherIds().length === 0;
-    return alone ? this.scenarios().filter(({ character_id: only }) => only === null || only === first) : [];
+    const chosen = [this.characterId(), ...this.otherIds()];
+    return this.scenarios().filter(({ character_id: only }) => only === null || chosen.includes(only));
   });
 
   /** The active worlds, by name. Empty when they could not be loaded: the chat then has only those it inherits. */
@@ -294,7 +294,7 @@ export class NewChatDialog {
     this.chooseOthers(this.otherIds().filter((other) => other !== id));
   }
 
-  /** Chooses the other characters and drops a chosen scenario that the chat can no longer use. */
+  /** Chooses the other characters and drops a chosen scenario whose character is no longer among them. */
   protected chooseOthers(ids: readonly string[]): void {
     this.otherIds.set(ids);
     if (!this.choices().some((scenario) => scenario.id === this.scenarioId())) {

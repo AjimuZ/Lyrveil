@@ -36,8 +36,8 @@ still not run.
   entries are already there. Written, not yet run.
 - Start a group from a scenario (P33.5, [ADR 0120](docs/decisions/0120-larger-groups.md)). The character that the
   scenario was made for writes the first message, in any place of the group, or the first character when the scenario is
-  for anybody, and all of them know whose story it is. For now only the API does it: the app follows. Written, not yet
-  run.
+  for anybody, and all of them know whose story it is. In **Nuova conversazione** **Scenario** offers the ones that fit
+  the characters you chose. Written, not yet run.
 - Add a character to a group, or remove one (P33.4, [ADR 0120](docs/decisions/0120-larger-groups.md)). Who comes later
   has read the chat, but remembers only what is written from then on, also when you correct an older message. Who leaves
   reads nothing more; its messages and its memories stay. You can take a removal back until somebody writes, and the
@@ -110,8 +110,8 @@ still not run.
   character under **Insieme a**. Both answer, one after the other, or only the one you call by name; "mandatemi una
   foto" brings one photo, from one of them. A name and a picture tell who writes. Each has its own memories, its own
   relationship with you and its own voice, and the details and the **Memory Studio** show them apart. In a group nobody
-  writes to you first and there is no scenario. How well the text models keep two characters apart has not been measured
-  yet. Written, not yet run.
+  writes to you first. How well the text models keep two characters apart has not been measured yet. Written, not yet
+  run.
 - `scripts\lyrveil.cmd test quality Extraction group` measures what a group leaves in the memory (T-QLT-06): 18 windows
   of a chat with two characters, with a target for the words of one character kept as a fact about you or about the
   other. Written, not yet run.

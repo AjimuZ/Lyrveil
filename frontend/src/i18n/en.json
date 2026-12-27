@@ -116,7 +116,7 @@
   "newChat.noCharacters": "You have no characters yet. Create one to get started.",
   "newChat.character": "Character",
   "newChat.other": "Together with",
-  "newChat.otherHint": "Optional. With other characters the chat is a group, up to six of them in all. A group has no scenario, nobody writes to you first, and every name in it must be different, yours too.",
+  "newChat.otherHint": "Optional. With other characters the chat is a group, up to six of them in all. In a group nobody sends spontaneous messages, and every name must be different, yours too.",
   "newChat.answers.both": "Both answer, or only the one you call by name.",
   "newChat.answers.two": "Two answer each message: the one who wrote last and the one silent for longest. If you call somebody by name, only they answer. With “guys” or “hi everyone” everybody answers.",
   "characterPicker.sameName": "This name is already in the chat",

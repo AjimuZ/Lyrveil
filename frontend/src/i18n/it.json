@@ -116,7 +116,7 @@
   "newChat.noCharacters": "Non hai ancora personaggi. Creane uno per iniziare.",
   "newChat.character": "Personaggio",
   "newChat.other": "Insieme a",
-  "newChat.otherHint": "Facoltativo. Con altri personaggi la chat è un gruppo, fino a sei in tutto. In un gruppo non ci sono scenari, nessuno ti scrive per primo e i nomi devono essere diversi, anche il tuo.",
+  "newChat.otherHint": "Facoltativo. Con altri personaggi la chat è un gruppo, fino a sei in tutto. In un gruppo nessuno manda messaggi spontanei e i nomi devono essere diversi, anche il tuo.",
   "newChat.answers.both": "Rispondono tutti e due, o solo chi chiami per nome.",
   "newChat.answers.two": "A ogni messaggio rispondono in due: chi ha scritto per ultimo e chi tace da più tempo. Se chiami qualcuno per nome, risponde solo chi hai chiamato. Con «ragazzi» o «ciao a tutti» rispondono tutti.",
   "characterPicker.sameName": "Nella chat c'è già questo nome",

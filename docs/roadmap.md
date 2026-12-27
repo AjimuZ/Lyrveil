@@ -1224,8 +1224,8 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   T-GRP-17 and T-GRP-18 in the `integration` level.
 - [ ] P33.5 A scenario can start a group.
   Written: who writes the opening message, one name for `{{char}}` in every prompt, and who answers first
-  ([Groups](prompting.md#groups)), in the API alone until P33.6. The tests without a database passed; waiting on
-  T-GRP-19 in the `integration` level.
+  ([Groups](prompting.md#groups)); **Scenario** in **Nuova conversazione** offers those that fit the chosen characters.
+  The tests without a database passed; waiting on T-GRP-19 in the `integration` level and T-GRP-21 in the `unit` level.
 - [ ] P33.6 The app shows and handles up to six characters.
   Written: their pictures, names and colours in the list, in the header and in the chat, also of who has left
   ([Conversation](frontend.md#2-conversation)); up to six characters for a new chat, with who will answer

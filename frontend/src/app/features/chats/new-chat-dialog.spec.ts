@@ -209,20 +209,14 @@ describe('NewChatDialog', () => {
     expect(await start()).toMatchObject({ character_id: 'c1', shares_memory: false });
   });
 
-  it('makes a group with a second character, without a scenario, and shows why one is refused (T-GRP-10)', async () => {
-    const rain: Partial<Scenario> = { id: 's1', title: 'Pioggia', character_id: null, persona_id: null };
-    await open([CHARACTER, DARIO], [rain]);
+  it('makes a group with a second character, and shows why one is refused (T-GRP-10)', async () => {
+    await open([CHARACTER, DARIO]);
     expect([...others().keys()]).toEqual(['Dario Conti']);
     expect(whoAnswers()).toBe('');
-    await choose('scenario', 's1');
-
-    // A group has no scenario: the choice leaves, and it is empty when it comes back.
     await pressOther('Dario Conti');
     expect(whoAnswers()).toBe('Rispondono tutti e due, o solo chi chiami per nome.');
-    expect(select('scenario')).toBeNull();
     await pressOther('Dario Conti');
     expect(whoAnswers()).toBe('');
-    expect(select('scenario')?.value).toBe('');
 
     // The same character is never in the chat twice: one of the others that becomes the first leaves them.
     await pressOther('Dario Conti');
@@ -262,6 +256,38 @@ describe('NewChatDialog', () => {
     await choose('character', 'c2');
     expect(chosenOthers()).toEqual(['Chiara']);
     expect(await start()).toMatchObject({ character_id: 'c2', other_character_ids: ['c3'] });
+  });
+
+  it('offers a group the scenarios for anybody and those for one of its characters (T-GRP-21)', async () => {
+    const only = { pioggia: null, treno: 'c1', mare: 'c2', neve: 'c3' };
+    const scenarios = Object.entries(only).map(
+      ([id, character]): Partial<Scenario> => ({ id, title: id, character_id: character, persona_id: null }),
+    );
+    const offered = (): string[] => [...(select('scenario')?.options ?? [])].map(({ value }) => value);
+    await open([CHARACTER, DARIO, CHIARA], scenarios);
+    expect(offered()).toEqual(['', 'pioggia', 'treno']);
+    await pressOther('Dario Conti');
+    expect(offered()).toEqual(['', 'pioggia', 'treno', 'mare']);
+
+    // It stays while its character is in the group, in any place.
+    await choose('scenario', 'mare');
+    await pressOther('Chiara');
+    expect(select('scenario')?.value).toBe('mare');
+    await choose('character', 'c2');
+    expect(offered()).toEqual(['', 'pioggia', 'mare', 'neve']);
+    expect(select('scenario')?.value).toBe('mare');
+    expect(await start()).toMatchObject({ character_id: 'c2', other_character_ids: ['c3'], scenario_id: 'mare' });
+
+    // It leaves with its character, and does not come back with it.
+    await open([CHARACTER, DARIO, CHIARA], scenarios);
+    await pressOther('Dario Conti');
+    await choose('scenario', 'mare');
+    await pressOther('Dario Conti');
+    expect(select('scenario')?.value).toBe('');
+    await pressOther('Dario Conti');
+    expect(offered()).toContain('mare');
+    expect(select('scenario')?.value).toBe('');
+    expect(await start()).toMatchObject({ other_character_ids: ['c2'], scenario_id: null });
   });
 
   it('links the chosen worlds to the new chat, a group too, and works without any world (T-LOR-11)', async () => {

@@ -1736,8 +1736,8 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   `chats-store.spec.ts`.
 - Since P23.10 the picker has **Insieme a** once two characters exist
   ([ADR 0090](decisions/0090-group-conversations.md)): other characters make a group of the chat, sent as
-  `other_character_ids` in the order they were chosen. A group has no scenario, so **Scenario** leaves while somebody is
-  chosen, with its choice.
+  `other_character_ids` in the order they were chosen. **Scenario** offers those for any character and those for one of
+  the chosen ones, in any place of the group (P33.6); a chosen scenario leaves with its character.
   - Since P33.6 it takes up to five of them ([ADR 0120](decisions/0120-larger-groups.md)). `lyr-character-picker`
     (`features/chats/character-picker.*`) has a checkbox for each character but the first, with its picture, its name
     and its job. From seven on it has a search by name and job, and repeats those chosen under the list, each with
