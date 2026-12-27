@@ -10,8 +10,10 @@ import {
   LORE_LIMITS,
   LoreEntry,
   entryFieldOf,
+  entryTextErrors,
   formatKeys,
   isOrderNumber,
+  keysError,
   parseKeys,
 } from './lore.model';
 
@@ -61,27 +63,16 @@ export class EntryForm implements OnInit {
   protected readonly note = signal('');
 
   private readonly clientErrors = computed(() => {
-    const found: Partial<Record<EntryField, TextKey>> = {};
-    if (this.title().trim().length > LORE_LIMITS.title) {
-      found.title = 'lore.error.title';
-    }
-    const length = this.content().trim().length;
-    if (length === 0) {
-      found.content = 'lore.error.contentEmpty';
-    } else if (length > LORE_LIMITS.content) {
-      found.content = 'lore.error.contentLong';
-    }
+    const found: Partial<Record<EntryField, TextKey>> = entryTextErrors(this.title(), this.content());
     const lists: readonly (readonly [KeyList, string])[] = [
       ['keys', this.keys()],
       ['secondary_keys', this.secondaryKeys()],
       ['exclude_keys', this.excludeKeys()],
     ];
     for (const [field, text] of lists) {
-      const parsed = parseKeys(text);
-      if (parsed.length > LORE_LIMITS.keysPerList) {
-        found[field] = 'lore.error.keysCount';
-      } else if (parsed.some((key) => key.length > LORE_LIMITS.keyChars)) {
-        found[field] = 'lore.error.keyLength';
+      const refused = keysError(text);
+      if (refused !== null) {
+        found[field] = refused;
       }
     }
     if (!isOrderNumber(this.priority())) {

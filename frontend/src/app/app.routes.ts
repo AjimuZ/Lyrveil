@@ -85,11 +85,13 @@ export const routes: Routes = [
   {
     path: 'worlds',
     loadComponent: () => import('./features/lore/worlds-screen').then((module) => module.WorldsScreen),
+    canDeactivate: [leaveWithConfirmation],
     data: { screen: 'screen.worlds' satisfies TextKey },
   },
   {
     path: 'worlds/:id',
     loadComponent: () => import('./features/lore/world-screen').then((module) => module.WorldScreen),
+    canDeactivate: [leaveWithConfirmation],
     data: { screen: 'screen.world' satisfies TextKey },
   },
   {

@@ -655,26 +655,20 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **One world for two characters.** Write the key word of an entry in a chat with each. **Voci di lore** in
   **Diagnostica** shows it, and the reply uses it ([P12.EXIT-HW](roadmap.md#p12-worlds-and-lore),
   [AC-24](requirements.md#acceptance-criteria-for-version-11)).
-- [ ] **Worlds written by the text model.** Not in the app yet: only the API asks for one. Describe ten worlds, five in
-  Italian and five in English, one to three sentences each. This command asks for one and prints the answer; write
-  `'en'` for the English ones:
-
-  ```powershell
-  $api = 'http://localhost:4200/api/v1'
-  $body = @{description = 'Un arcipelago dove il mare si ritira ogni sette anni.'; language = 'it'} | ConvertTo-Json
-  $utf8 = [Text.Encoding]::UTF8.GetBytes($body)
-  $time = [Diagnostics.Stopwatch]::StartNew()
-  $job = Invoke-RestMethod "$api/lore/drafts" -Method Post -ContentType application/json -Body $utf8
-  do { Start-Sleep 1; $job = Invoke-RestMethod "$api/jobs/$($job.id)" } while ($job.status -in 'queued', 'running')
-  $time.Elapsed.TotalSeconds
-  $job | ConvertTo-Json -Depth 6
-  ```
-
-  For each write down the seconds, `attempts` (1, or 2 after a repair), the counts of `left_out`, how many entries you
-  would keep as they are, and what is wrong with the others: a fact against your description, a keyword that is too
-  common, a text in the other language, a name copied from the example of the prompt (Porto Ambra, Ettore Vani). With
-  more than one answer in ten refused twice, the limit of 8 entries (`MAX_DRAFT_ENTRIES`) has to come down
+- [ ] **Worlds written by the text model.** In **Mondi > Nuovo mondo**, describe ten worlds in **Fallo scrivere al
+  modello**, one to three sentences each: five with the app in Italian, five with it in English. For each write down the
+  seconds from **Proponi il mondo** to the proposal, how many entries were left out, how many you would keep as they
+  are, and what is wrong with the others: a fact against your description, a keyword that is too common, a text in the
+  other language, a name copied from the example of the prompt (Porto Ambra, Ettore Vani). When more than one request in
+  ten ends with **Il modello non è riuscito a scrivere la proposta**, the limit of 8 entries (`MAX_DRAFT_ENTRIES`) has
+  to come down ([P31.8](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-14](testing.md#lore)).
+- [ ] **The keywords that the model chose.** Save three of those worlds as they came. In the page of each, paste ten
+  messages in **Prova le parole chiave**, as you would write them in a chat: five that touch an entry, five that touch
+  none. Write down the entries that stay off and should not, and the ones that switch on for nothing
   ([P31.8](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-14](testing.md#lore)).
+- [ ] **More entries for a world that exists.** In one of them ask twice in **Aggiungi voci da una descrizione**, for
+  something that is missing. The new entries agree with the world, and none repeats one that is there
+  ([P31.8](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-16](testing.md#lore)).
 - [ ] **Export a world and import it again**, then import a wrong file. The report counts the entries, and the wrong
   file shows why in words ([P22.5](roadmap.md#p22-functions-without-a-screen), [T-LOR-09](testing.md#lore)).
 - [ ] **Which real cards are refused.** In **Nuovo personaggio** give **Parti da una character card** ten downloaded
@@ -1069,6 +1063,11 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 - [ ] **Duplica**, on a phone 320 px wide, on the card of a scenario and in the editor of a world with many entries. The
   buttons of the card wrap and none is cut. The copy of the world opens from its top, with "(copia)" in **Nome**
   ([P31.6](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-13](testing.md#lore)).
+- [ ] **A world from a description**, on a phone. Lock it for ten seconds while the model writes: the proposal is there
+  afterwards. Correct an entry with the keyboard open, remove one, save. With a proposal on show **Tutti i mondi**, the
+  bottom bar and the gesture that goes back ask before it is lost; write down what a reload does, because a phone may
+  not ask. With a screen reader the wait, the number of entries and a refused entry are read out
+  ([P31.7](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-16](testing.md#lore)).
 - [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
   rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
   ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).

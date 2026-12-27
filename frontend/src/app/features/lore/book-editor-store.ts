@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DownloadedFile, downloadedFile } from '../../core/files/downloaded-file';
-import { BookFields, EntryFields, LoreBook, LoreEntry, LoreEntryList } from './lore.model';
+import { BookFields, EntryFields, EntryTexts, LoreBook, LoreEntry, LoreEntryList } from './lore.model';
 import { LORE_SEARCH_DELAY_MS } from './worlds-store';
 
 /** The fields of an entry as they are now, with `enabled` replaced; a PUT replaces every field, so all are sent. */
@@ -28,8 +28,8 @@ export function fieldsWithEnabled(entry: LoreEntry, enabled: boolean): EntryFiel
 /**
  * Holds what the editor of one book shows. It is provided by the editor component, so each open book has its own. Reads
  * are `Readonly` signals; every action calls the REST API and then reads again, because the server is the source of
- * truth (docs/frontend.md, State). A failed save sets `bookError` or `entryError` with the server's refusal and changes
- * nothing; any other failed action sets `actionError`.
+ * truth (docs/frontend.md, State). A failed save sets `bookError`, `entryError` or `proposalError` with the server's
+ * refusal and changes nothing; any other failed action sets `actionError`.
  */
 @Injectable()
 export class BookEditorStore {
@@ -44,6 +44,7 @@ export class BookEditorStore {
   private readonly errorState = signal<ApiError | null>(null);
   private readonly bookErrorState = signal<ApiError | null>(null);
   private readonly entryErrorState = signal<ApiError | null>(null);
+  private readonly proposalErrorState = signal<ApiError | null>(null);
   private readonly actionErrorState = signal<ApiError | null>(null);
   private readonly queryState = signal('');
 
@@ -55,6 +56,7 @@ export class BookEditorStore {
   readonly error = this.errorState.asReadonly();
   readonly bookError = this.bookErrorState.asReadonly();
   readonly entryError = this.entryErrorState.asReadonly();
+  readonly proposalError = this.proposalErrorState.asReadonly();
   readonly actionError = this.actionErrorState.asReadonly();
   readonly query = this.queryState.asReadonly();
 
@@ -176,6 +178,28 @@ export class BookEditorStore {
     }
   }
 
+  /**
+   * Creates several entries together, all or none, and reads the entries again. Returns the saved ones, or null after
+   * setting `proposalError`, whose detail starts with the number of the entry that was refused.
+   */
+  async saveEntries(entries: readonly EntryTexts[]): Promise<readonly LoreEntry[] | null> {
+    const book = this.bookId;
+    this.proposalErrorState.set(null);
+    if (book === null) {
+      return null;
+    }
+    try {
+      const saved = await firstValueFrom(
+        this.api.post<LoreEntryList>(`/lore/books/${book}/entries/batch`, { entries }),
+      );
+      await this.refresh();
+      return saved.items;
+    } catch (failure) {
+      this.proposalErrorState.set(toApiError(failure));
+      return null;
+    }
+  }
+
   /** Switches an entry on or off without opening it. */
   toggleEnabled(entry: LoreEntry): Promise<boolean> {
     return this.act(async () => {
@@ -194,11 +218,16 @@ export class BookEditorStore {
   clearErrors(): void {
     this.bookErrorState.set(null);
     this.entryErrorState.set(null);
+    this.proposalErrorState.set(null);
     this.actionErrorState.set(null);
   }
 
   clearEntryError(): void {
     this.entryErrorState.set(null);
+  }
+
+  clearProposalError(): void {
+    this.proposalErrorState.set(null);
   }
 
   /** Reads the entries and the book again, so the entry count follows. A failure keeps what is shown. */

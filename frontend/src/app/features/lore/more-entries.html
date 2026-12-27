@@ -1,0 +1,43 @@
+<details class="more">
+  <summary #summary class="summary">
+    <ob-icon class="chevron" name="chevron-right" [size]="18" />{{ 'story.entries.title' | t }}
+  </summary>
+  <div class="body">
+    @if (proposal(); as proposed) {
+      <lyr-entry-proposals
+        [(entries)]="entries"
+        [leftOut]="proposed.left_out"
+        [attempted]="attempted()"
+        [error]="store.proposalError()"
+        (discarded)="discard()"
+      >
+        <button
+          type="button"
+          class="ob-btn ob-btn--primary"
+          [disabled]="saving() || entries().length === 0"
+          (click)="save()"
+        >
+          {{ saveText() }}
+        </button>
+      </lyr-entry-proposals>
+      @if (store.proposalError(); as failure) {
+        @if (!placed()) {
+          <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        }
+      }
+    } @else {
+      @if (savedText() !== '') {
+        <p class="saved" data-testid="entries-saved">{{ savedText() }}</p>
+      }
+      <lyr-story-writer
+        idPrefix="entries-story"
+        label="story.entries.label"
+        hint="story.entries.hint"
+        action="story.entries.ask"
+        [bookId]="bookId()"
+        [(text)]="request"
+        (written)="show($event)"
+      />
+    }
+  </div>
+</details>

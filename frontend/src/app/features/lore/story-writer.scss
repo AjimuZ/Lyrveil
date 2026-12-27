@@ -1,0 +1,28 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-3);
+}
+
+.failure,
+.wait {
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+}
+
+.failure {
+  color: var(--ob-danger);
+}
+
+.wait {
+  flex: 1 1 200px;
+  color: var(--ob-text-muted);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+}

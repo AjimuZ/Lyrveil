@@ -1,10 +1,10 @@
-// Route guard that asks before the Creator is left with unsaved changes.
+// Route guard that asks before a screen is left while something unsaved would be lost with it.
 import { inject } from '@angular/core';
 import { CanDeactivateFn } from '@angular/router';
 
 import { Translator } from '../../core/i18n/translator';
 
-/** What the guard needs from a screen with a form. */
+/** What the guard needs from a screen. */
 export interface HasUnsavedChanges {
   hasUnsavedChanges(): boolean;
 }

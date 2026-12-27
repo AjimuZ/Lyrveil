@@ -1,6 +1,7 @@
 // Shapes of the lore routes and the pure rules the editors share: the limits, the key lists and the field a refusal names.
 // The committed OpenAPI document does not hold these routes yet; once `backend/openapi.json` is regenerated, replace the
 // interfaces with the generated types.
+import type { TextKey } from '../../core/i18n/translator';
 
 export type BookStatus = 'active' | 'archived';
 export type BookKind = 'world' | 'character';
@@ -91,6 +92,42 @@ export interface EntryFields {
   readonly priority: number;
   readonly insertion_order: number;
   readonly note: string;
+}
+
+/** The texts of an entry as the text model proposes them. A route that saves them gives the rest its default. */
+export interface EntryTexts {
+  readonly title: string;
+  readonly content: string;
+  readonly keys: readonly string[];
+}
+
+/** The body of `POST /lore/worlds`: a world, with the entries it starts with when the text model proposed them. */
+export interface WorldFields extends BookFields {
+  readonly entries?: readonly EntryTexts[];
+}
+
+/** The `result` of a completed `story_draft` job: new entries for a world, or a whole world. Nothing of it is saved. */
+export interface EntriesProposal {
+  readonly task: 'entries';
+  readonly entries: readonly EntryTexts[];
+  /** How many entries the server left out: refused by the content policy, repeated, or without a text or a keyword. */
+  readonly left_out: { readonly blocked: number; readonly repeated: number; readonly unusable: number };
+}
+
+export interface WorldProposal extends Omit<EntriesProposal, 'task'> {
+  readonly task: 'world';
+  readonly name: string;
+  readonly description: string;
+}
+
+export type StoryProposal = EntriesProposal | WorldProposal;
+
+/** A proposed entry while the user corrects it: the keys are the text of one field, and `id` tells the cards apart. */
+export interface ProposedEntry {
+  readonly id: number;
+  readonly title: string;
+  readonly content: string;
+  readonly keys: string;
 }
 
 /** What a world can be linked to. */
@@ -250,6 +287,7 @@ export const LORE_LIMITS = {
   content: 8000,
   keysPerList: 16,
   keyChars: 60,
+  entriesPerSave: 50,
   note: 500,
   orderMagnitude: 1_000_000,
   defaultPriority: 0,
@@ -295,6 +333,9 @@ const ENTRY_LABELS: readonly (readonly [string, EntryField])[] = [
   ['attiva', 'enabled'],
 ];
 
+/** The number that the server puts before the refusal of one of several entries. */
+const ENTRY_NUMBER = /^Voce (\d+): (.*)$/s;
+
 const NO_STEM = /^La parola chiave «(.+)» non ha parole utili/;
 
 function labelled<F extends string>(detail: string, labels: readonly (readonly [string, F])[]): F | null {
@@ -305,10 +346,11 @@ function labelled<F extends string>(detail: string, labels: readonly (readonly [
  * Returns the field of the book form that a refusal's Italian `detail` names, or null when it names none. The server
  * words each refusal as «nome», «descrizione», «messaggi da leggere» or «budget di token» (lore_rules.py), so the form
  * can show the text next to the field. The empty-name refusal is the one worded without a label
- * (`Il nome non può essere vuoto.`), so it is matched by its text.
+ * (`Il nome non può essere vuoto.`), so it is matched by its text. The refusal of an entry saved with the world names no
+ * field of it.
  */
 export function bookFieldOf(detail: string | null): BookField | null {
-  if (detail === null) {
+  if (detail === null || entryRefusal(detail) !== null) {
     return null;
   }
   if (detail.startsWith('Il nome non può essere vuoto')) {
@@ -343,6 +385,52 @@ export function entryFieldOf(
     }
   }
   return null;
+}
+
+/** Returns the 0-based place and the detail of the entry that a refusal of several names (`Voce 2: …`), or null. */
+export function entryRefusal(detail: string | null): { readonly index: number; readonly detail: string } | null {
+  const [, number, rest] = ENTRY_NUMBER.exec(detail ?? '') ?? [];
+  return number === undefined || rest === undefined ? null : { index: Number(number) - 1, detail: rest };
+}
+
+/** Returns why the server would refuse the title or the content of an entry, by field. */
+export function entryTextErrors(title: string, content: string): Partial<Record<'title' | 'content', TextKey>> {
+  const found: Partial<Record<'title' | 'content', TextKey>> = {};
+  if (title.trim().length > LORE_LIMITS.title) {
+    found.title = 'lore.error.title';
+  }
+  const length = content.trim().length;
+  if (length === 0) {
+    found.content = 'lore.error.contentEmpty';
+  } else if (length > LORE_LIMITS.content) {
+    found.content = 'lore.error.contentLong';
+  }
+  return found;
+}
+
+/** Returns why the server would refuse a typed list of keys, or null. A key with no useful word only it can tell. */
+export function keysError(text: string): TextKey | null {
+  const keys = parseKeys(text);
+  if (keys.length > LORE_LIMITS.keysPerList) {
+    return 'lore.error.keysCount';
+  }
+  return keys.some((key) => key.length > LORE_LIMITS.keyChars) ? 'lore.error.keyLength' : null;
+}
+
+/** Returns the entries of a proposal for the user to correct. */
+export function proposedEntries(entries: readonly EntryTexts[]): ProposedEntry[] {
+  return entries.map((entry, id) => ({ id, title: entry.title, content: entry.content, keys: formatKeys(entry.keys) }));
+}
+
+/** Returns what the user made of a proposed entry, as the server saves it. */
+export function entryTexts(entry: ProposedEntry): EntryTexts {
+  return { title: entry.title.trim(), content: entry.content.trim(), keys: parseKeys(entry.keys) };
+}
+
+/** Returns why a proposed entry cannot be saved as it is, by field; empty when it can. */
+export function proposedErrors(entry: ProposedEntry): Partial<Record<keyof EntryTexts, TextKey>> {
+  const keys = keysError(entry.keys);
+  return { ...entryTextErrors(entry.title, entry.content), ...(keys === null ? {} : { keys }) };
 }
 
 /** Splits a typed list on commas into trimmed keys, without blanks or repeats, as the server stores them. */

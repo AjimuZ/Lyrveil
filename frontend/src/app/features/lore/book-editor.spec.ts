@@ -1,10 +1,12 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { BookEditor } from './book-editor';
-import { LoreBook, LoreEntry } from './lore.model';
+import { EntriesProposal, LoreBook, LoreEntry } from './lore.model';
+import { StoryWriter } from './story-writer';
 
 function book(overrides: Partial<LoreBook> = {}): LoreBook {
   return {
@@ -44,6 +46,15 @@ function entry(id: string, overrides: Partial<LoreEntry> = {}): LoreEntry {
     ...overrides,
   };
 }
+
+const PROPOSAL: EntriesProposal = {
+  task: 'entries',
+  entries: [
+    { title: 'La locanda', content: 'La gestisce Oreste.', keys: ['locanda', 'oste'] },
+    { title: 'Il mercato', content: 'Si tiene ogni sabato.', keys: ['mercato'] },
+  ],
+  left_out: { blocked: 0, repeated: 0, unusable: 0 },
+};
 
 const unprocessable = { status: 422, statusText: 'Unprocessable Entity' };
 
@@ -112,6 +123,13 @@ describe('BookEditor', () => {
   }
 
   const text = (selector: string): string => root.querySelector(selector)?.textContent?.trim() ?? '';
+  const proposed = (): number => root.querySelectorAll('[data-testid="proposed-entry"]').length;
+
+  /** The writer gets the proposal of the text model. */
+  function receive(): void {
+    (fixture.debugElement.query(By.directive(StoryWriter)).componentInstance as StoryWriter).written.emit(PROPOSAL);
+    fixture.detectChanges();
+  }
 
   /** The `index`th element that matches `selector`; throws when there is none. */
   function nth(selector: string, index: number): HTMLElement {
@@ -217,6 +235,65 @@ describe('BookEditor', () => {
     expect(root.querySelector('lyr-entry-form')).not.toBeNull();
   });
 
+  it('saves the entries that the text model proposed, all together, and asks for more (T-LOR-16)', async () => {
+    await open(book(), [entry('a')]);
+    expect(text('lyr-more-entries summary')).toBe('Aggiungi voci da una descrizione');
+    type('entries-story-text', 'La locanda e il mercato.');
+    receive();
+    expect(proposed()).toBe(2);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    expect(document.activeElement?.id).toBe('proposals-title');
+
+    type('proposal-0-content', 'La gestisce Oreste, un vecchio marinaio.');
+    button('Salva 2 voci').click();
+    fixture.detectChanges();
+    expect(button('Salva 2 voci').disabled).toBe(true);
+    const post = backend.expectOne('/api/v1/lore/books/w1/entries/batch');
+    expect(post.request.body).toEqual({
+      entries: [
+        { title: 'La locanda', content: 'La gestisce Oreste, un vecchio marinaio.', keys: ['locanda', 'oste'] },
+        PROPOSAL.entries[1],
+      ],
+    });
+    const added = [entry('n', { title: 'La locanda' }), entry('m', { title: 'Il mercato', never_inserted: true })];
+    post.flush({ items: added }, { status: 201, statusText: 'Created' });
+    await answerRefresh(book({ entry_count: 3 }), [entry('a'), ...added]);
+
+    expect(text('[data-testid="entries-saved"]')).toBe('2 voci aggiunte.');
+    expect(text('.warning[role="status"]')).toContain('«Il mercato»');
+    expect(root.querySelectorAll('.card')).toHaveLength(3);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    expect(root.querySelector<HTMLTextAreaElement>('#entries-story-text')?.value).toBe('');
+
+    receive();
+    expect(proposed()).toBe(2);
+    expect(root.querySelector('[data-testid="entries-saved"]')).toBeNull();
+  });
+
+  it('keeps the proposed entries with the reason when the server refuses them', async () => {
+    await open(book(), []);
+    receive();
+    const refuse = async (detail: string, status = unprocessable): Promise<void> => {
+      button('Salva 2 voci').click();
+      const code = status === unprocessable ? 'VALIDATION_ERROR' : 'CONFLICT';
+      backend.expectOne('/api/v1/lore/books/w1/entries/batch').flush({ code, detail }, status);
+      await settle();
+    };
+    await refuse('Voce 2: La parola chiave «mercato» non ha parole utili: contiene solo parole troppo comuni.');
+    expect(text('#proposal-1-keys-error')).toContain('«mercato»');
+    expect(document.activeElement?.id).toBe('proposal-1-keys');
+    expect(root.querySelector('lyr-more-entries [role="alert"]')).toBeNull();
+
+    await refuse('Un libro può avere al massimo 500 voci.', { status: 409, statusText: 'Conflict' });
+    expect(text('lyr-more-entries [role="alert"]')).toBe('Un libro può avere al massimo 500 voci.');
+    expect(proposed()).toBe(2);
+
+    button('Scarta la proposta').click();
+    fixture.detectChanges();
+    expect(proposed()).toBe(0);
+    expect(document.activeElement?.id).toBe('entries-story-text');
+  });
+
   it('switches an entry off, and deletes one after a confirmation', async () => {
     await open(book({ entry_count: 2 }), [entry('a'), entry('b')]);
 
@@ -243,7 +320,11 @@ describe('BookEditor', () => {
   it('archives a world and deletes it after a confirmation, then reports it removed', async () => {
     await open(book(), []);
     let removed = 0;
-    fixture.componentInstance.removed.subscribe(() => removed++);
+    fixture.componentInstance.removed.subscribe(() => {
+      removed++;
+      // The screen leaves now, and must not be asked about entries for a world that is gone.
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    });
 
     expect(root.querySelector('a[href="/chats?world=w1"]')?.textContent?.trim()).toBe('Inizia conversazione');
     button('Archivia').click();
@@ -253,6 +334,7 @@ describe('BookEditor', () => {
     expect(root.querySelector('a[href^="/chats"]')).toBeNull();
     expect(root.textContent).toContain('Ripristina');
 
+    receive();
     button('Elimina').click();
     fixture.detectChanges();
     expect(root.textContent).toContain('Eliminare il mondo «Aldara» con le sue voci?');
@@ -302,6 +384,8 @@ describe('BookEditor', () => {
     expect(root.textContent).not.toContain('Elimina mondo');
     expect(root.textContent).not.toContain('Duplica');
     expect(root.textContent).not.toContain('La copia ha');
+    expect(root.querySelector('lyr-more-entries')).toBeNull();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
   });
 
   it('exports an own book too, under the name the server gives, and shows why an export failed', async () => {

@@ -3,11 +3,15 @@ import {
   LoreLink,
   bookFieldOf,
   entryFieldOf,
+  entryRefusal,
+  entryTexts,
   formatKeys,
   isOrderNumber,
   matchReasonKey,
   matchReasonParams,
   parseKeys,
+  proposedEntries,
+  proposedErrors,
   targetOf,
   targetParams,
 } from './lore.model';
@@ -90,6 +94,38 @@ describe('lore model', () => {
     const detail = 'La parola chiave «lui» non ha parole utili: contiene solo parole troppo comuni. Scegline un\'altra.';
     expect(entryFieldOf(detail, { ...NO_KEYS, secondary_keys: ['faro', 'lui'] })).toBe('secondary_keys');
     expect(entryFieldOf(detail, NO_KEYS)).toBeNull();
+  });
+
+  it('tells the refusal of one of several entries from the refusal of the world', () => {
+    const detail = 'Voce 12: Il campo «nome» descrive un minore.\nRiprova.';
+    expect(entryRefusal(detail)).toEqual({ index: 11, detail: 'Il campo «nome» descrive un minore.\nRiprova.' });
+    expect(bookFieldOf(detail)).toBeNull();
+    expect(entryRefusal('Il campo «nome» descrive un minore.')).toBeNull();
+    expect(entryRefusal('Voce due: no.')).toBeNull();
+    expect(entryRefusal(null)).toBeNull();
+  });
+
+  it('turns proposed entries into fields and back, and finds what the server would refuse', () => {
+    const texts = { title: 'Il faro', content: 'La luce è spenta.', keys: ['faro', 'lanterna'] };
+    const [entry] = proposedEntries([texts]);
+    expect(entry).toEqual({ id: 0, title: 'Il faro', content: 'La luce è spenta.', keys: 'faro, lanterna' });
+    if (entry === undefined) {
+      return;
+    }
+    expect(entryTexts({ ...entry, title: ' Il faro ', keys: 'faro,, lanterna ,faro' })).toEqual(texts);
+
+    expect(proposedErrors(entry)).toEqual({});
+    expect(proposedErrors({ ...entry, title: '', keys: '' })).toEqual({});
+    expect(proposedErrors({ ...entry, title: 'x'.repeat(81), content: ' ', keys: 'x'.repeat(61) })).toEqual({
+      title: 'lore.error.title',
+      content: 'lore.error.contentEmpty',
+      keys: 'lore.error.keyLength',
+    });
+    const many = Array.from({ length: 17 }, (_, at) => `k${at}`).join(',');
+    expect(proposedErrors({ ...entry, content: 'x'.repeat(8001), keys: many })).toEqual({
+      content: 'lore.error.contentLong',
+      keys: 'lore.error.keysCount',
+    });
   });
 
   it('reads keys like the server stores them and checks the order numbers', () => {

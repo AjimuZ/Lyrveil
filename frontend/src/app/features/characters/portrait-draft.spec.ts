@@ -3,11 +3,12 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../core/api/providers';
+import { MAX_LOST_READS } from '../../core/jobs/job-follower';
 import { Character } from '../chats/chats.model';
 import { MAX_UPLOAD_BYTES } from './asset.model';
 import { emptyModel } from './card-form';
 import { CharactersStore } from './characters-store';
-import { MAX_LOST_READS, MAX_PORTRAITS, OWN_IMAGE, PORTRAIT_POLL_MS, PortraitDraft, portraitLook } from './portrait-draft';
+import { MAX_PORTRAITS, OWN_IMAGE, PORTRAIT_POLL_MS, PortraitDraft, portraitLook } from './portrait-draft';
 
 const CARD = { identity: { first_name: 'Dario', age: 34 } };
 const CREATED = { id: 'c1', avatar_url: null } as unknown as Character;

@@ -1,0 +1,33 @@
+<div class="ob-field">
+  <label class="ob-field__label" [for]="idPrefix() + '-text'">{{ label() | t }}</label>
+  <textarea
+    #field
+    class="ob-textarea"
+    rows="4"
+    [id]="idPrefix() + '-text'"
+    [attr.aria-describedby]="idPrefix() + '-hint'"
+    [attr.maxlength]="limit"
+    [value]="text()"
+    [disabled]="follower.waiting()"
+    (input)="write($event)"
+  ></textarea>
+  <p class="ob-field__hint" [id]="idPrefix() + '-hint'">{{ hint() | t }}</p>
+</div>
+
+@if (follower.failure() !== '') {
+  <p class="failure" role="alert">{{ follower.failure() }}</p>
+}
+<div class="bar">
+  @if (follower.waiting()) {
+    <p class="wait" role="status" data-testid="story-progress">
+      @if (follower.job()?.status === 'running') {
+        {{ 'story.running' | t }}
+      } @else {
+        {{ 'story.queued' | t: { position: follower.job()?.queue_position ?? 1 } }}
+      }
+    </p>
+    <button type="button" class="ob-btn ob-btn--secondary" (click)="stop()">{{ 'story.stop' | t }}</button>
+  } @else {
+    <button type="button" class="ob-btn ob-btn--tonal" [disabled]="blank()" (click)="ask()">{{ action() | t }}</button>
+  }
+</div>

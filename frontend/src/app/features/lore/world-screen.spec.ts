@@ -1,10 +1,13 @@
-// The screen of one world: after a copy it opens the copy, in an editor of its own (T-LOR-13).
+// The screen of one world: after a copy it opens the copy, in an editor of its own (T-LOR-13), and it asks before a
+// proposal of the text model is lost (T-LOR-16).
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { LoreBook, LoreEntry } from './lore.model';
+import { StoryWriter } from './story-writer';
 import { WorldScreen } from './world-screen';
 
 const NOW = '2026-12-26T10:00:00.000Z';
@@ -99,5 +102,19 @@ describe('WorldScreen', () => {
     expect(root.querySelectorAll('lyr-book-editor')).toHaveLength(1);
     expect(root.textContent).toContain('Voce b');
     expect(root.textContent).not.toContain('Voce a');
+  });
+
+  it('holds something unsaved while a proposal is on show', async () => {
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    await show(world('w1', 'Aldara'), []);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    (fixture.debugElement.query(By.directive(StoryWriter)).componentInstance as StoryWriter).written.emit({
+      task: 'entries',
+      entries: [{ title: 'La locanda', content: 'La gestisce Oreste.', keys: ['locanda'] }],
+      left_out: { blocked: 0, repeated: 0, unusable: 0 },
+    });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
   });
 });

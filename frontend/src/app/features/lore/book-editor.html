@@ -156,6 +156,10 @@
       <button type="button" class="ob-btn ob-btn--primary" (click)="newEntry()">{{ 'lore.new' | t }}</button>
     </div>
 
+    @if (isWorld()) {
+      <lyr-more-entries [bookId]="bookId()" (saved)="added($event)" />
+    }
+
     @if (store.actionError(); as failure) {
       <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
     }

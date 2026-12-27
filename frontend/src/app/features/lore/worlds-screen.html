@@ -67,13 +67,24 @@
     }
 
     @if (creating()) {
-      <form class="ob-card form" novalidate aria-labelledby="world-form-title" (submit)="submit($event)">
-        <h2 class="form-title" id="world-form-title">{{ 'worlds.form.new' | t }}</h2>
+      <form #form class="ob-card form" novalidate aria-labelledby="world-form-title" (submit)="submit($event)">
+        <h2 #formTitle class="form-title" id="world-form-title" tabindex="-1">{{ 'worlds.form.new' | t }}</h2>
 
         @if (store.actionError(); as failure) {
-          @if (serverField() === null) {
-            <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+          @if (!placed()) {
+            <p class="error" role="alert" tabindex="-1" data-refused>{{ failure.detail ?? (failure.textKey | t) }}</p>
           }
+        }
+
+        @if (proposal() === null) {
+          <lyr-story-writer
+            idPrefix="world-story"
+            label="story.world.label"
+            hint="story.world.hint"
+            action="story.world.ask"
+            [(text)]="request"
+            (written)="show($event)"
+          />
         }
 
         <div class="ob-field">
@@ -113,6 +124,15 @@
             <p class="ob-field__error" id="world-description-error">{{ store.actionError()?.detail }}</p>
           }
         </div>
+        @if (proposal(); as proposed) {
+          <lyr-entry-proposals
+            [(entries)]="entries"
+            [leftOut]="proposed.left_out"
+            [attempted]="attempted()"
+            [error]="store.actionError()"
+            (discarded)="discard()"
+          />
+        }
         <div class="form-actions">
           <button type="button" class="ob-btn ob-btn--ghost" (click)="cancel()">{{ 'worlds.cancel' | t }}</button>
           <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'worlds.create' | t }}</button>
@@ -240,7 +260,9 @@
     </p>
   </div>
 
-  <button type="button" class="ob-fab fab ob-only-phone" [attr.aria-label]="'worlds.new' | t" (click)="newWorld()">
-    <ob-icon name="plus" [size]="24" />
-  </button>
+  @if (!creating()) {
+    <button type="button" class="ob-fab fab ob-only-phone" [attr.aria-label]="'worlds.new' | t" (click)="newWorld()">
+      <ob-icon name="plus" [size]="24" />
+    </button>
+  }
 </div>

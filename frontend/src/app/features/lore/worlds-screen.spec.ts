@@ -1,10 +1,12 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
-import { LoreBook } from './lore.model';
+import { LoreBook, WorldProposal } from './lore.model';
+import { StoryWriter } from './story-writer';
 import { WorldsScreen } from './worlds-screen';
 
 @Component({ selector: 'lyr-stub', template: '' })
@@ -26,6 +28,18 @@ function world(id: string, overrides: Partial<LoreBook> = {}): LoreBook {
     ...overrides,
   };
 }
+
+const PROPOSAL: WorldProposal = {
+  task: 'world',
+  name: 'Aldara',
+  description: 'Una città di mare avvolta dalla nebbia.',
+  entries: [
+    { title: 'Il porto', content: 'Il porto dorme sotto la nebbia.', keys: ['porto', 'moli'] },
+    { title: 'Il faro', content: 'La luce del faro è spenta.', keys: ['faro'] },
+    { title: 'Le campane', content: 'Suonano quando la nebbia si alza.', keys: ['campane'] },
+  ],
+  left_out: { blocked: 0, repeated: 1, unusable: 0 },
+};
 
 const isList = (request: { url: string }): boolean => request.url === '/api/v1/lore/worlds';
 
@@ -73,6 +87,27 @@ describe('WorldsScreen', () => {
   }
 
   const text = (selector: string): string => root.querySelector(selector)?.textContent?.trim() ?? '';
+  const valueOf = (id: string): string | undefined =>
+    root.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`)?.value;
+
+  /** Opens the form, and hands it the proposal that the text model wrote for `asked`. */
+  function propose(asked: string): void {
+    button('Nuovo mondo').click();
+    fixture.detectChanges();
+    type('world-story-text', asked);
+    receive();
+  }
+
+  /** The writer of the open form gets its proposal. */
+  function receive(): void {
+    (fixture.debugElement.query(By.directive(StoryWriter)).componentInstance as StoryWriter).written.emit(PROPOSAL);
+    fixture.detectChanges();
+  }
+
+  function submit(): void {
+    root.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.detectChanges();
+  }
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -142,6 +177,108 @@ describe('WorldsScreen', () => {
     await settle();
     expect(text('#world-name-error')).toContain('«nome»');
     expect(root.querySelector('form')).not.toBeNull();
+  });
+
+  it('fills the form with what the text model proposed and saves it as the user corrected it (T-LOR-16)', async () => {
+    propose('Una città di mare con la nebbia.');
+    expect([valueOf('world-name'), valueOf('world-description')]).toEqual([PROPOSAL.name, PROPOSAL.description]);
+    expect(root.querySelectorAll('[data-testid="proposed-entry"]')).toHaveLength(3);
+    expect(document.activeElement?.id).toBe('world-form-title');
+    expect(root.querySelector('lyr-story-writer')).toBeNull();
+    backend.expectNone((request) => request.method === 'POST');
+
+    type('world-name', 'Aldara la grigia');
+    type('proposal-1-keys', 'faro, lanterna');
+    root.querySelector<HTMLButtonElement>('[aria-label="Togli la voce 3"]')?.click();
+    fixture.detectChanges();
+    submit();
+    const post = backend.expectOne('/api/v1/lore/worlds');
+    expect(post.request.body).toEqual({
+      name: 'Aldara la grigia',
+      description: PROPOSAL.description,
+      scan_depth: 4,
+      token_budget: null,
+      entries: [PROPOSAL.entries[0], { ...PROPOSAL.entries[1], keys: ['faro', 'lanterna'] }],
+    });
+    post.flush(world('n', { name: 'Aldara la grigia', entry_count: 2 }));
+    await vi.waitFor(() => backend.expectOne(isList).flush({ items: [] }));
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/worlds/n');
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('keeps the name and the description that the user wrote before the proposal arrived', () => {
+    button('Nuovo mondo').click();
+    fixture.detectChanges();
+    type('world-name', 'Il mio mondo');
+    root.querySelector<HTMLElement>('#world-name')?.focus();
+    receive();
+    expect([valueOf('world-name'), valueOf('world-description')]).toEqual(['Il mio mondo', PROPOSAL.description]);
+    // The user is writing there.
+    expect(document.activeElement?.id).toBe('world-name');
+  });
+
+  it('marks the proposed entry that cannot be saved, before the request and after a refusal', async () => {
+    propose('Una città di mare con la nebbia.');
+    type('proposal-1-content', '');
+    submit();
+    expect(text('#proposal-1-content-error')).toBe('Il contenuto non può essere vuoto.');
+    expect(document.activeElement?.id).toBe('proposal-1-content');
+    backend.expectNone((request) => request.method === 'POST');
+
+    type('proposal-1-content', 'La luce del faro è accesa.');
+    submit();
+    backend.expectOne('/api/v1/lore/worlds').flush(
+      { code: 'VALIDATION_ERROR', detail: 'Voce 1: Il campo «titolo» supera 80 caratteri.' },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await settle();
+    expect(text('#proposal-0-title-error')).toBe('Il campo «titolo» supera 80 caratteri.');
+    expect(document.activeElement?.id).toBe('proposal-0-title');
+    expect(root.querySelector('form [role="alert"]')).toBeNull();
+    expect(valueOf('world-name')).toBe(PROPOSAL.name);
+  });
+
+  it('asks again with the same words after a proposal is discarded', () => {
+    propose('Una città di mare con la nebbia.');
+    type('world-description', 'Scritta da me.');
+    button('Scarta la proposta').click();
+    fixture.detectChanges();
+    expect([valueOf('world-name'), valueOf('world-description')]).toEqual(['', 'Scritta da me.']);
+    expect(root.querySelector('[data-testid="proposed-entry"]')).toBeNull();
+    expect(valueOf('world-story-text')).toBe('Una città di mare con la nebbia.');
+    expect(document.activeElement?.id).toBe('world-story-text');
+
+    receive();
+    expect(root.querySelectorAll('[data-testid="proposed-entry"]')).toHaveLength(3);
+    expect(valueOf('world-description')).toBe('Scritta da me.');
+  });
+
+  it('asks before a proposal is lost', () => {
+    const answer = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const reload = (): boolean => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    button('Nuovo mondo').click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    expect(reload()).toBe(true);
+
+    receive();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    expect(reload()).toBe(false);
+    // The button above the list leaves the open form as it is.
+    button('Nuovo mondo').click();
+    button('Annulla').click();
+    fixture.detectChanges();
+    expect(answer).toHaveBeenCalledExactlyOnceWith('Hai modifiche non salvate. Uscire senza salvare?');
+    expect(root.querySelectorAll('[data-testid="proposed-entry"]')).toHaveLength(3);
+
+    answer.mockReturnValue(true);
+    button('Annulla').click();
+    fixture.detectChanges();
+    expect(root.querySelector('form')).toBeNull();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    expect(reload()).toBe(true);
+    answer.mockRestore();
   });
 
   it('archives a world and deletes another after a confirmation', async () => {

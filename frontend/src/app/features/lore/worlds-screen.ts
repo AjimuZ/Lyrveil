@@ -1,10 +1,12 @@
-// Screen 11 of docs/frontend.md: **Mondi**, the list of worlds with search, the archived tab, the form that creates one
-// and the import of a lorebook file.
+// Screen 11 of docs/frontend.md: **Mondi**, the list of worlds with search, the archived tab, the form that creates one,
+// by hand or from what the text model proposes, and the import of a lorebook file.
 import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   OnInit,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -17,10 +19,28 @@ import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { StoriesSwitch } from '../../core/shell/stories-switch';
+import { warnBeforeUnload } from '../../core/shell/unload-warning';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
-import { BookField, BookStatus, LORE_LIMITS, LoreBook, WorldImport, bookFieldOf } from './lore.model';
+import { HasUnsavedChanges } from '../characters/leave-guard';
+import { EntryProposals, PROBLEM } from './entry-proposals';
+import {
+  BookField,
+  BookStatus,
+  LORE_LIMITS,
+  LoreBook,
+  ProposedEntry,
+  StoryProposal,
+  WorldImport,
+  WorldProposal,
+  bookFieldOf,
+  entryRefusal,
+  entryTexts,
+  proposedEntries,
+  proposedErrors,
+} from './lore.model';
+import { StoryWriter } from './story-writer';
 import { WorldsStore } from './worlds-store';
 
 interface Tab {
@@ -34,24 +54,34 @@ interface Tab {
  * conversazione**, a link to the new-chat picker with it chosen, for an active world), archives or restores it, and
  * deletes it after an inline confirmation. **Nuovo mondo** opens a form for the name and the description; the refusal of
  * the server is shown next to the field it names (the scan depth and the budget are set on the world's own page). A
- * created world opens its editor. **Importa mondo** makes a world from a picked `lorebook_v3` file and says how many
- * entries came in and what the import changed, with a link to the world; a refused file shows the server's reason. On
- * phones `lyr-stories-switch` leads to the scenarios, **Nuovo mondo** is a floating button and **Importa mondo** an icon
- * button of the app bar.
+ * created world opens its editor.
+ *
+ * The form can also ask the text model for a world (ADR 0118). Its proposal fills the name and the description, unless
+ * the user wrote them, and lists the entries to correct; **Crea mondo** saves all of it together. While a proposal is on
+ * show, leaving it asks first, because nothing of it is saved.
+ *
+ * **Importa mondo** makes a world from a picked `lorebook_v3` file and says how many entries came in and what the import
+ * changed, with a link to the world; a refused file shows the server's reason. On phones `lyr-stories-switch` leads to
+ * the scenarios, **Nuovo mondo** is a floating button, away while the form is open, and **Importa mondo** an icon button
+ * of the app bar.
  */
 @Component({
   selector: 'lyr-worlds-screen',
-  imports: [TranslatePipe, RouterLink, StoriesSwitch, ObEmptyState, ObIcon, ObSkeleton],
+  imports: [TranslatePipe, RouterLink, StoriesSwitch, EntryProposals, StoryWriter, ObEmptyState, ObIcon, ObSkeleton],
   templateUrl: './worlds-screen.html',
   styleUrl: './worlds-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class WorldsScreen implements OnInit {
+export class WorldsScreen implements OnInit, HasUnsavedChanges {
   protected readonly store = inject(WorldsStore);
   private readonly translator = inject(Translator);
   private readonly router = inject(Router);
   private readonly announcer = inject(Announcer);
+  private readonly injector = inject(Injector);
   private readonly file = viewChild.required<ElementRef<HTMLInputElement>>('file');
+  private readonly form = viewChild<ElementRef<HTMLElement>>('form');
+  private readonly formTitle = viewChild<ElementRef<HTMLElement>>('formTitle');
+  private readonly writer = viewChild(StoryWriter);
 
   protected readonly tabs: readonly Tab[] = [
     { status: 'active', label: 'worlds.tab.active' },
@@ -66,6 +96,11 @@ export class WorldsScreen implements OnInit {
   protected readonly attempted = signal(false);
   protected readonly name = signal('');
   protected readonly description = signal('');
+  /** What the user asked the text model. */
+  protected readonly request = signal('');
+  /** The world that the text model proposed, or null; `entries` are its entries as the user corrects them. */
+  protected readonly proposal = signal<WorldProposal | null>(null);
+  protected readonly entries = signal<readonly ProposedEntry[]>([]);
   protected readonly importing = signal(false);
   protected readonly importError = signal<ApiError | null>(null);
   /** The world the last import made, with its report, until the user closes it or imports again. */
@@ -79,6 +114,22 @@ export class WorldsScreen implements OnInit {
 
   /** The field the server's last refusal named, or null when it named none (it is then shown above the form). */
   protected readonly serverField = computed<BookField | null>(() => bookFieldOf(this.store.actionError()?.detail ?? null));
+  /** Whether the refusal has a place of its own: a field of the form or one of the proposed entries. */
+  protected readonly placed = computed(
+    () => this.serverField() !== null || entryRefusal(this.store.actionError()?.detail ?? null) !== null,
+  );
+
+  constructor() {
+    warnBeforeUnload(
+      computed(() => this.hasUnsavedChanges()),
+      this.injector,
+    );
+  }
+
+  /** Whether a proposal of the text model would be lost. */
+  hasUnsavedChanges(): boolean {
+    return this.proposal() !== null;
+  }
 
   ngOnInit(): void {
     this.store.clearActionError();
@@ -86,22 +137,75 @@ export class WorldsScreen implements OnInit {
   }
 
   protected newWorld(): void {
-    this.store.clearActionError();
-    this.attempted.set(false);
-    this.name.set('');
-    this.description.set('');
-    this.creating.set(true);
+    // What is in an open form stays, above all a proposal.
+    if (!this.creating()) {
+      this.store.clearActionError();
+      this.attempted.set(false);
+      this.name.set('');
+      this.description.set('');
+      this.request.set('');
+      this.creating.set(true);
+    }
+    this.afterRender(() => this.formTitle()?.nativeElement.focus());
   }
 
   protected cancel(): void {
-    this.creating.set(false);
+    if (this.hasUnsavedChanges() && !window.confirm(this.translator.t('creator.leave'))) {
+      return;
+    }
+    this.closeForm();
     this.store.clearActionError();
+  }
+
+  /** Puts a proposal in the form. A name and a description that the user wrote stay. */
+  protected show(written: StoryProposal): void {
+    if (written.task !== 'world') {
+      return;
+    }
+    this.attempted.set(false);
+    this.store.clearActionError();
+    this.proposal.set(written);
+    this.entries.set(proposedEntries(written.entries));
+    if (this.name().trim() === '') {
+      this.name.set(written.name);
+    }
+    if (this.description().trim() === '') {
+      this.description.set(written.description);
+    }
+    this.announcer.announce(this.translator.plural('story.ready', written.entries.length));
+    // The name comes first, so the check starts from the top of the form, unless the user is already writing in it.
+    this.afterRender(() => {
+      if (document.activeElement === null || document.activeElement === document.body) {
+        this.formTitle()?.nativeElement.focus();
+      }
+    });
+  }
+
+  /** Drops the proposal, with the name and the description that came from it, and shows the question again. */
+  protected discard(): void {
+    const dropped = this.proposal();
+    if (this.name() === dropped?.name) {
+      this.name.set('');
+    }
+    if (this.description() === dropped?.description) {
+      this.description.set('');
+    }
+    this.proposal.set(null);
+    this.attempted.set(false);
+    this.store.clearActionError();
+    this.afterRender(() => this.writer()?.focusField());
   }
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     this.attempted.set(true);
-    if (!this.nameValid() || !this.descriptionValid() || this.busy()) {
+    const proposed = this.proposal() === null ? null : this.entries();
+    const entriesValid = proposed?.every((entry) => Object.keys(proposedErrors(entry)).length === 0) ?? true;
+    if (this.busy()) {
+      return;
+    }
+    if (!this.nameValid() || !this.descriptionValid() || !entriesValid) {
+      this.focusProblem();
       return;
     }
     this.busy.set(true);
@@ -111,9 +215,12 @@ export class WorldsScreen implements OnInit {
         description: this.description().trim(),
         scan_depth: LORE_LIMITS.defaultScanDepth,
         token_budget: null,
+        ...(proposed === null ? {} : { entries: proposed.map(entryTexts) }),
       });
-      if (created !== null) {
-        this.creating.set(false);
+      if (created === null) {
+        this.focusProblem();
+      } else {
+        this.closeForm();
         await this.router.navigate(['/worlds', created.id]);
       }
     } finally {
@@ -181,5 +288,19 @@ export class WorldsScreen implements OnInit {
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+  }
+
+  private closeForm(): void {
+    this.creating.set(false);
+    this.proposal.set(null);
+  }
+
+  /** Shows what kept the world from being created: with a proposal in the form it can be far above the button. */
+  private focusProblem(): void {
+    this.afterRender(() => this.form()?.nativeElement.querySelector<HTMLElement>(PROBLEM)?.focus());
+  }
+
+  private afterRender(work: () => void): void {
+    afterNextRender(work, { injector: this.injector });
   }
 }

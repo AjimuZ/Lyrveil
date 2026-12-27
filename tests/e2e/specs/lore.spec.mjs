@@ -3,7 +3,10 @@
 // T-LOR-09: export a world, import the file as a new one, read the report, and see the reason of a refused file.
 // T-LOR-11: start a chat from a world, with the world and a character linked to it already chosen.
 // T-LOR-13: copy a world, which opens the copy with its entries and with no link.
-// Through nginx and the real backend with the fake runtimes behind it.
+// T-LOR-16: have the text model propose a world and more entries, correct them and save them; a proposal that nobody
+// saved is not lost without a question.
+// Through nginx and the real backend with the fake runtimes behind it. In T-LOR-16 the page plays the text model, whose
+// job the backend's own tests cover (T-LOR-14).
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them. The characters and
 // their chat are set up through the API; the world, its entry, the links and the keyword test are driven in the browser.
@@ -219,6 +222,143 @@ test('a world is copied with its entries and without its links, and the copy ope
 
   const links = await (await page.request.get(`/api/v1/lore/books/${worldId}/links`)).json();
   expect(links.items.map((item) => item.character_id)).toEqual([characterId]);
+});
+
+/**
+ * Plays the text model for the page: every request for a draft gets the next one of `proposals`, at the third read of
+ * its job. Returns what the page asked for.
+ */
+async function playStories(page, proposals) {
+  const asked = [];
+  const reads = new Map();
+  const queued = (id) => ({ id, kind: 'story_draft', status: 'queued', queue_position: 1 });
+  await page.route('**/api/v1/lore/drafts', async (route) => {
+    asked.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202, json: queued(`storia-${asked.length}`) });
+  });
+  await page.route('**/api/v1/jobs/storia-*', async (route) => {
+    const id = route.request().url().split('/').pop();
+    reads.set(id, (reads.get(id) ?? 0) + 1);
+    const done = reads.get(id) > 2;
+    await route.fulfill({
+      json: {
+        ...queued(id),
+        status: done ? 'completed' : 'running',
+        queue_position: 0,
+        stage: 'run',
+        attempt: 1,
+        max_attempts: 2,
+        error_code: null,
+        error_detail: null,
+        result: done ? proposals[Number(id.split('-')[1]) - 1] : null,
+      },
+    });
+  });
+  return asked;
+}
+
+test('the text model proposes a world and more entries, and the user corrects and saves them (T-LOR-16)', async ({ page }) => {
+  const world = uniqueName('Brumora');
+  const nothing = { blocked: 0, repeated: 0, unusable: 0 };
+  const inn = { title: 'La locanda', content: 'La locanda del porto la gestisce Oreste.', keys: ['locanda', 'oste'] };
+  const market = { title: 'Il mercato', content: 'Il mercato si tiene ogni sabato.', keys: ['mercato'] };
+  const asked = await playStories(page, [
+    {
+      task: 'world',
+      name: 'Brumora',
+      description: 'Una città di mare avvolta dalla nebbia.',
+      entries: [
+        { title: 'Il porto', content: 'Il porto dorme sotto la nebbia.', keys: ['porto', 'moli'] },
+        { title: 'Il faro', content: 'La luce del faro è spenta da anni.', keys: ['faro'] },
+        { title: 'Il drago', content: 'Un drago dorme sotto il faro.', keys: ['drago'] },
+      ],
+      left_out: { ...nothing, repeated: 1 },
+    },
+    { task: 'entries', entries: [inn, market], left_out: nothing },
+    { task: 'entries', entries: [market], left_out: nothing },
+  ]);
+  const dialogs = [];
+  const answerNext = (accept) =>
+    page.once('dialog', async (dialog) => {
+      dialogs.push(dialog.type());
+      await (accept ? dialog.accept() : dialog.dismiss());
+    });
+  const entry = (number) => page.getByRole('group', { name: `Voce ${number}`, exact: true });
+
+  // The form asks for a description, or for a name as before.
+  await page.goto('/worlds');
+  await page.getByRole('button', { name: 'Nuovo mondo' }).click();
+  const question = page.getByRole('textbox', { name: 'Fallo scrivere al modello' });
+  const propose = page.getByRole('button', { name: 'Proponi il mondo' });
+  await expect(propose).toBeDisabled();
+  await question.fill('Una città di mare con la nebbia.');
+  expect(await axeViolations(page)).toEqual([]);
+  await propose.click();
+  await expect(page.getByTestId('story-progress')).toHaveText('Il modello sta scrivendo…');
+
+  // The proposal is in the form, to be corrected.
+  const name = page.getByLabel('Nome', { exact: true });
+  await expect(name).toHaveValue('Brumora');
+  await expect(page.getByRole('heading', { level: 2, name: 'Nuovo mondo' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 3, name: '3 voci proposte, non ancora salvate.' })).toBeVisible();
+  await expect(page.getByText('1 voce è stata scartata')).toBeVisible();
+  expect(asked[0]).toEqual({ description: 'Una città di mare con la nebbia.', language: 'it', book_id: null });
+  expect(await axeViolations(page)).toEqual([]);
+  await name.fill(world);
+  await entry(2).getByLabel('Contenuto').fill('La luce del faro è accesa.');
+  await page.getByRole('button', { name: 'Togli la voce 3' }).click();
+  await page.getByRole('button', { name: 'Aggiungi una voce' }).click();
+  await expect(entry(3).getByLabel('Titolo')).toBeFocused();
+  await entry(3).getByLabel('Contenuto').fill('Le campane suonano quando la nebbia si alza.');
+  await entry(3).getByLabel('Parole chiave').fill('campane, nebbia');
+
+  // Leaving asks first, and the user stays.
+  answerNext(false);
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  await expect(name).toHaveValue(world);
+  await page.getByRole('button', { name: 'Crea mondo' }).click();
+  await expect(page).toHaveURL(/\/worlds\/[^/]+$/);
+  const worldId = new URL(page.url()).pathname.split('/').pop();
+  const saved = async () => (await (await page.request.get(`/api/v1/lore/books/${worldId}/entries`)).json()).items;
+  expect((await saved()).map((item) => [item.title, item.content, item.keys])).toEqual([
+    ['Il porto', 'Il porto dorme sotto la nebbia.', ['porto', 'moli']],
+    ['Il faro', 'La luce del faro è accesa.', ['faro']],
+    ['', 'Le campane suonano quando la nebbia si alza.', ['campane', 'nebbia']],
+  ]);
+
+  // More entries for the same world, on a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const more = page.getByText('Aggiungi voci da una descrizione');
+  expect((await more.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await more.focus();
+  await more.press('Enter');
+  const missing = page.getByRole('textbox', { name: 'Che cosa manca' });
+  await missing.fill('La locanda e il mercato.');
+  await page.getByRole('button', { name: 'Proponi le voci' }).click();
+  await expect(page.getByRole('heading', { level: 3, name: '2 voci proposte, non ancora salvate.' })).toBeFocused();
+  expect(asked[1]).toEqual({ description: 'La locanda e il mercato.', language: 'it', book_id: worldId });
+  expect(await axeViolations(page)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Togli la voce 2' }).click();
+  await page.getByRole('button', { name: 'Salva 1 voce' }).click();
+  await expect(page.getByTestId('entries-saved')).toHaveText('1 voce aggiunta.');
+  await expect(more).toBeFocused();
+  await expect(page.getByRole('listitem').filter({ hasText: inn.content })).toBeVisible();
+  expect(await saved()).toHaveLength(4);
+
+  // A second request; its proposal is not saved, so the browser and the app ask before it goes.
+  await missing.fill('Il mercato.');
+  await page.getByRole('button', { name: 'Proponi le voci' }).click();
+  await expect(entry(1).getByLabel('Contenuto')).toHaveValue(market.content);
+  answerNext(false);
+  await page.getByRole('link', { name: 'Tutti i mondi' }).click();
+  await expect(page.getByRole('button', { name: 'Salva 1 voce' })).toBeVisible();
+  answerNext(true);
+  await page.reload();
+  await expect(page.getByRole('listitem').filter({ hasText: inn.content })).toBeVisible();
+  await expect(page.getByTestId('proposed-entry')).toHaveCount(0);
+  expect(await saved()).toHaveLength(4);
+  expect(dialogs).toEqual(['confirm', 'confirm', 'beforeunload']);
 });
 
 test('a chat starts from a world, with a character linked to it and one more world (T-LOR-11)', async ({ page }) => {

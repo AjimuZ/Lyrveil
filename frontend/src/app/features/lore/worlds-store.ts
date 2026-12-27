@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
-import { BookFields, BookStatus, LoreBook, LoreBookList, WorldImport } from './lore.model';
+import { BookStatus, LoreBook, LoreBookList, WorldFields, WorldImport } from './lore.model';
 
 /** How long typing in a search box rests before the list is requested again. */
 export const LORE_SEARCH_DELAY_MS = 250;
@@ -72,10 +72,10 @@ export class WorldsStore {
   }
 
   /**
-   * Creates a world and reloads the list. Returns it, or null after setting `actionError`; the server's reason, which
-   * names the field, is in its `detail`.
+   * Creates a world, with its first entries when there are some, and reloads the list. Returns it, or null after setting
+   * `actionError`; the server's reason, which names the field or the entry, is in its `detail`.
    */
-  async create(fields: BookFields): Promise<LoreBook | null> {
+  async create(fields: WorldFields): Promise<LoreBook | null> {
     this.actionErrorState.set(null);
     try {
       const created = await firstValueFrom(this.api.post<LoreBook>('/lore/worlds', fields));

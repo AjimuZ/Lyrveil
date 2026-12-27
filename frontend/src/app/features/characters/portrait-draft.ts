@@ -3,6 +3,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
+import { MAX_LOST_READS } from '../../core/jobs/job-follower';
 import { Translator } from '../../core/i18n/translator';
 import { Character } from '../chats/chats.model';
 import { MAX_UPLOAD_BYTES, UPLOAD_TYPES } from './asset.model';
@@ -14,8 +15,6 @@ import { CharactersStore } from './characters-store';
 export const PORTRAIT_POLL_MS = 1000;
 /** How many portraits of one draft stay to choose from. */
 export const MAX_PORTRAITS = 6;
-/** How many reads in a row may get no answer before the wait ends: a phone that was locked loses one or two. */
-export const MAX_LOST_READS = 5;
 /** The id of the user's own image among the pictures to choose from. The others have the id of their job. */
 export const OWN_IMAGE = 'own';
 

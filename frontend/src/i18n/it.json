@@ -319,6 +319,39 @@
   "lore.test.reason.noKeyMatched": "Nessuna parola chiave compare nel testo.",
   "lore.test.reason.secondaryNotMatched": "Compare «{key}», ma nessuna parola secondaria.",
   "lore.test.reason.excluded": "Esclusa: compare la parola «{key}».",
+  "story.world.label": "Fallo scrivere al modello",
+  "story.world.hint": "Racconta com'è il mondo in poche frasi: luoghi, gente, usanze, segreti. Il modello propone il nome e da 5 a 8 voci. Nulla viene salvato finché non premi «Crea mondo».",
+  "story.world.ask": "Proponi il mondo",
+  "story.entries.title": "Aggiungi voci da una descrizione",
+  "story.entries.label": "Che cosa manca",
+  "story.entries.hint": "Per esempio «la locanda del porto e chi la gestisce». Il modello conosce il nome, la descrizione e i titoli delle voci di questo mondo, e propone fino a 8 voci nuove.",
+  "story.entries.ask": "Proponi le voci",
+  "story.queued": "In coda: posizione {position}.",
+  "story.running": "Il modello sta scrivendo…",
+  "story.stop": "Ferma",
+  "story.failed": "Il modello non è riuscito a scrivere la proposta. Riprova, magari con altre parole.",
+  "story.ready": {
+    "one": "{count} voce proposta, non ancora salvata. Controllala e correggila.",
+    "other": "{count} voci proposte, non ancora salvate. Controllale e correggile."
+  },
+  "story.none": "Nessuna voce rimasta: aggiungine una o scarta la proposta.",
+  "story.leftOut": {
+    "one": "{count} voce è stata scartata perché ripetuta, incompleta o non consentita.",
+    "other": "{count} voci sono state scartate perché ripetute, incomplete o non consentite."
+  },
+  "story.entry": "Voce {number}",
+  "story.entry.remove": "Togli",
+  "story.entry.remove.aria": "Togli la voce {number}",
+  "story.entry.add": "Aggiungi una voce",
+  "story.save": {
+    "one": "Salva {count} voce",
+    "other": "Salva {count} voci"
+  },
+  "story.saved": {
+    "one": "{count} voce aggiunta.",
+    "other": "{count} voci aggiunte."
+  },
+  "story.discard": "Scarta la proposta",
   "scenarios.worldsHint": "Facoltativo. Le conversazioni che iniziano da questo scenario leggono questi mondi.",
   "scenarios.new": "Nuovo scenario",
   "scenarios.copyNote": "Le conversazioni già iniziate tengono la loro copia: modificare o eliminare uno scenario non le cambia.",

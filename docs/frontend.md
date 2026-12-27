@@ -31,6 +31,7 @@ frontend/
                               voice-recorder.ts (the one microphone), sound-effects.ts and sound-recipes.ts (the short
                               sounds), see Sound
         i18n/                 translator.ts, translate-pipe.ts
+        jobs/                 job-follower.ts: one job of the queue, followed to its end by the screen that waits for it
         text/                 fold.ts: text without case and accents, for the searches and to compare names
         session/              first-start notice, display name
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
@@ -1643,6 +1644,28 @@ Written in P31.6 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)):
   and opens `/worlds/<copy>`. The route reuses `world-screen.ts`, which builds a new editor for each id, because an
   editor reads its book once.
 - Tests: T-LOR-13 in `book-editor.spec.ts`, `world-screen.spec.ts` and `lore.spec.mjs`.
+
+Written in P31.7 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)), a world from a description:
+
+- **Fallo scrivere al modello** (`story-writer.ts`, `lyr-story-writer`) opens the form **Nuovo mondo**: a description of
+  up to 2,000 characters and **Proponi il mondo**. It queues `POST /lore/drafts` in the language of the interface, says
+  the place in the queue and then **Il modello sta scrivendo…**, and **Ferma** cancels the job, as leaving does.
+  `JobFollower` (`core/jobs/job-follower.ts`) reads the job every second; up to four reads in a row without an answer do
+  not end the wait, so a phone may be locked meanwhile.
+- **The proposal** fills **Nome** and **Descrizione**, unless the user wrote them, and its entries stand below them
+  (`entry-proposals.ts`, `lyr-entry-proposals`): **Titolo**, **Contenuto**, **Parole chiave** and **Togli** for each,
+  then **Aggiungi una voce** and **Scarta la proposta**, which brings the question back with its text. A line counts the
+  entries that the server left out. **Crea mondo** saves the world and the entries in one request.
+- **Aggiungi voci da una descrizione** (`more-entries.ts`, `lyr-more-entries`), closed at first, stands above the
+  entries of a world, not of an own book. It asks and shows in the same way, and **Salva N voci** saves all of them or
+  none.
+- The limits are checked before the request, as in the entry form. The server numbers the entry that it refuses
+  (`Voce 2: …`), and the reason shows on that entry, at the field that it names. The focus goes to the first thing that
+  is wrong, and to the proposal when it arrives, unless the user is writing elsewhere.
+- Nothing of a proposal is stored in the browser. Leaving the screen, **Annulla** or a reload asks first while one is on
+  show (`leave-guard.ts`, `core/shell/unload-warning.ts`). A phone may close the page without the question.
+- Tests: T-LOR-16 in the specs of these parts, `worlds-screen.spec.ts`, `book-editor.spec.ts`, `world-screen.spec.ts`
+  and `lore.spec.mjs`.
 
 ### 12. Personas
 

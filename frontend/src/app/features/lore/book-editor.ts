@@ -1,5 +1,15 @@
 // The editor of one lore book, a world or a character's own: its settings and its entries.
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { saveFile } from '../../core/files/downloaded-file';
@@ -11,6 +21,7 @@ import { BookEditorStore } from './book-editor-store';
 import { EntryForm } from './entry-form';
 import { KeywordTest } from './keyword-test';
 import { BookField, EntryFields, LORE_LIMITS, LoreBook, LoreEntry, bookFieldOf } from './lore.model';
+import { MoreEntries } from './more-entries';
 import { WorldTargets } from './world-targets';
 
 /**
@@ -21,7 +32,8 @@ import { WorldTargets } from './world-targets';
  * `lorebook_v3` file. Below, the entries: a search over title, content, keys and note, **Nuova voce**, and per entry an
  * edit, an **Attiva** switch and a delete with an inline confirmation. Each refusal of the server is shown next to the
  * field it names. An entry too long to ever enter a prompt is marked in its row and announced when it is saved, because
- * it is stored but no reply reads it.
+ * it is stored but no reply reads it. A world can also get entries from the text model (`lyr-more-entries`);
+ * `hasUnsavedChanges` says whether a proposal of it would be lost.
  *
  * Below the entries, **Prova le parole chiave** tests a pasted text on the book, and a world also has the list of
  * characters, scenarios and conversations it is linked to.
@@ -31,7 +43,7 @@ import { WorldTargets } from './world-targets';
  */
 @Component({
   selector: 'lyr-book-editor',
-  imports: [TranslatePipe, RouterLink, EntryForm, KeywordTest, ObEmptyState, ObSkeleton, WorldTargets],
+  imports: [TranslatePipe, RouterLink, EntryForm, KeywordTest, MoreEntries, ObEmptyState, ObSkeleton, WorldTargets],
   providers: [BookEditorStore],
   templateUrl: './book-editor.html',
   styleUrl: './book-editor.scss',
@@ -40,6 +52,7 @@ import { WorldTargets } from './world-targets';
 export class BookEditor implements OnInit {
   protected readonly store = inject(BookEditorStore);
   private readonly translator = inject(Translator);
+  private readonly more = viewChild(MoreEntries);
 
   readonly bookId = input.required<string>();
   readonly removed = output();
@@ -62,7 +75,7 @@ export class BookEditor implements OnInit {
   protected readonly editing = signal<string | null>(null);
   protected readonly savingEntry = signal(false);
   protected readonly confirmingDelete = signal<string | null>(null);
-  /** The title of the entry that was just saved too long to ever be inserted, or null. */
+  /** The title of an entry that was just saved too long to ever be inserted, or null. */
   protected readonly tooLongTitle = signal<string | null>(null);
 
   protected readonly isWorld = computed(() => this.store.book()?.kind === 'world');
@@ -95,6 +108,11 @@ export class BookEditor implements OnInit {
 
   /** The field of the settings form that the server's last refusal named, or null. */
   protected readonly serverField = computed<BookField | null>(() => bookFieldOf(this.store.bookError()?.detail ?? null));
+
+  /** Whether a proposal of the text model would be lost. The settings and the form of an entry do not count. */
+  hasUnsavedChanges(): boolean {
+    return this.more()?.hasUnsavedChanges() ?? false;
+  }
 
   ngOnInit(): void {
     void this.open();
@@ -176,6 +194,8 @@ export class BookEditor implements OnInit {
   protected async confirmRemoveBook(): Promise<void> {
     this.confirmingBookDelete.set(false);
     if (await this.store.removeBook()) {
+      // It was for the world that is gone, so leaving has nothing to ask.
+      this.more()?.drop();
       this.removed.emit();
     }
   }
@@ -216,6 +236,12 @@ export class BookEditor implements OnInit {
     } finally {
       this.savingEntry.set(false);
     }
+  }
+
+  /** Several entries were saved together: warns about the first one that no reply will ever read. */
+  protected added(entries: readonly LoreEntry[]): void {
+    const tooLong = entries.find((entry) => entry.never_inserted);
+    this.tooLongTitle.set(tooLong === undefined ? null : this.titleOf(tooLong));
   }
 
   protected async confirmRemoveEntry(entry: LoreEntry): Promise<void> {

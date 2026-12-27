@@ -4,6 +4,8 @@
 import { fold } from '../../core/text/fold';
 import { GrammaticalGender, RenderStyle } from '../chats/chats.model';
 
+export type { JobDetail, QueuedJob } from '../../core/jobs/job-follower';
+
 export const TRAIT_CATEGORIES = [
   'main_trait',
   'value',
@@ -174,14 +176,6 @@ export interface VersionDiff {
   readonly changes: readonly FieldChange[];
 }
 
-/** A queued job as the routes that start one answer it; `queue_position` 1 means it runs next. */
-export interface QueuedJob {
-  readonly id: string;
-  readonly kind: string;
-  readonly status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
-  readonly queue_position: number;
-}
-
 /**
  * The `result` of a completed `character_draft` job: a whole card to review, not a saved character. A job of
  * `POST /characters/drafts/tags` answers the same shape, with the card it was given and the tags it added.
@@ -209,16 +203,6 @@ export interface DraftOpening {
   readonly description: string;
   readonly setting: string;
   readonly opening_message: string;
-}
-
-/** `GET /jobs/{id}`; `error_detail` is an Italian reason that never holds private text. */
-export interface JobDetail<Result = unknown> extends QueuedJob {
-  readonly stage: string;
-  readonly attempt: number;
-  readonly max_attempts: number;
-  readonly error_code: string | null;
-  readonly error_detail: string | null;
-  readonly result: Result | null;
 }
 
 /** One tag of the vocabulary file with the Italian words that map to it. */
