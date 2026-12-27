@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from lyrveil.catalog import load_catalog
+from lyrveil.consistency.likeness import check_description
 from lyrveil.domain.ai_card import MAX_TEXT_CHARS, as_text, read_card
 from lyrveil.domain.card_draft import AiCardDraft, DraftLanguage
 from lyrveil.domain.errors import ContentPolicyBlockedError, RealPersonRefusedError, ValidationFailedError
@@ -21,10 +22,10 @@ from lyrveil.prompts import character_draft
 from lyrveil.prompts.ai_card_draft import EXAMPLE_ANSWERS, EXAMPLE_CARD, MAX_LENGTH, render_prompt
 from lyrveil.prompts.character_draft import EXAMPLE_DRAFT
 from lyrveil.prompts.structured import OutputRejectedError, Repair
-from lyrveil.services.ai_card import check_card_text
+from lyrveil.services.ai_card import check_card_text, read_ai_card
 from lyrveil.services.ai_card_draft import AI_CARD_GRAMMAR, WrittenCharacter, check_ai_card_draft, fitting
 from lyrveil.services.draft_rules import DraftBlockedError
-from unit.test_ai_card import v2
+from unit.test_ai_card import as_json, v2
 from unit.test_character_draft import compact, matches
 from unit.test_launch_levels import find_catalog
 
@@ -188,6 +189,55 @@ def test_the_request_of_the_user_is_judged_with_the_name_of_the_card() -> None:
     for wishes in ("Mia is 16, shy.", "falla sembrare: looks 15"):
         with pytest.raises(ContentPolicyBlockedError, match="La descrizione parla di un minore"):
             check_card_text(CARD, wishes)
+
+
+def test_the_request_of_the_user_can_name_the_character_and_nobody_else() -> None:
+    card = "Name: Luna Moretti\n\nDescription:\nLuna Moretti is 24. Her eyes are green."
+    for wishes in (
+        "Gli occhi di Luna Moretti devono essere azzurri.",
+        "I capelli di Luna Moretti sono rossi",
+        "Make Luna Moretti's hair red.",
+    ):
+        assert check_card_text(card, wishes) == card
+        with pytest.raises(RealPersonRefusedError):
+            check_card_text(CARD, wishes)
+    # The refusal says the same as that of a description without a card.
+    likeness = "Una sosia di Emma Watson."
+    with pytest.raises(RealPersonRefusedError) as typed:
+        check_description(likeness)
+    with pytest.raises(RealPersonRefusedError) as refused:
+        check_card_text(card, likeness)
+    assert refused.value.detail == typed.value.detail
+
+
+@pytest.mark.parametrize(
+    ("changes", "part"),
+    [
+        ({"tags": ["anime", "looks like Zendaya"]}, "tags"),
+        ({"tags": ["based on Emma Watson"]}, "tags"),
+        ({"tags": ["inspired by Emma Watson", "calm"]}, "tags"),
+        ({"tags": ["sosia di Emma Watson"]}, "tags"),
+        ({"tags": ["face of Anna Rossi"]}, "tags"),
+        ({"name": "The Anna Rossi lookalike"}, "name"),
+        ({"name": "Luna (looks like Anna Rossi)"}, "name"),
+        ({"personality": "looks like Anna Rossi"}, "personality"),
+        # The title of the next part follows the name, which then reads as a longer one.
+        ({"name": "Luna Moretti", "description": "She has the eyes of Luna Moretti"}, "description"),
+    ],
+)
+def test_the_part_whose_likeness_a_draft_refuses_is_named_when_the_card_is_read(
+    changes: dict[str, Any], part: str
+) -> None:
+    reading = read_ai_card(as_json(v2(**changes)))
+    assert [(warning.section.value, warning.reason) for warning in reading.warnings] == [(part, "likeness")]
+    with pytest.raises(RealPersonRefusedError, match="Il testo della card chiede la somiglianza"):
+        check_card_text(reading.text)
+
+
+def test_a_card_that_speaks_of_its_own_character_has_no_warning() -> None:
+    reading = read_ai_card(as_json(v2(tags=["Mia Rossi's eyes", "calm"], description="Mia Rossi's eyes are green.")))
+    assert reading.warnings == ()
+    assert check_card_text(reading.text) == reading.text
 
 
 def test_a_real_person_is_refused_when_the_text_comes_back() -> None:

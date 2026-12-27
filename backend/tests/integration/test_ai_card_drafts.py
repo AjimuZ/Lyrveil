@@ -30,6 +30,10 @@ from unit.test_ai_card_draft import answer as written
 GENERATION = "POST /api/v1/generate"
 MINOR_TEXT = "Il testo della card parla di un minore o di bambini. Lyrveil crea solo personaggi adulti."
 CARD_OF_A_MINOR = "La card dice che il personaggio ha meno di 18 anni. Lyrveil crea solo personaggi adulti."
+WISHES_LIKENESS = (
+    "La descrizione chiede la somiglianza con una persona reale o famosa. Lyrveil crea solo persone inventate: togli "
+    "il nome e descrivi i tratti."
+)
 FAMOUS_NAME = "Il nome del personaggio è quello di una persona reale o famosa: scegline un altro, inventato."
 
 
@@ -136,6 +140,20 @@ async def test_the_model_reads_the_clean_text_and_what_the_user_wants_different(
     assert prompt.count("[/INST]") == 1, "only the end of the turn"
 
 
+@pytest.mark.anyio
+async def test_what_the_user_wants_different_can_name_the_character(
+    client: TestClient, migrated: Engine, fake: FakeKobold
+) -> None:
+    wishes = "I capelli di Luna Moretti sono rossi."
+    start(client, ai_card_text="Name: Luna Moretti\n\nDescription:\nLuna Moretti is 24.", description=wishes)
+    fake.script(GENERATION, as_answer(written()), look())
+
+    finished = await run_draft(migrated, fake)
+
+    assert failure(finished) == (JobStatus.COMPLETED, None, None)
+    assert f"Richieste dell'utente:\n{wishes}" in generations(fake)[0]["prompt"]
+
+
 @pytest.mark.parametrize(
     ("body", "code", "detail"),
     [
@@ -182,6 +200,7 @@ async def test_the_model_reads_the_clean_text_and_what_the_user_wants_different(
             "Il testo della card chiede la somiglianza con una persona reale o famosa. Lyrveil crea solo persone "
             "inventate: togli il nome e descrivi i tratti.",
         ),
+        ({"description": "Una sosia di Emma Watson."}, "REAL_PERSON_REFUSED", WISHES_LIKENESS),
     ],
 )
 def test_a_card_that_cannot_be_used_queues_nothing(
@@ -204,6 +223,7 @@ def test_only_the_languages_of_the_interface_are_taken(client: TestClient, migra
     [
         ({"ai_card": f"{CARD} She is 16 years old."}, MINOR_TEXT),
         ({"description": "Mia is 16, shy."}, "La descrizione parla di un minore. Lyrveil crea solo personaggi adulti."),
+        ({"description": "Una sosia di Emma Watson."}, WISHES_LIKENESS),
     ],
 )
 async def test_a_queued_card_that_is_refused_today_fails_before_the_model_reads_it(

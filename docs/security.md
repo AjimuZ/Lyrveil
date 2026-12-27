@@ -417,9 +417,11 @@ the rule on real people judge it unchanged; around them:
 - **Its lore**, asked for after the save, comes with the file, so the whole card is judged again. The entries are judged
   with the names of the card and with that of the character that gets them, which the user can have changed.
 - **Real people.** The name or the nickname of somebody famous refuses the card. The character's own name is nobody's
-  likeness (`Luna Moretti's eyes` in the card of Luna Moretti); `looks like Anna Rossi` is a warning.
+  likeness (`Luna Moretti's eyes` in the card of Luna Moretti); `looks like Anna Rossi` is a warning that names the
+  part, the name and the tags included.
 - **When the text comes back** for a draft, it is judged again as a whole, by the route and by the job, and what was a
-  warning is refused. What the user types beside it is judged with the names of the card.
+  warning is refused. What the user types beside it is judged with the names of the card: `Make Luna Moretti's hair
+  red` passes there, `sosia di Emma Watson` does not.
 - **What the model answers.** It says which age the card states, before it writes anything else, and code ends the job
   when that is under 18. The character it writes passes `check_card` as every draft does, and the rules above with its
   own name. A famous name is refused there too.

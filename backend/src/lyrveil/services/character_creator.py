@@ -154,12 +154,12 @@ class CharacterCreatorService:
         if len(text_value) > MAX_DESCRIPTION_CHARS:
             raise ValidationFailedError(_TOO_LONG)
         check_draft_description(text_value)
-        likeness.check_description(text_value)
         if ai_card_text is not None:
             if character_id is not None or raw_card is not None:
                 raise ValidationFailedError(_ONLY_A_NEW_ONE)
             read_text = check_card_text(ai_card_text, text_value)
             return self._enqueue({"description": text_value, "ai_card": read_text, "language": language}, None)
+        likeness.check_description(text_value)
         if raw_card is None:
             return self._enqueue({"description": text_value}, character_id)
         if character_id is not None:
@@ -259,7 +259,8 @@ class CharacterCreatorService:
             raise JobFailedError(INTERNAL, None, retryable=False)
         try:
             check_draft_description(description)
-            likeness.check_description(description)
+            if "ai_card" not in job.payload:  # Beside a card, `check_card_text` knows the character's own name.
+                likeness.check_description(description)
         except ContentPolicyBlockedError as error:
             raise self._refused(job, error) from None
         if "ai_card" in job.payload:

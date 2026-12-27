@@ -8,7 +8,7 @@ quotes the card.
 
 import re
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from lyrveil.consistency.ai_card_guard import (
@@ -61,6 +61,10 @@ _WISHES_OF_A_MINOR = "La descrizione parla di un minore. Lyrveil crea solo perso
 _TEXT_LIKENESS = (
     "Il testo della card chiede la somiglianza con una persona reale o famosa. Lyrveil crea solo persone inventate: "
     "togli il nome e descrivi i tratti."
+)
+_WISHES_LIKENESS = (
+    "La descrizione chiede la somiglianza con una persona reale o famosa. Lyrveil crea solo persone inventate: togli "
+    "il nome e descrivi i tratti."
 )
 # The parts of a card that say what the character is, in a few words.
 _LABELS = (Section.NAME, Section.TAGS)
@@ -130,7 +134,8 @@ def check_card_text(text: str, wishes: str = "") -> str:
 
     Nothing tells the server what the file said, and a job can wait through an update, so everything is judged again,
     without the exception for the children of others: what was a warning is refused now. `wishes`, what the user wants
-    different, is judged with the names of the card, beside the checks of every description.
+    different, is judged with the names of the card: for a minor beside the check of every description, for a likeness
+    in place of it, because the eyes of the character itself are nobody else's.
 
     Raises ValidationFailedError for a blank text or one over MAX_TEXT_CHARS, ContentPolicyBlockedError for one that
     speaks of a minor, and RealPersonRefusedError for the name of somebody famous or the likeness of a real person. No
@@ -155,6 +160,8 @@ def check_card_text(text: str, wishes: str = "") -> str:
         raise RealPersonRefusedError(_FAMOUS)
     if asks_for_a_likeness(cleaned, names):
         raise RealPersonRefusedError(_TEXT_LIKENESS)
+    if asks_for_a_likeness(wishes, names):
+        raise RealPersonRefusedError(_WISHES_LIKENESS)
     return cleaned
 
 
@@ -228,11 +235,21 @@ def _is_a_minor(card: AiCard) -> bool:
 
 
 def _warnings(card: AiCard) -> Iterator[CardWarning]:
-    for section, text in card.texts.items():
-        if shows_a_minor(text, card.own_names):
+    for section in Section:
+        # A minor in the name or in the tags has refused the card already.
+        if shows_a_minor(card.texts.get(section, ""), card.own_names):
             yield CardWarning(section, "minor")
-        if asks_for_a_likeness(text, card.own_names):
+        if asks_for_a_likeness(_alone(card, section), card.own_names):
             yield CardWarning(section, "likeness")
+
+
+def _alone(card: AiCard, section: Section) -> str:
+    """Returns the text of `card` with the words of `section` alone, between the titles around it. A draft judges the
+    whole text, where the title that follows a name can make it the name of somebody else."""
+    name, nickname = (card.name, card.nickname) if section is Section.NAME else ("", "")
+    tags = card.tags if section is Section.TAGS else ""
+    texts = {title: text if title is section else "" for title, text in card.texts.items()}
+    return as_text(replace(card, name=name, nickname=nickname, tags=tags, texts=texts))
 
 
 def _picture(data: bytes) -> EncodedImage | None:

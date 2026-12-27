@@ -473,7 +473,8 @@ yet. What is read of a card is in [Character system](character-system.md#a-card-
   character in it. `shortened` names the parts that were cut: `name`, `tags`, `description`, `personality`, `scenario`,
   `first_message` and `examples`.
 - `warnings` names the parts that a draft would refuse until the user changes them: `minor` for a sentence about the
-  children of others, `likeness` for one that asks for the likeness of a real person.
+  children of others, `likeness` for one that asks for the likeness of a real person. The names of the parts are those
+  of `shortened`.
 - `left_out` says what the card has and nobody gets: instructions for the model, notes of its author, and how many other
   greetings.
 - `lore_entries` counts the entries of the card's book that can enter the lore of a character: those with keys, at most
@@ -510,7 +511,7 @@ yet. What is read of a card is in [Character system](character-system.md#a-card-
 - The text is judged again, and nothing is queued: `422 CONTENT_POLICY_BLOCKED` when it speaks of a minor, also where
   the reading only warned; `422 REAL_PERSON_REFUSED` for the name of somebody famous or the likeness of a real person;
   `422 VALIDATION_ERROR` when it is blank, over 30,000 characters, or beside a `card` or a `character_id`. The
-  description is refused as that of every draft.
+  description is refused as that of every draft, but the name of the character in the text is nobody's likeness there.
 - The job fails with `CONTENT_POLICY_BLOCKED`, without a second try, when the model reads in the card an age under 18.
   With `VALIDATION_ERROR` it says that the context has no room for a card; `error_detail` says what to do.
 

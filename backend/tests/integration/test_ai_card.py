@@ -147,9 +147,11 @@ def test_a_text_that_a_draft_would_refuse_is_shown_with_a_warning(client: TestCl
         v2(
             description="They have known each other since they were kids. Mia Rossi's eyes are green.",
             personality="looks like Anna Rossi",
+            tags=["calm", "sosia di Emma Watson"],
         ),
     )
     assert answer["warnings"] == [
+        {"section": "tags", "reason": "likeness"},
         {"section": "description", "reason": "minor"},
         {"section": "personality", "reason": "likeness"},
     ]
