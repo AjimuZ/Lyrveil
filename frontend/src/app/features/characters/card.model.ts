@@ -199,6 +199,16 @@ export interface DraftResult {
    * whole text.
    */
   readonly card_shortened?: boolean;
+  /** Only there too: how the chat can begin, or null when the model wrote nothing that can be used. */
+  readonly opening?: DraftOpening | null;
+}
+
+/** How a chat with a new character can begin: the texts of a scenario, which the user keeps or not. */
+export interface DraftOpening {
+  readonly title: string;
+  readonly description: string;
+  readonly setting: string;
+  readonly opening_message: string;
 }
 
 /** `GET /jobs/{id}`; `error_detail` is an Italian reason that never holds private text. */

@@ -72,6 +72,8 @@
   }
   @if (fileGone()) {
     <p class="note">{{ 'aiCard.fileGone' | t }}</p>
+  } @else if (lore() !== '') {
+    <p class="note">{{ lore() }}</p>
   }
 }
 

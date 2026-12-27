@@ -1,0 +1,33 @@
+@if (kept(); as kept) {
+  <div class="notice" role="status">
+    @if (kept.scenario; as scenario) {
+      @if (scenario.state === 'running') {
+        <p>{{ 'aiCard.saved.scenario.running' | t }}</p>
+      } @else if (scenario.state === 'saved') {
+        <p class="line">
+          <span>{{ 'aiCard.saved.scenario' | t }}</span>
+          <a class="ob-btn ob-btn--secondary" routerLink="/scenarios">{{ 'nav.scenarios' | t }}</a>
+        </p>
+      } @else {
+        <p>{{ 'aiCard.saved.scenario.failed' | t }} {{ reasonOf(scenario.failure) }}</p>
+      }
+    }
+    @if (kept.lore; as lore) {
+      @if (lore.state === 'running') {
+        <p>{{ 'aiCard.saved.lore.running' | t }}</p>
+      } @else if (lore.state === 'saved') {
+        <p class="line">
+          <span>{{ added(lore.result) }}</span>
+          <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', characterId(), 'lore']">
+            {{ 'screen.characterLore' | t }}
+          </a>
+        </p>
+      } @else {
+        <p>{{ 'aiCard.saved.lore.failed' | t }} {{ reasonOf(lore.failure) }}</p>
+      }
+    }
+    @if (canRetry()) {
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="retry()">{{ 'aiCard.saved.retry' | t }}</button>
+    }
+  </div>
+}

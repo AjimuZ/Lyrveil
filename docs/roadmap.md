@@ -38,7 +38,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P29 | The look of a character from a picture | In progress: P29.1 and P29.2 done; P29.3 to P29.6 written and their automated tests passed; the real model on the owner's PC pending |
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
 | P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.6 written, their tests pending; the rest to build |
-| P32 | A character that starts from a Character Card | In progress: P32.1, P32.2 and part of P32.3 and P32.4 written, their tests pending; the rest to build |
+| P32 | A character that starts from a Character Card | In progress: P32.1, P32.2, P32.4 and part of P32.3 written, their tests pending; the rest to build |
 | P33 | Groups of up to six characters | In progress: P33.1 to P33.3 written, their automated tests pending; the rest planned |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
 
@@ -1190,9 +1190,9 @@ back: the card is the text that a new character is written from.
 - [ ] P32.3 **Nuovo personaggio** starts from a card, and **Importa un personaggio** leads there. The panel at the
   opening question of the Creator is written (`ai-card-start.ts`, `ai-card-panel.ts`), and its part of T-CHR-30 waits
   for GitHub. The import does not lead there yet.
-- [ ] P32.4 The picture, the scenario and the lore of a card are added when the user wants them. The picture as portrait
-  and the route that fills an own book with the lore of a card (`LoreService.import_card_lore`) are written; T-CHR-29
-  and T-CHR-30 wait for GitHub. The Creator saves neither the scenario nor the lore yet.
+- [ ] P32.4 The picture, the scenario and the lore of a card are added when the user wants them. The picture as
+  portrait, the route that fills an own book with the lore of a card (`LoreService.import_card_lore`) and what the
+  Creator saves after the character (`ai-card-extras.ts`) are written; T-CHR-29 and T-CHR-30 wait for GitHub.
 - [ ] P32.5 The owner's PC: real cards, short and long, in both styles.
 
 Exit: T-CHR-26 to T-CHR-30 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC most of ten real

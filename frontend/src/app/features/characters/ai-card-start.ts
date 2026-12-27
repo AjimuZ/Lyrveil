@@ -122,7 +122,8 @@ export class AiCardStart {
 
   /**
    * Takes the character of `result`, a new one, as the one in the form. Returns the picture to make its portrait: the
-   * one of the card when the user chose it and the model kept the name, null otherwise.
+   * one of the card when the user chose it and the model kept the name, null otherwise. The beginning of the chat is the
+   * model's own work and is kept unless the user says no; the lore is a stranger's and waits for a yes.
    */
   takeDraft(result: DraftResult): File | null {
     // Only the draft from a card says whether its text was shortened.
@@ -139,8 +140,21 @@ export class AiCardStart {
       sameName,
       shortened: result.card_shortened === true,
       pictureLeft: card.usePicture && chosen === null ? left : null,
+      opening: result.opening ?? null,
+      saveOpening: true,
+      file: this.file(),
+      loreEntries: card.lore_entries,
+      addLore: false,
     });
     return chosen;
+  }
+
+  saveOpening(saveOpening: boolean): void {
+    this.origin.update((origin) => origin && { ...origin, saveOpening });
+  }
+
+  addLore(addLore: boolean): void {
+    this.origin.update((origin) => origin && { ...origin, addLore });
   }
 
   private take({ picture, ...reading }: AiCardReading, file: File): void {

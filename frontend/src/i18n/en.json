@@ -886,10 +886,39 @@
   "aiCard.picture.unchecked": "Nothing has checked it, because the model that reads pictures is not ready: use it only if it shows an adult and nothing explicit.",
   "aiCard.picture.refused": "The picture of the card cannot be used for a character.",
   "aiCard.picture.unusable": "The card has a picture that cannot become a portrait: it is too large, damaged or of another format.",
-  "aiCard.fileGone": "The text of the card is still here, but its picture is not, because the page was reloaded. If you need it, choose the card again: the text stays as you corrected it.",
+  "aiCard.lore": {
+    "one": "The card also has one lore entry. Once the character is written, you can choose whether to add it.",
+    "other": "The card also has {count} lore entries. Once the character is written, you can choose whether to add them."
+  },
+  "aiCard.fileGone": "The text of the card is still here, but its file is not, because the page was reloaded. For its picture or its lore entries choose the card again: the text stays as you corrected it.",
   "aiCard.done.shortened": "The card was long and the model read only its first part. Check that nothing is missing.",
-  "aiCard.done.otherName": "The character does not have the same name as the card ({name}): its picture would show somebody else, so I draw a portrait.",
+  "aiCard.done.otherName": "The character does not have the same name as the card ({name}).",
+  "aiCard.done.otherName.picture": "The picture of the card would show somebody else, so I draw a portrait.",
+  "aiCard.done.otherName.lore": "The lore entries of the card speak of somebody else, so they cannot be added.",
   "aiCard.done.pictureGone": "The picture of the card is no longer here, because the page was reloaded: I draw a portrait. You can also upload it in the portrait above.",
+  "aiCard.done.loreGone": "The lore entries of the card are no longer here, because the page was reloaded. After saving you can write them by hand in the character's Lore page.",
+  "aiCard.opening.title": "How the chat can begin",
+  "aiCard.opening.save": "Also save the scenario “{title}”",
+  "aiCard.opening.hint": "You find it when you start a new conversation, and you can change it in Scenarios.",
+  "aiCard.lore.add": {
+    "one": "Also add the lore entry of the card",
+    "other": "Also add the {count} lore entries of the card"
+  },
+  "aiCard.lore.hint": "They stay in the language of the card: an entry becomes active only when one of its keywords appears in the chat.",
+  "aiCard.saved.scenario.running": "Saving the scenario…",
+  "aiCard.saved.scenario": "The scenario is saved too.",
+  "aiCard.saved.scenario.failed": "The scenario was not saved.",
+  "aiCard.saved.lore.running": "Adding the lore entries of the card. If there are many, it takes a while…",
+  "aiCard.saved.lore": {
+    "one": "One lore entry of the card was added.",
+    "other": "{count} lore entries of the card were added."
+  },
+  "aiCard.saved.lore.off": {
+    "one": "One is turned off: check it in the Lore page.",
+    "other": "{count} are turned off: check them in the Lore page."
+  },
+  "aiCard.saved.lore.failed": "The lore entries of the card were not added.",
+  "aiCard.saved.retry": "Try again",
   "creator.tabs.label": "Card sections",
   "creator.tab.identity": "Identity",
   "creator.tab.personality": "Personality",

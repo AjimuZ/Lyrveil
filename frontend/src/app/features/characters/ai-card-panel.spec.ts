@@ -210,14 +210,30 @@ describe('AiCardPanel (T-CHR-30)', () => {
     expect(said()).toContain("La card ha un'immagine che non può diventare un ritratto");
   });
 
+  it('says how much lore the card has, which is offered with the character', async () => {
+    await show({ ...CARD, lore_entries: 12 });
+    expect(said()).toContain('La card ha anche 12 voci di lore. Quando il personaggio è scritto, puoi scegliere');
+    await show(CARD);
+    expect(said()).not.toContain('voci di lore');
+  });
+
   it('says after a reload what is gone and how to have it back', async () => {
     const { picture, ...kept } = PICTURED;
     expect(picture).not.toBeNull();
     start.restore({ ...kept, original: CARD.text, usePicture: true }, null);
     await settle();
     expect(find<HTMLTextAreaElement>('textarea').value).toBe(CARD.text);
-    expect(said()).toContain("Il testo della card c'è ancora, ma la sua immagine no");
+    const gone = "Il testo della card c'è ancora, ma il suo file no";
+    expect(said()).toContain(gone);
     expect(button('Scegli di nuovo la card')).toBeDefined();
+
+    start.restore({ ...kept, original: CARD.text, usePicture: false, picture_state: 'none', lore_entries: 1 }, null);
+    await settle();
+    expect(said()).toContain(gone);
+    // A card that was only text lost nothing.
+    start.restore({ ...kept, original: CARD.text, usePicture: false, picture_state: 'none' }, null);
+    await settle();
+    expect(said()).not.toContain(gone);
   });
 
   it('lets nothing change while a character is being written', async () => {

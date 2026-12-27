@@ -22,7 +22,7 @@ export interface LocalDraft {
   readonly pictureLook: LookReading | null;
   /** The card of another application that the next character starts from: its text and the choices, never the file. */
   readonly aiCard: KeptAiCard | null;
-  /** The one that the character in the form was written from. */
+  /** The one that the character in the form was written from. Its file is gone once the draft is read back. */
   readonly aiCardOrigin: AiCardOrigin | null;
   /** The job that writes the card from the description, while it runs. */
   readonly cardJobId: string | null;
@@ -85,7 +85,8 @@ function aiCardOrNull(value: unknown): KeptAiCard | null {
 
 function originOrNull(value: unknown): AiCardOrigin | null {
   const origin = value as Partial<Record<keyof AiCardOrigin, unknown>> | null | undefined;
-  return typeof origin?.name === 'string' ? (value as AiCardOrigin) : null;
+  // Stored as text, a file is only an empty object.
+  return typeof origin?.name === 'string' ? { ...(value as AiCardOrigin), file: null } : null;
 }
 
 /** Stores the draft. A browser that refuses storage (private mode, full quota) loses the draft, never the form. */

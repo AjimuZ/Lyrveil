@@ -154,6 +154,14 @@ const AI_CARD: AiCardReading = {
   picture: { media_type: 'image/png', data_base64: btoa('pixel') },
 };
 
+/** How the chat can begin, as a draft from a card answers it. */
+const OPENING = {
+  title: 'Il turno di notte',
+  description: 'Dario scrive durante la pausa.',
+  setting: '',
+  opening_message: 'Sei ancora sveglia?',
+};
+
 const RED_HAIR = { hair: 'Capelli rossi.', identity_en: { ...DRAFT_CARD.visual.identity_en, hair_color: 'red hair' } };
 
 /** A job as the request that queued it answers. */
@@ -221,20 +229,28 @@ describe('CharacterCreatorScreen', () => {
     return lookAsked();
   }
 
-  /** Picks the file of `AI_CARD` at the opening question, whose picture then passes its check. */
-  async function pickCard(): Promise<void> {
+  /** Picks the file of a card at the opening question, whose picture then passes its check. */
+  async function pickCard(reading = AI_CARD): Promise<void> {
     await choosePicture('lyr-ai-card-panel', 'dario.png');
-    backend.expectOne('/api/v1/characters/ai-card').flush(AI_CARD);
+    backend.expectOne('/api/v1/characters/ai-card').flush(reading);
     await arrive();
     await arrive();
     lookAsked().flush(LOOK);
     await arrive();
   }
 
-  async function usePictureOfCard(): Promise<void> {
-    input('lyr-ai-card-panel input[type="checkbox"]').click();
+  /** Ticks, or unticks, the choice that says `label`. */
+  async function tick(label: string): Promise<void> {
+    const found = [...root.querySelectorAll('label')].find((item) => item.textContent?.trim() === label);
+    const box = found?.querySelector('input');
+    if (!box) {
+      throw new Error(`no choice says ${label}`);
+    }
+    box.click();
     await settle();
   }
+
+  const usePictureOfCard = (): Promise<void> => tick("Usa l'immagine della card come ritratto");
 
   /** Writes a character from the card at the opening question. The job `id` answers with `result`. */
   async function writeFromCard(id: string, result: object): Promise<void> {
@@ -1230,16 +1246,85 @@ describe('CharacterCreatorScreen', () => {
     await arrive();
   });
 
-  it('draws the portrait of a character with another name than the card, and says why (T-CHR-30)', async () => {
+  it('takes neither picture nor lore for a character with another name, and says why (T-CHR-30)', async () => {
     await openNew();
-    await pickCard();
+    await pickCard({ ...AI_CARD, lore_entries: 3 });
     await usePictureOfCard();
     const card = { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, first_name: 'Sandro' } };
-    await writeFromCard('j1', written({ card, opening: null, card_shortened: false }));
+    await writeFromCard('j1', written({ card, opening: OPENING, card_shortened: false }));
     expect(portraitAsked().request.body).toMatchObject({ card: { identity: { first_name: 'Sandro' } } });
-    expect(root.querySelector('lyr-ai-card-outcome')?.textContent).toContain(
-      'Il personaggio non ha lo stesso nome della card (Dario Venturi)',
-    );
+    const outcome = root.querySelector('lyr-ai-card-outcome')?.textContent;
+    expect(outcome).toContain('Il personaggio non ha lo stesso nome della card (Dario Venturi).');
+    expect(outcome).toContain("L'immagine della card mostrerebbe qualcun altro");
+    expect(outcome).toContain('Le voci di lore della card parlano di qualcun altro');
+    expect(outcome).not.toContain('Aggiungi anche');
+    // The scenario was written for this character.
+    expect(outcome).toContain('Salva anche lo scenario «Il turno di notte»');
+  });
+
+  it('saves the scenario and the lore after the character, and its page says so (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard({ ...AI_CARD, lore_entries: 3 });
+    await writeFromCard('j1', written({ opening: OPENING, card_shortened: false }));
+    await refusePortrait();
+    await tick('Aggiungi anche le 3 voci di lore della card');
+    await save();
+    backend
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
+      .flush({ id: 'c1', avatar_url: null, tags_job: null, primary_language: 'it' });
+    await arrive();
+    const scenario = backend.expectOne('/api/v1/scenarios');
+    expect(scenario.request.body).toEqual({ ...OPENING, character_id: 'c1', language: 'it' });
+    scenario.flush({ id: 's1' });
+    await arrive();
+
+    // The lore can take a while, and the page of the character does not wait for it.
+    const lore = backend.expectOne('/api/v1/characters/c1/lore/import');
+    await openCharacter(stored('c1', 'Dario'));
+    expect(root.textContent).toContain('Ho salvato anche lo scenario.');
+    expect(root.textContent).toContain('Aggiungo le voci di lore della card.');
+    lore.flush({ book: {}, report: { entries: 3, disabled: 0, left_out: 0 } });
+    await arrive();
+    expect(root.textContent).toContain('Ho aggiunto 3 voci di lore della card.');
+    await openCharacter(stored('c1', 'Dario'));
+    expect(root.textContent).not.toContain('Ho aggiunto 3 voci di lore della card.');
+  });
+
+  it('saves neither when the user says no to the scenario and nothing of the lore (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard({ ...AI_CARD, lore_entries: 3 });
+    await writeFromCard('j1', written({ opening: OPENING, card_shortened: false }));
+    await refusePortrait();
+    await tick('Salva anche lo scenario «Il turno di notte»');
+    await save();
+    backend
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
+      .flush({ id: 'c1', avatar_url: null, tags_job: null, primary_language: 'it' });
+    await arrive();
+    backend.expectNone('/api/v1/scenarios');
+    backend.expectNone('/api/v1/characters/c1/lore/import');
+  });
+
+  it('gives the scenario back with the form it was written for (T-CHR-30)', async () => {
+    const offered = 'Salva anche lo scenario «Il turno di notte»';
+    await openNew();
+    await pickCard();
+    await writeFromCard('j1', written({ opening: OPENING, card_shortened: false }));
+    await refusePortrait();
+    expect(root.textContent).toContain(offered);
+
+    press('Parti da una descrizione');
+    await settle();
+    press('Togli la card');
+    await settle();
+    await describeWith('Un cuoco di 45 anni.', 'j2');
+    await endJob('j2', ended('j2', 'character_draft', 'completed', written()));
+    await refusePortrait();
+    expect(root.textContent).not.toContain(offered);
+
+    press(RESTORE);
+    await settle();
+    expect(root.textContent).toContain(offered);
   });
 
   it('keeps the corrected text of the card over a reload, without its picture (T-CHR-30)', async () => {
@@ -1262,6 +1347,26 @@ describe('CharacterCreatorScreen', () => {
     await endJob('j1', ended('j1', 'character_draft', 'completed', written({ opening: null, card_shortened: false })));
     await refusePortrait();
     expect(root.textContent).toContain("L'immagine della card non c'è più");
+  });
+
+  it('keeps the scenario over a reload, without the lore that was only in the file (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard({ ...AI_CARD, lore_entries: 1 });
+    await writeFromCard('j1', written({ opening: OPENING, card_shortened: false }));
+    await refusePortrait();
+    await tick('Aggiungi anche la voce di lore della card');
+
+    await openNew();
+    expect(root.textContent).toContain('Le voci di lore della card non ci sono più');
+    expect(root.textContent).not.toContain('Aggiungi anche la voce di lore');
+    await save();
+    backend
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
+      .flush({ id: 'c1', avatar_url: null, tags_job: null, primary_language: 'it' });
+    await arrive();
+    backend.expectOne('/api/v1/scenarios').flush({ id: 's1' });
+    await arrive();
+    backend.expectNone('/api/v1/characters/c1/lore/import');
   });
 
   it('puts back the image of the user that the picture of a card replaced (T-CHR-30)', async () => {
@@ -1332,9 +1437,10 @@ describe('CharacterCreatorScreen', () => {
     const aiCard = { ...reading, original: AI_CARD.text, usePicture: true };
     const keep = (kept: object): void =>
       localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, model: emptyModel(), ...kept }));
-    const aiCardOrigin = { name: 'Dario Venturi', sameName: true, shortened: false, pictureLeft: null };
-    keep({ aiCard, aiCardOrigin });
-    expect(readDraft()).toMatchObject({ aiCard, aiCardOrigin });
+    const aiCardOrigin = { name: 'Dario Venturi', sameName: true, opening: OPENING, saveOpening: true, loreEntries: 3 };
+    // The browser stores a file as an empty object, which is none.
+    keep({ aiCard, aiCardOrigin: { ...aiCardOrigin, file: new File(['x'], 'dario.png') } });
+    expect(readDraft()).toMatchObject({ aiCard, aiCardOrigin: { ...aiCardOrigin, file: null } });
     for (const broken of ['Name: Mia', {}, { ...aiCard, text: 3 }, { ...aiCard, warnings: null }]) {
       keep({ aiCard: broken, aiCardOrigin: { name: 3 } });
       expect(readDraft(), JSON.stringify(broken)).toMatchObject({ aiCard: null, aiCardOrigin: null });

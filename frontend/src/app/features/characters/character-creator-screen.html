@@ -64,6 +64,9 @@
         <button type="button" class="ob-btn ob-btn--secondary" (click)="showAvatar()">{{ 'creator.restyled.avatar' | t }}</button>
       </div>
     }
+    @if (id(); as saved) {
+      <lyr-ai-card-saved [characterId]="saved" />
+    }
     @if (restyled()) {
       <div class="banner" role="status">
         <span>{{ 'creator.restyled' | t }}</span>

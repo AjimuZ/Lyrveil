@@ -87,10 +87,16 @@ export class AiCardPanel {
     ];
     return parts.filter(Boolean).join(', ');
   });
+  /** What is said of the lore of the card, which is offered once the character is written; empty without lore. */
+  protected readonly lore = computed(() => {
+    const entries = this.start.card()?.lore_entries ?? 0;
+    return entries === 0 ? '' : this.translator.plural('aiCard.lore', entries);
+  });
   /** Whether a reload took away something that only the file has. */
-  protected readonly fileGone = computed(
-    () => this.start.file() === null && this.start.card()?.picture_state === 'ready',
-  );
+  protected readonly fileGone = computed(() => {
+    const card = this.start.card();
+    return this.start.file() === null && (card?.picture_state === 'ready' || this.lore() !== '');
+  });
 
   /** Moves the focus to the title of the card that has just been read, once it is on the page. */
   focusCard(): void {

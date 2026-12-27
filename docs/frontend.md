@@ -969,7 +969,7 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
     a picture is being read.
   - **Known limit.** For a card written by hand, the free tags that only the job of its portrait holds are not in the
     form: the line does not name them, and the next portrait and the save still take them.
-- **A card of another application** (P32.3,
+- **A card of another application** (P32.3, P32.4,
   [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)). `AiCardStart` (`ai-card-start.ts`)
   holds it for the Creator, and `ai-card-panel.ts` shows it. **Parti da una character card** sends a PNG or JSON file to
   `POST /characters/ai-card`, without its name, and the last file picked wins. A file that is refused changes nothing
@@ -988,6 +988,15 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
     **Ricava l'aspetto da un'immagine** does.
   - **What the form was written from** (`origin`) is not what is at the question: a draft from a description and
     **Compila a mano** clear it, and **Torna alla scheda di prima** puts back the one of that form.
+  - **The scenario and the lore** (P32.4). Above the form, **Come può iniziare la chat** shows the beginning that the
+    model wrote, with **Salva anche lo scenario** already ticked. The lore of the card has a tick of its own, off, and
+    is offered only to a character that kept the name of the card, as long as its file is here: another name, or a
+    reload, takes it away and the page says so.
+  - **After the save** `AiCardExtras` (`ai-card-extras.ts`, one for the whole application) sends `POST /scenarios` and
+    then `POST /characters/{id}/lore/import`. The character is stored already, so one that fails loses nothing else.
+    The page of the character opens at once and `ai-card-saved.ts` tells there what runs, what was saved, with the way
+    to **Scenari** and to the lore, and what failed and why, with **Riprova**. The lore of a large card takes a while:
+    it goes on when the user leaves the page.
 - **The card.** It fills every field and gets its portrait. Nothing is saved: only **Salva personaggio** creates the
   character. A note lists the fields the model wrote (`proposed_fields`), and each has the mark **proposto**.
 - **The portrait** (P28.3, `portrait-draft.ts` and `portrait-panel.ts`, the routes of
@@ -1001,15 +1010,16 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
 - **The save of a new character** sends `portrait_job_id`, then removes the portraits it did not take. When the only
   portrait is still being drawn, it stops and an avatar is asked for in its place, which the edit screen follows. A
   character saved without the picture chosen for it says so, with **Vai all'avatar**. The screen then moves to the
-  character's edit address.
+  character's edit address. The draft in the browser goes as soon as the character is stored, before anything else is
+  sent.
 - **Draft and leaving.** The browser keeps one new character in `localStorage` (`lyrveil.character-draft`): the form, the
-  description, the words and tags read in a picture (never the picture), the text of a card of another application with
-  its corrections (never its file or its picture), the job that writes the card, the ids of the portraits and the one
-  being drawn. Reopening `/characters/new`, also after a reload or a locked phone, goes on from there. The same card
-  picked again then brings back its picture and leaves the corrected text. A portrait the server no longer has is
-  dropped without a word, and a file the user chose is gone. **Scarta la bozza** removes the portraits too. Leaving a form
-  with unsaved changes asks for confirmation (`leave-guard.ts`); leaving the question does not. Up to four reads in a row
-  without an answer do not end a wait.
+  description, the words and tags read in a picture (never the picture), the corrected text and the scenario of a card
+  of another application (never its file, its picture or its lore), the job that writes the card, the ids of the
+  portraits and the one being drawn. Reopening `/characters/new`, also after a reload or a locked phone, goes on from
+  there. The same card picked again then brings back its picture and leaves the corrected text. A portrait the server no
+  longer has is dropped without a word, and a file the user chose is gone. **Scarta la bozza** removes the portraits
+  too. Leaving a form with unsaved changes asks for confirmation (`leave-guard.ts`); leaving the question does not. Up
+  to four reads in a row without an answer do not end a wait.
 - **A change to the card on show** (P28.4). **Cambia con le parole** is there when the form holds something.
   **Cambia questa scheda** sends the text as a change to the form (`card`), or to the stored character while the form
   shows it unchanged (`character_id`). The server keeps the locked traits and fields. A note lists the fields that
@@ -1042,8 +1052,9 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   `look-face.spec.ts`, `look-from-picture.spec.ts`, cases in `character-creator-screen.spec.ts` and
   `tests/e2e/specs/look-from-picture.spec.mjs`, which [passed on
   2026-12-26](verification/2026-12-26-look-from-a-picture.md). The card of another application (T-CHR-30) has
-  `ai-card.model.spec.ts`, `ai-card-start.spec.ts`, `ai-card-panel.spec.ts` and cases in
-  `character-creator-screen.spec.ts`, which wait for GitHub.
+  `ai-card.model.spec.ts`, `ai-card-start.spec.ts`, `ai-card-panel.spec.ts`, `ai-card-outcome.spec.ts`,
+  `ai-card-extras.spec.ts`, `ai-card-saved.spec.ts` and cases in `character-creator-screen.spec.ts`, which wait for
+  GitHub.
 
 Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
 reduced to Lyrveil's own format on 2026-12-17 by

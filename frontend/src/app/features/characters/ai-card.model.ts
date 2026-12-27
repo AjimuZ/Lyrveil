@@ -49,7 +49,7 @@ export interface KeptAiCard extends Omit<AiCardReading, 'picture'> {
   readonly usePicture: boolean;
 }
 
-/** The card that the character in the form was written from, and what the user has to know of it. */
+/** The card that the character in the form was written from, what the user has to know of it, and what to keep of it. */
 export interface AiCardOrigin {
   readonly name: string;
   /** Whether the character kept the name of the card. What comes with the card describes somebody else otherwise. */
@@ -58,6 +58,21 @@ export interface AiCardOrigin {
   readonly shortened: boolean;
   /** Why the picture that the user chose is not the portrait; null when it is, or when none was chosen. */
   readonly pictureLeft: 'otherName' | 'gone' | null;
+  /** How the chat can begin; null when the model wrote nothing that can be used. */
+  readonly opening: DraftOpening | null;
+  /** Whether the user wants that beginning as a scenario. */
+  readonly saveOpening: boolean;
+  /** The file itself, which holds the lore; null after a reload, since the browser cannot keep it. */
+  readonly file: File | null;
+  /** How many entries of its lore the character can take. */
+  readonly loreEntries: number;
+  /** Whether the user wants them. */
+  readonly addLore: boolean;
+}
+
+/** Returns whether the lore of the card can go to the character: it speaks of the one that kept the name of the card. */
+export function offersLore({ sameName, file, loreEntries }: AiCardOrigin): boolean {
+  return sameName && file !== null && loreEntries > 0;
 }
 
 /**

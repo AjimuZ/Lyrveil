@@ -1,5 +1,6 @@
-// T-CHR-30, what tells whether a character still is the one of the card it was written from, and the picture of a card.
-import { keepsTheName, pictureFile } from './ai-card.model';
+// T-CHR-30, what tells whether a character still is the one of the card it was written from, whether the lore of that
+// card can go to it, and the picture of a card.
+import { AiCardOrigin, keepsTheName, offersLore, pictureFile } from './ai-card.model';
 
 describe('keepsTheName (T-CHR-30)', () => {
   const rows: readonly [name: string, called: string, drafted: string, kept: boolean][] = [
@@ -21,6 +22,16 @@ describe('keepsTheName (T-CHR-30)', () => {
     for (const [name, first_name, drafted, kept] of rows) {
       expect(keepsTheName({ name, first_name }, drafted), `${name} / ${drafted}`).toBe(kept);
     }
+  });
+});
+
+describe('offersLore (T-CHR-30)', () => {
+  it('needs the name of the card, its file and an entry', () => {
+    const origin = { sameName: true, file: new File(['x'], 'mia.png'), loreEntries: 3 } as unknown as AiCardOrigin;
+    expect(offersLore(origin)).toBe(true);
+    expect(offersLore({ ...origin, sameName: false })).toBe(false);
+    expect(offersLore({ ...origin, file: null })).toBe(false);
+    expect(offersLore({ ...origin, loreEntries: 0 })).toBe(false);
   });
 });
 

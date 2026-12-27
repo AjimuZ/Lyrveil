@@ -1,10 +1,38 @@
+@for (notice of notices(); track notice) {
+  <p class="notice" role="status">{{ notice }}</p>
+}
 @if (start.origin(); as origin) {
-  @if (origin.shortened) {
-    <p class="notice" role="status">{{ 'aiCard.done.shortened' | t }}</p>
+  @if (origin.opening; as opening) {
+    <section class="notice" aria-labelledby="ai-card-opening-title">
+      <h2 class="title" id="ai-card-opening-title">{{ 'aiCard.opening.title' | t }}</h2>
+      @if (opening.description !== '') {
+        <p>{{ opening.description }}</p>
+      }
+      <blockquote class="message">{{ opening.opening_message }}</blockquote>
+      <label class="check">
+        <input
+          type="checkbox"
+          aria-describedby="ai-card-opening-hint"
+          [checked]="origin.saveOpening"
+          (change)="tickOpening($event)"
+        />
+        <span>{{ 'aiCard.opening.save' | t: { title: opening.title } }}</span>
+      </label>
+      <p class="note" id="ai-card-opening-hint">{{ 'aiCard.opening.hint' | t }}</p>
+    </section>
   }
-  @if (origin.pictureLeft === 'otherName') {
-    <p class="notice" role="status">{{ 'aiCard.done.otherName' | t: { name: origin.name } }}</p>
-  } @else if (origin.pictureLeft === 'gone') {
-    <p class="notice" role="status">{{ 'aiCard.done.pictureGone' | t }}</p>
+  @if (lore(); as words) {
+    <div class="notice">
+      <label class="check">
+        <input
+          type="checkbox"
+          aria-describedby="ai-card-lore-hint"
+          [checked]="origin.addLore"
+          (change)="tickLore($event)"
+        />
+        <span>{{ words }}</span>
+      </label>
+      <p class="note" id="ai-card-lore-hint">{{ 'aiCard.lore.hint' | t }}</p>
+    </div>
   }
 }

@@ -641,8 +641,8 @@ listed oldest first, with their bytes when `include_assets` is true. A character
 [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md), phase P32. A Character Card V1, V2 or V3 of
 SillyTavern and similar applications is no import: it is the text that a new character is written from. So far the file
 is read and judged (P32.1), the text model writes a character from it (P32.2), the
-[Creator](frontend.md#3-character-creator) starts from it (P32.3), and a route adds its lore to a saved character
-(P32.4), which the Creator does not call yet. In the code such a card is `ai_card`, because `card` is Lyrveil's own.
+[Creator](frontend.md#3-character-creator) starts from it (P32.3) and, after the save, adds the scenario and the lore
+that the user wants (P32.4). In the code such a card is `ai_card`, because `card` is Lyrveil's own.
 
 - **Files** (`lyrveil.media.ai_card_file`). A JSON file, or a PNG with the card in a text chunk `ccv3` or `chara`, the
   first before the second; a broken chunk does not spoil a good one. No address in a card is opened, and a `.charx` file
@@ -683,6 +683,7 @@ did not change by a byte.
 - **The beginning of a chat** (`opening`) comes last in the same answer, with the fields of a
   [scenario](#conversations-and-scenarios). The title and the first message never name the user, because nothing renders
   a placeholder there. An opening without a title or a message, or about a minor, is dropped, and the character stays.
+  The Creator saves it after the character as a scenario for that character, unless the user says no.
 - **Room.** The handler counts the tokens and cuts the card from its end, at a paragraph where it can, until the prompt,
   the answer (2000 tokens) and a repair fit the context. The runtime would drop the beginning instead, where the rules
   are. The result says when the card was cut (`card_shortened`). A context with no room for 600 characters fails the job
@@ -690,7 +691,8 @@ did not change by a byte.
 - **What the user wants different** can be typed beside the card. It counts more than the card, and changes no rule.
 
 The lore of a card (P32.4) is asked for after the save, with the same file: `POST /characters/{id}/lore/import` puts its
-entries in the character's [own book](#lorebooks). They stay in the language of the card, and so do their keywords.
+entries in the character's [own book](#lorebooks). They stay in the language of the card, and so do their keywords. The
+Creator offers it, off at first, only when the character kept the name of the card: the lore speaks of that one.
 
 - **Never over the user's entries.** An own book with entries is refused and stays as it is. One that was only opened
   keeps its name and its settings; those of the card's book are not read.

@@ -886,10 +886,39 @@
   "aiCard.picture.unchecked": "Nessuno l'ha controllata, perché il modello che legge le immagini non è pronto: usala solo se mostra una persona adulta e niente di esplicito.",
   "aiCard.picture.refused": "L'immagine della card non si può usare per un personaggio.",
   "aiCard.picture.unusable": "La card ha un'immagine che non può diventare un ritratto: è troppo grande, danneggiata o di un altro formato.",
-  "aiCard.fileGone": "Il testo della card c'è ancora, ma la sua immagine no, perché la pagina è stata ricaricata. Se ti serve, scegli di nuovo la card: il testo resta come l'hai corretto.",
+  "aiCard.lore": {
+    "one": "La card ha anche una voce di lore. Quando il personaggio è scritto, puoi scegliere se aggiungerla.",
+    "other": "La card ha anche {count} voci di lore. Quando il personaggio è scritto, puoi scegliere se aggiungerle."
+  },
+  "aiCard.fileGone": "Il testo della card c'è ancora, ma il suo file no, perché la pagina è stata ricaricata. Per l'immagine o le voci di lore scegli di nuovo la card: il testo resta come l'hai corretto.",
   "aiCard.done.shortened": "La card era lunga e il modello ne ha letto solo la prima parte. Controlla che non manchi niente.",
-  "aiCard.done.otherName": "Il personaggio non ha lo stesso nome della card ({name}): la sua immagine mostrerebbe qualcun altro, quindi disegno un ritratto.",
+  "aiCard.done.otherName": "Il personaggio non ha lo stesso nome della card ({name}).",
+  "aiCard.done.otherName.picture": "L'immagine della card mostrerebbe qualcun altro, quindi disegno un ritratto.",
+  "aiCard.done.otherName.lore": "Le voci di lore della card parlano di qualcun altro, quindi non si possono aggiungere.",
   "aiCard.done.pictureGone": "L'immagine della card non c'è più, perché la pagina è stata ricaricata: disegno un ritratto. Puoi anche caricarla dal ritratto qui sopra.",
+  "aiCard.done.loreGone": "Le voci di lore della card non ci sono più, perché la pagina è stata ricaricata. Dopo aver salvato puoi scriverle a mano nella pagina Lore del personaggio.",
+  "aiCard.opening.title": "Come può iniziare la chat",
+  "aiCard.opening.save": "Salva anche lo scenario «{title}»",
+  "aiCard.opening.hint": "Lo trovi quando inizi una nuova conversazione, e puoi cambiarlo in Scenari.",
+  "aiCard.lore.add": {
+    "one": "Aggiungi anche la voce di lore della card",
+    "other": "Aggiungi anche le {count} voci di lore della card"
+  },
+  "aiCard.lore.hint": "Restano nella lingua della card: una voce si attiva solo quando nella chat compare una sua parola chiave.",
+  "aiCard.saved.scenario.running": "Salvo lo scenario…",
+  "aiCard.saved.scenario": "Ho salvato anche lo scenario.",
+  "aiCard.saved.scenario.failed": "Lo scenario non è stato salvato.",
+  "aiCard.saved.lore.running": "Aggiungo le voci di lore della card. Se sono tante ci vuole un po'…",
+  "aiCard.saved.lore": {
+    "one": "Ho aggiunto una voce di lore della card.",
+    "other": "Ho aggiunto {count} voci di lore della card."
+  },
+  "aiCard.saved.lore.off": {
+    "one": "Una è disattivata: controllala nella pagina Lore.",
+    "other": "{count} sono disattivate: controllale nella pagina Lore."
+  },
+  "aiCard.saved.lore.failed": "Le voci di lore della card non sono state aggiunte.",
+  "aiCard.saved.retry": "Riprova",
   "creator.tabs.label": "Sezioni della scheda",
   "creator.tab.identity": "Identità",
   "creator.tab.personality": "Personalità",

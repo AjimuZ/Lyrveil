@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideApi } from '../../core/api/providers';
 import { AiCardStart } from './ai-card-start';
 import { AiCardReading } from './ai-card.model';
-import { DraftResult } from './card.model';
+import { DraftOpening, DraftResult } from './card.model';
 import { LookReading } from './look-reading';
 
 const CARD: AiCardReading = {
@@ -27,6 +27,12 @@ const PICTURED: AiCardReading = {
 };
 const LOOK = { people: 'one', fields: ['eyes'], visual: { eyes: 'Occhi verdi.' } } as unknown as LookReading;
 const FILE = new File(['x'], 'Mia (2).png', { type: 'image/png' });
+const OPENING: DraftOpening = {
+  title: 'Il turno di notte',
+  description: 'Mia scrive durante la pausa.',
+  setting: '',
+  opening_message: 'Sei ancora sveglio?',
+};
 
 /** The answer of the model with a character called `first_name`; only a draft from a card has `card_shortened`. */
 function drafted(first_name: string, extra: Partial<DraftResult> = {}): DraftResult {
@@ -179,12 +185,34 @@ describe('AiCardStart (T-CHR-30)', () => {
     expect(start.origin()).toBeNull();
   });
 
+  it('remembers the scenario and the lore of the file that the character was written from', async () => {
+    await pick({ ...CARD, lore_entries: 3 });
+    start.takeDraft(drafted('Mia', { card_shortened: false, opening: OPENING }));
+    // The scenario is kept unless the user says no, the lore only after a yes.
+    expect(start.origin()).toMatchObject({ opening: OPENING, saveOpening: true, loreEntries: 3, addLore: false });
+    start.saveOpening(false);
+    start.addLore(true);
+    expect(start.origin()).toMatchObject({ saveOpening: false, addLore: true });
+
+    // Another file at the question is for the next character.
+    const next = start.read(new File(['y'], 'Luna.json', { type: 'application/json' }));
+    sent().flush({ ...CARD, name: 'Luna', first_name: 'Luna' });
+    await next;
+    expect(start.file()?.name).toBe('Luna.json');
+    expect(start.origin()?.file).toBe(FILE);
+    start.remove();
+    expect(start.origin()?.file).toBe(FILE);
+
+    start.clear();
+    expect(start.origin()).toBeNull();
+  });
+
   it('goes on after a reload with the corrected text, which the same file does not replace', async () => {
     const { picture, ...kept } = PICTURED;
     expect(picture).not.toBeNull();
     start.restore({ ...kept, text: 'Name: Mia\n\nCorretto.', original: CARD.text, usePicture: true }, null);
     expect(start.takeDraft(drafted('Mia', { card_shortened: false }))).toBeNull();
-    expect(start.origin()?.pictureLeft).toBe('gone');
+    expect(start.origin()).toMatchObject({ pictureLeft: 'gone', opening: null, file: null });
 
     await pick(CARD);
     expect(start.card()).toMatchObject({ text: 'Name: Mia\n\nCorretto.', usePicture: false });

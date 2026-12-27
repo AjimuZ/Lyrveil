@@ -62,10 +62,11 @@ still not run.
 - Start a new character from a character card made for another chat application (P32, [ADR
   0119](docs/decisions/0119-a-character-that-starts-from-a-character-card.md)). In **Nuovo personaggio**, **Parti da una
   character card** reads its PNG or JSON file and shows the text, which you can correct. The model writes a new
-  character from it in your language, for you to change and save, and you can say what you want different. The picture
-  of the card can become the portrait, if you tick it and the character keeps the name. A character of a film, a game or
-  an anime becomes a new person with a similar nature. A card about a minor or a real person is refused, and the file is
-  not saved. Written, not yet run.
+  character from it in your language, for you to change and save, and you can say what you want different. It also
+  writes how the chat can begin, which is saved as a scenario unless you say no. The picture and the lore of the card
+  are added if you tick them and the character keeps the name. A character of a film, a game or an anime becomes a new
+  person with a similar nature. A card about a minor or a real person is refused, and the file is not saved. Written,
+  not yet run.
 - A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on
   **Foto proposte dal personaggio** in **Impostazioni**: now and then, when you stop writing and there is something to
   see in what you were speaking of, the chat asks whether you want it. Only a yes draws it: **Sì**, or a message that

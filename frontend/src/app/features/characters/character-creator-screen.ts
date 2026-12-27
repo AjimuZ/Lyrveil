@@ -21,7 +21,9 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { ObIcon } from '../../shared/ui/icon';
+import { AiCardExtras } from './ai-card-extras';
 import { AiCardOutcome } from './ai-card-outcome';
+import { AiCardSaved } from './ai-card-saved';
 import { AiCardStart } from './ai-card-start';
 import { AiCardOrigin } from './ai-card.model';
 import { AvatarTools } from './avatar-tools';
@@ -122,7 +124,8 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
  *
  * The character can start from the card of another application (`AiCardStart`, ADR 0119): the text of the card then takes
  * the place of the description, which can say what the user wants different. The picture of that card is the portrait
- * when the user chose it and the model kept the name. Everything else is as for a description.
+ * when the user chose it and the model kept the name. The scenario that the model wrote and the lore of the card are
+ * saved after the character, if the user wants them (`AiCardExtras`). Everything else is as for a description.
  *
  * The look can come from a picture (`LookFromPicture`, ADR 0116), whose words and tags `withLook` lays over the form.
  * At the opening question the screen keeps them for the card that comes: the model that writes it is told the words, so
@@ -152,6 +155,7 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
   selector: 'lyr-character-creator',
   imports: [
     AiCardOutcome,
+    AiCardSaved,
     FormField,
     FieldShell,
     StyleChoice,
@@ -188,6 +192,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   private readonly portraitPanel = viewChild(PortraitPanel);
   protected readonly portraits = inject(PortraitDraft);
   private readonly aiCard = inject(AiCardStart);
+  private readonly aiCardExtras = inject(AiCardExtras);
 
   /** The character to edit, from the route; absent on `/characters/new`. */
   readonly id = input<string>();
@@ -1106,9 +1111,14 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         this.baseline.set(this.model());
         this.description.set('');
         this.pictureLook.set(null);
+        const origin = this.aiCard.origin();
+        // Before anything else is sent: a page that is left now must not bring back a character that is saved.
         this.aiCard.clear();
         clearDraft();
         await this.portraits.handOver(created);
+        if (origin !== null) {
+          void this.aiCardExtras.keep(created, origin);
+        }
         await this.router.navigate(['/characters', created.id, 'edit']);
       } else {
         const stored = await this.store.update(id, body, this.versionNo(), this.draftJobId());
