@@ -3,6 +3,7 @@ remembers what was written before it came or after it left (T-GRP-17; ADR 0120).
 in-process text runtime."""
 
 import re
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any
 
@@ -24,16 +25,21 @@ from integration.test_memory_invalidation import (
     trust_up,
     values,
 )
+from integration.test_reply_streaming import FakeRuntime, worker_for
 from lyrveil.consistency.state import INITIAL_VALUES
 from lyrveil.domain.conversations import MemberKey
+from lyrveil.domain.errors import ConflictError
 from lyrveil.domain.identifiers import to_utc_text
-from lyrveil.jobs.policy import JobKind
+from lyrveil.events.hub import EventHub
+from lyrveil.jobs.policy import JobKind, JobStatus
 from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.memory.window import ExtractionSettings
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import memory_extraction as extraction_repository
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.services.conversations import ConversationService
+from lyrveil.services.job_control import JobControlService
 from lyrveil.services.memory_extraction import MemoryExtractionService, idle_flush_due, queue_extraction_if_due
 from lyrveil.services.summaries import SummaryService, queue_resummarize
 
@@ -252,9 +258,33 @@ class Changing:
         """Changes the message and returns who weighs it again, with the range that each reads."""
         self.edits += 1
         self.chat.messages.edit(self.ids[seq - 1], f"Riga {seq}, versione corretta {self.edits}.")
+        return self.weighed_again()
+
+    async def write_again(self, seq: int, content: str) -> list[tuple[str, int, int]]:
+        """Does what the user's request of a new version of the message does, to the end, and returns who weighs it
+        again, as `edit`."""
+        self.chat.messages.regenerate(self.ids[seq - 1])
+        runtime = FakeRuntime(lambda _current: content, lambda _prompt: "")
+        _, worker = worker_for(self.engine, runtime, EventHub("boot"), queue=self.chat.queue)
+        finished = await worker.run_once()
+        assert finished is not None
+        assert finished.status is JobStatus.COMPLETED
+        assert self.chat.shown()[-1] == ("Dario", content)
+        return self.weighed_again()
+
+    def weighed_again(self) -> list[tuple[str, int, int]]:
+        """Returns who has a re-evaluation, with the range that each reads. No job is left."""
         jobs = queued(self.engine, self.chat.queue, JobKind.MEMORY_REEVALUATION)
         write(self.engine, _drop_jobs)
         return [(self.chat.names[job.character_id], job.payload["from_seq"], job.payload["to_seq"]) for job in jobs]
+
+    def left_seq(self, member: str) -> int | None:
+        """Returns the number of the last message that a member of the group, now or before, was there for."""
+        chat = read(self.engine, lambda connection: conversation_repository.get(connection, self.id))
+        assert chat is not None
+        found = chat.member(member)
+        assert found is not None
+        return found.left_seq
 
     def due(self) -> list[str]:
         """Returns the names of those that have enough to read while nobody has a job."""
@@ -267,9 +297,11 @@ class Changing:
 
         return write(self.engine, work)
 
-    async def reads(self, member: str, between: tuple[int, int] | None = None) -> tuple[str, list[int]]:
-        """Runs the extraction of the member, or the re-evaluation of a range, and returns its status and the numbers of
-        the messages that the prompt showed. No job is left."""
+    async def reads(
+        self, member: str, between: tuple[int, int] | None = None, found: Sequence[dict[str, Any]] = ()
+    ) -> tuple[str, list[int]]:
+        """Runs the extraction of the member, or the re-evaluation of a range, where the model finds the memories
+        `found`, and returns its status and the numbers of the messages that the prompt showed. No job is left."""
         kind = JobKind.MEMORY_EXTRACTION if between is None else JobKind.MEMORY_REEVALUATION
         payload = {} if between is None else {"from_seq": between[0], "to_seq": between[1]}
         job = write(
@@ -279,7 +311,7 @@ class Changing:
             ),
         )
         asked = len(self.runtime.requests)
-        self.runtime.outputs = [output([])]
+        self.runtime.outputs = [output(list(found))]
         result = await run(self.service, job)
         write(self.engine, _drop_jobs)
         prompts = [request.prompt for request in self.runtime.requests[asked:]]
@@ -349,6 +381,102 @@ async def test_who_left_reads_its_last_messages_however_few(migrated: Engine, un
     # Two more are shown for context.
     assert await group.reads(SECOND) == ("completed", list(range(9 - unread, 11)))
     assert asked_when_quiet() is None
+
+
+@pytest.mark.anyio
+async def test_who_left_never_reads_a_version_written_after_it_left(migrated: Engine) -> None:
+    """The new version has the number of a message that it was there for, so it left before that message. What rested on
+    the words that the chat no longer shows is lost for it as for the others."""
+    group = Changing(migrated)
+    tessa = group.chat.join("Tessa")
+    group.talk(4)
+    kept = memory(kind="narrative_event", content="Scrive la riga quattro.", subject=None, value=None, source_seqs=[4])
+    assert await group.reads(SECOND, found=[kept]) == ("completed", [1, 2, 3, 4])
+    group.read_up_to(4, group.chat.first, tessa)
+    group.leave(SECOND)
+
+    assert await group.write_again(4, "Riga 40.") == [("Dario", 1, 4), ("Tessa", 1, 4)]
+    assert group.left_seq(SECOND) == 3
+    assert values(migrated, "SELECT status, character_id FROM memories") == [("invalidated", SECOND)]
+    # A job that is there anyway reads the rest of what it was there for.
+    assert await group.reads(SECOND) == ("nothing_to_extract", [])
+    assert await group.reads(SECOND, (1, 4)) == ("completed", [1, 2, 3])
+
+    # The version that it had read, shown again, is not given back to it, and the removal stays.
+    older, _ = group.chat.messages.variants(group.ids[3])
+    group.chat.messages.activate_variant(group.ids[3], older.id)
+    assert group.weighed_again() == [("Dario", 1, 4), ("Tessa", 1, 4)]
+    with pytest.raises(ConflictError, match="Ha già fatto parte di questo gruppo"):
+        ConversationService(migrated).add_member(group.id, SECOND)
+
+
+@pytest.mark.anyio
+async def test_who_left_reads_what_is_before_a_version_written_after_it_left(migrated: Engine) -> None:
+    group = Changing(migrated)
+    group.chat.join("Tessa")
+    group.talk(5)
+    group.read_up_to(2, SECOND)
+    group.leave(SECOND)
+    # Nobody sees the last message any more, so the one before it can be written again.
+    group.chat.messages.delete(group.ids[4])
+
+    assert await group.write_again(4, "Riga 40.") == []
+    assert group.left_seq(SECOND) == 3
+    assert await group.reads(SECOND) == ("completed", [1, 2, 3]), "two more, for context"
+    assert await group.reads(SECOND) == ("nothing_to_extract", [])
+
+
+def test_who_was_there_for_a_later_message_keeps_its_place(migrated: Engine) -> None:
+    group = Changing(migrated)
+    group.talk(4)
+    group.leave(SECOND)
+
+    def left_after(seq: int) -> int | None:
+        """Returns where Chiara left once the message is written again."""
+        write(migrated, lambda connection: conversation_repository.leave_before(connection, group.id, seq))
+        return group.left_seq(SECOND)
+
+    assert left_after(5) == 4
+    assert left_after(2) == 4, "the chat still shows two later messages that she was there for"
+    assert left_after(4) == 3
+    assert group.left_seq(group.chat.first) is None
+
+
+def test_a_new_version_stopped_before_its_first_words_changes_nothing_for_who_left(migrated: Engine) -> None:
+    """The chat shows the words that it was there for, so it weighs them again and the removal can be undone."""
+    group = Changing(migrated)
+    group.chat.join("Tessa")
+    group.talk(4)
+    group.read_up_to(4, SECOND)
+    group.leave(SECOND)
+    asked = group.chat.messages.regenerate(group.ids[3])
+    JobControlService(migrated).cancel(asked.job.id)
+
+    assert group.chat.shown()[-1] == ("Dario", "Riga 4.")
+    assert group.left_seq(SECOND) == 4
+    assert group.weighed_again() == [("Chiara", 1, 4)], "the others have not read it yet"
+    ConversationService(migrated).add_member(group.id, SECOND)
+    assert group.left_seq(SECOND) is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("remembers", [False, True])
+async def test_who_was_there_only_for_a_message_written_again(migrated: Engine, remembers: bool) -> None:
+    """It was there for nothing that the chat still shows. It leaves a trace only when it has read something there."""
+    group = Changing(migrated)
+    group.talk(1)
+    tessa = group.chat.join("Tessa")
+    group.talk(1)
+    if remembers:
+        assert await group.reads(tessa) == ("completed", [2])
+    group.leave(tessa)
+    await group.write_again(2, "Riga 20.")
+
+    chat = ConversationService(migrated).get(group.id)
+    past = [(member.first_name, member.joined_seq, member.left_seq) for member in chat.past_members]
+    assert past == ([("Tessa", 1, 1)] if remembers else [])
+    assert await group.reads(tessa) == ("nothing_to_extract", [])
+    assert await group.reads(tessa, (1, 2)) == ("nothing_to_extract", [])
 
 
 @pytest.mark.anyio

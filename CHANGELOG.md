@@ -61,9 +61,10 @@ still not run.
   run.
 - Add a character to a group, or remove one (P33.4, [ADR 0120](docs/decisions/0120-larger-groups.md)). Who comes later
   has read the chat, but remembers only what is written from then on, also when you correct an older message. Who leaves
-  remembers up to its last message and reads nothing more; its messages and its memories stay. You can take a removal
-  back until somebody writes, one that was added by mistake leaves no trace, and the character that the chat started
-  with always stays. For now only the API does it: the app follows. Written, not yet run.
+  remembers up to its last message and reads nothing more, not even a new version of that message; its messages and its
+  memories stay. You can take a removal back until somebody writes, one that was added by mistake leaves no trace, and
+  the character that the chat started with always stays. For now only the API does it: the app follows. Written, not yet
+  run.
 - The text model can write a world, or more entries for one, from a description in your words (P31.7,
   [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello** in **Nuovo mondo**,
   and **Aggiungi voci da una descrizione** in the page of a world. It proposes up to 8 entries with their keywords, and

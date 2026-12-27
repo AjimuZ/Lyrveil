@@ -594,6 +594,17 @@ episode or a change of the state of that one. It is a rule of the code and not o
   to the messages that the member was there for (`Member.present_between`). The run cuts it a second time, because a job
   can be older than the last change of who is in the group. So a message from before a member came stays out also when
   it is edited months later, although the member's cursor is past it.
+- **A version written after a member left.** A message is known by its number, and a new version keeps it. So whoever
+  has left is moved to before the message (`leave_before`), in the transaction that stores the first words of the new
+  version, before anybody can read them. Then:
+  - What rested on the old version alone is invalidated for the member too, as for the others, when the new one is asked
+    for. The member does not weigh the message again, neither then nor when the user chooses the old version afterwards.
+  - The summaries that cover the message are written again, and name who was there for the others.
+  - Its cursor can stay past its last message: nothing is read twice, and nothing after it.
+  - A version that is stopped or fails before its first words leaves the member where it was. When the chat shows the
+    old words again, the member weighs them again.
+  - A message edited by the user is not a new version in this sense: it corrects what was said when the member was
+    there, so that one weighs it again.
 - **Names.** The prompt of a window, and that of a summary, name the characters that were there for its messages, not
   those of today.
 - **Invalidation.** It reaches the memories, the episodes and the state of a member that left, as those of the others.

@@ -299,10 +299,27 @@ def remove_member(connection: Connection, conversation_id: str, character_id: st
     _forget_who_was_never_there(connection, conversation_id)
 
 
+def leave_before(connection: Connection, conversation_id: str, seq: int) -> None:
+    """Moves whoever has left the conversation after the message number `seq` to before it, because that message is
+    being written now: a new version, or a reply sent again, has the number of a time when they were still there
+    (ADR 0120). A character that was also there for a later message, which the chat still shows, keeps its place."""
+    connection.execute(
+        text(
+            "UPDATE conversation_members SET left_seq = :seq - 1 WHERE conversation_id = :id AND left_seq >= :seq "
+            "AND joined_seq < :seq AND NOT EXISTS (SELECT 1 FROM messages AS m WHERE m.conversation_id = :id "
+            "AND m.seq > :seq AND m.seq <= conversation_members.left_seq AND m.deleted_at IS NULL "
+            "AND m.status NOT IN ('queued', 'streaming', 'failed'))"
+        ),
+        {"id": conversation_id, "seq": seq},
+    )
+    _forget_who_was_never_there(connection, conversation_id)
+
+
 def _forget_who_was_never_there(connection: Connection, conversation_id: str) -> None:
     """Deletes the rows of the characters that left the conversation without having been there for any message, so that
     one added by mistake is in nothing: no prompt names it, and the conversation does not go when it is deleted for
-    good. A row stays while something of the character is in the conversation, such as a memory that the user wrote."""
+    good. A row stays while something of the character is in the conversation: a message, also one that the chat no
+    longer shows, or what it read or remembers there, such as a memory that the user wrote for it."""
     owned = " ".join(
         f"AND NOT EXISTS (SELECT 1 FROM {table} AS own WHERE own.conversation_id = :id "
         "AND own.character_id = conversation_members.character_id)"

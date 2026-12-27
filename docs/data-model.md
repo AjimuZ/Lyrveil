@@ -230,13 +230,13 @@ The characters of a chat and those that left it, one row each, one-to-one chats 
 | `position` | INTEGER | From 0, unique in the chat. 0 is `conversations.character_id`. Nobody else takes the place of one that left. How many characters a group can have is a rule of the application, `MAX_MEMBERS` |
 | `last_extracted_seq` | INTEGER | Up to which message extraction has read the chat for this member. Default 0; the same as `joined_seq` when the member comes later |
 | `joined_seq` | INTEGER | Number of the last message written before the member came. 0, the default, for one that is there from the start |
-| `left_seq` | INTEGER | Number of the last message written before the member left, not below `joined_seq`. NULL while it is in the chat |
+| `left_seq` | INTEGER | Number of the last message written before the member left, not below `joined_seq`. NULL while it is in the chat. It goes back when that message is written again (`leave_before`) |
 
 Index: `(character_id)`. The trigger `conversations_first_member` writes the row at position 0 with the chat, so no chat
 is ever without it. The row of a member that left stays while the chat exists, because its messages and its memories are
 still its own. It is a member again only while nothing was written since it left, and `left_seq` is then NULL again. One
-that left without having been there for any message has no row, unless the user wrote a memory for it in that chat: a
-character added by mistake is tied to nothing, and it can come at any time.
+that left without having been there for any message has no row, unless something of it is in the chat, such as a memory
+that the user wrote for it: a character added by mistake is tied to nothing, and it can come at any time.
 Whoever asks who is in a chat reads the rows without `left_seq`; the deletion of a character counts and deletes the
 groups that it left too, because its messages are in them.
 

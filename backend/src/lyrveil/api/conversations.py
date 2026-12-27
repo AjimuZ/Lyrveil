@@ -47,7 +47,7 @@ class MemberOut(BaseModel):
     name, and `avatar_url` the thumbnail route of its primary avatar, null while it has none. `place` counts from 0 and
     stays its own: nobody else takes it. It came after the message number `joined_seq`, 0 for one that is there from the
     start, and left after `left_seq`, null while it is in the chat (ADR 0120). With the same two numbers it was there
-    for no message, and only a memory that the user wrote for it keeps it among those that left."""
+    for no message that the chat shows, and only what it remembers of the chat keeps it among those that left."""
 
     character_id: str
     first_name: str

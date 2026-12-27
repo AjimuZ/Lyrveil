@@ -1218,9 +1218,10 @@ class ChatInferenceService:
 
     def _open_text(self, reply: _Reply, text: str) -> int | None:
         """Stores `text`, the first of a generation, before it is shown: from now on a message gets a reply of its own.
-        When one joined the reply since its prompt was read, stores nothing and returns the reply's new number; returns
-        None otherwise. One write transaction, so a send comes wholly before it or after it. Blocks: run it in a
-        thread."""
+        Whoever has left the group was not there for these words, also when the reply had its number before
+        (conversation_repository.leave_before). When a message joined the reply since its prompt was read, stores
+        nothing and returns the reply's new number; returns None otherwise. One write transaction, so a send comes
+        wholly before it or after it. Blocks: run it in a thread."""
 
         def work(connection: Connection) -> int | None:
             message = repository.get_message(connection, reply.message_id)
@@ -1228,6 +1229,7 @@ class ChatInferenceService:
             if message.seq != reply.seq:
                 return message.seq
             _store(connection, reply, text, MessageStatus.STREAMING, VariantStatus.STREAMING)
+            conversation_repository.leave_before(connection, reply.conversation_id, reply.seq)
             return None
 
         return write(self._engine, work)

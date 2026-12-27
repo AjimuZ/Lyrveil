@@ -704,10 +704,12 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   | `422 VALIDATION_ERROR` | Six characters are there already, or the first name is that of somebody there, of one that left or of the user's persona, whatever the case and the accents; a body without `character_id` | |
 
   - A character that left comes back only while nobody has written since: `POST` then undoes the removal, and its
-    `place` and its two numbers are those of before. Later it is `409` for good.
+    `place` and its two numbers are those of before. Later it is `409` for good. A new version of the last message
+    counts as something written.
   - A character that is removed before anybody has written since it came leaves no trace: `past_members` does not have
     it, its first name is free, its deletion does not touch the chat, and `POST` adds it again at any time as a new one.
-    Only a memory that the user wrote for it in that chat keeps it in `past_members`, with the same two numbers.
+    Only what it remembers of that chat, such as a memory that the user wrote for it, keeps it in `past_members`, with
+    the same two numbers.
   - **A message still to come** is any message of the chat that is `queued` or `streaming`: a reply, a photo, a new
     version, or a voice note without its transcript. A client that has the newest messages knows it without asking.
   - **Who came and who left.** `members` and `past_members` hold all of them, and `joined_seq` and `left_seq` say where:
@@ -715,6 +717,10 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
     can be missing between two messages, so its line goes before the first message with a larger number, or at the end.
     There is no line for a `joined_seq` of 0, and none when the two numbers are the same, because nobody wrote in
     between. No time is kept: the day is that of the messages around the line.
+  - `left_seq` can become smaller. When the last message gets a new version after somebody left, that one was not there
+    for the new words: once their first part is stored it left before that message, and its line goes there. No event
+    tells it, so the next read of the chat does. When nothing that the chat shows was written while it was there, it is
+    no longer in `past_members`, as above.
   - In a chat with `shares_memory` a new character brings what it remembers of its other chats that share their memories
     with the same persona, and those read what it learns here ([Shared memory](memory-engine.md#shared-memory)). The app
     says so before it adds one.
