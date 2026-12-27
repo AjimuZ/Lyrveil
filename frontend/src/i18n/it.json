@@ -48,6 +48,7 @@
   "error.contentPolicyBlocked": "Questo contenuto non è consentito.",
   "error.realPersonRefused": "Qui si chiede la somiglianza con una persona reale o famosa. Lyrveil disegna solo persone inventate: togli il nome dall'aspetto, dai tag o dalla richiesta e descrivi i tratti.",
   "error.importInvalid": "Il file del personaggio non è valido o ha una versione non supportata.",
+  "error.characterCard": "Questa è una character card di un'altra app: serve per scrivere un personaggio nuovo.",
   "error.promptSyntaxRefused": "Il prompt contiene «embedding:» o un peso fuori dall'intervallo da 0,5 a 1,5.",
   "error.forbiddenOrigin": "Richiesta rifiutata: l'indirizzo di origine non è consentito.",
   "error.orchestratorUnavailable": "Il gestore delle risorse AI non risponde.",
@@ -887,10 +888,10 @@
   "aiCard.picture.refused": "L'immagine della card non si può usare per un personaggio.",
   "aiCard.picture.unusable": "La card ha un'immagine che non può diventare un ritratto: è troppo grande, danneggiata o di un altro formato.",
   "aiCard.lore": {
-    "one": "La card ha anche una voce di lore. Quando il personaggio è scritto, puoi scegliere se aggiungerla.",
-    "other": "La card ha anche {count} voci di lore. Quando il personaggio è scritto, puoi scegliere se aggiungerle."
+    "one": "La card ha anche una voce di lore: potrai aggiungerla quando il personaggio è scritto.",
+    "other": "La card ha anche {count} voci di lore: potrai aggiungerle quando il personaggio è scritto."
   },
-  "aiCard.fileGone": "Il testo della card c'è ancora, ma il suo file no, perché la pagina è stata ricaricata. Per l'immagine o le voci di lore scegli di nuovo la card: il testo resta come l'hai corretto.",
+  "aiCard.fileGone": "La pagina è stata ricaricata: della card resta solo il testo. Per l'immagine o le voci di lore sceglila di nuovo: il testo resta come l'hai corretto.",
   "aiCard.done.shortened": "La card era lunga e il modello ne ha letto solo la prima parte. Controlla che non manchi niente.",
   "aiCard.done.otherName": "Il personaggio non ha lo stesso nome della card ({name}).",
   "aiCard.done.otherName.picture": "L'immagine della card mostrerebbe qualcun altro, quindi disegno un ritratto.",

@@ -125,7 +125,8 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
  * The character can start from the card of another application (`AiCardStart`, ADR 0119): the text of the card then takes
  * the place of the description, which can say what the user wants different. The picture of that card is the portrait
  * when the user chose it and the model kept the name. The scenario that the model wrote and the lore of the card are
- * saved after the character, if the user wants them (`AiCardExtras`). Everything else is as for a description.
+ * saved after the character, if the user wants them (`AiCardExtras`). Everything else is as for a description. A card
+ * that was given to **Importa un personaggio** starts here too, also when the screen is open already.
  *
  * The look can come from a picture (`LookFromPicture`, ADR 0116), whose words and tags `withLook` lays over the form.
  * At the opening question the screen keeps them for the card that comes: the model that writes it is told the words, so
@@ -405,6 +406,13 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
           void this.reopen(id);
         }
       });
+    });
+    // External sync: a card of another application was given to the import. On `/characters/new` the router has nowhere to
+    // go, so the screen that is there takes it.
+    effect(() => {
+      if (this.store.offeredAiCard() !== null && this.phase() === 'ready' && this.id() === undefined) {
+        untracked(() => void this.startFromOffered());
+      }
     });
     this.destroyRef.onDestroy(() => {
       this.stopAssist();
@@ -725,6 +733,19 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected startOver(): void {
     this.opening.set(true);
     this.focusAfterRender(() => this.question()?.focusField());
+  }
+
+  /** Goes to the opening question with the card of another application that the import was given. */
+  private async startFromOffered(): Promise<void> {
+    const file = this.store.takeOfferedAiCard();
+    if (file === null) {
+      return;
+    }
+    this.cancelAssist();
+    this.startOver();
+    if (await this.aiCard.read(file)) {
+      this.question()?.focusCard();
+    }
   }
 
   private focusAfterRender(focus: () => void): void {

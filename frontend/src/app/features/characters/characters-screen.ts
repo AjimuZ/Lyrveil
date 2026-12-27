@@ -58,7 +58,8 @@ export function matchesCharacter(character: Character, query: string, ageText: s
  * an archived character has no **Chatta**, as on its profile. The search filters the loaded cards by name, age and job,
  * ignoring case and accents, and announces the number of matches; Esc clears it. **Nuovo personaggio** opens the
  * Creator and **Importa un personaggio** sends the picked `.lyrveil-character.json` file or `.lyrveil.png` picture to
- * the same import as the Creator's (`importCharacterFile`), which opens the new character in the Creator.
+ * the same import as the Creator's (`importCharacterFile`), which opens the new character in the Creator, or the Creator
+ * alone when the file is the character card of another application.
  * While there is no active character, **Aggiungi i personaggi dimostrativi** adds the three of `POST /characters/demo`.
  * On phones the header is the sticky app bar with an icon button for the import, and a floating button with the same
  * name replaces **Nuovo personaggio**, so exactly one of each is shown.
@@ -244,7 +245,7 @@ export class CharactersScreen implements OnInit, OnDestroy {
     }
   }
 
-  /** Imports the picked file and opens the new character; a refusal stays on screen with its reason. */
+  /** Imports the picked file and opens the Creator; a refusal stays on screen with its reason. */
   protected async picked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0) ?? null;
@@ -255,8 +256,7 @@ export class CharactersScreen implements OnInit, OnDestroy {
     this.importing.set(true);
     this.importError.set(null);
     try {
-      const commands = await importCharacterFile(this.store, file);
-      await this.router.navigate([...commands]);
+      await importCharacterFile(this.store, this.router, file);
     } catch (failure) {
       this.importError.set(toApiError(failure));
     } finally {

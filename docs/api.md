@@ -43,6 +43,7 @@ Errors use `application/problem+json`:
 | `CONTENT_POLICY_BLOCKED` | 422 | A safeguard refused the data ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)). |
 | `REAL_PERSON_REFUSED` | 422 | Since P26.6: a card, a draft description or an image request asks for the likeness of a real person ([Real people](security.md#real-people)). The browser shows its own text for this code, in the language of the interface. |
 | `IMPORT_INVALID` | 422 | Character file invalid or of an unsupported version. |
+| `CHARACTER_CARD` | 422 | The file given to `POST /characters/import` is a [card of another application](#a-card-of-another-application) (P32.3). The browser opens the Creator with it. |
 | `PROMPT_SYNTAX_REFUSED` | 422 | An edited image prompt holds `embedding:` or a weight outside 0.5 to 1.5 ([Image generation](image-generation.md#sanitizer)). |
 | `FORBIDDEN_ORIGIN` | 403 | Host or Origin not allowed. |
 | `ORCHESTRATOR_UNAVAILABLE` | 503 | The control API does not answer. For a model download, also when Docker does not answer it. |
@@ -208,8 +209,9 @@ after the import and answered as `avatar_job`, the job of `POST /characters/{id}
 purpose; it is null when the file brought an avatar or the queue is full, which never refuses the import ([ADR
 0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)). `GET .../format-schema` answers the JSON
 Schema (draft 2020-12). A refused file answers `422 IMPORT_INVALID` with an Italian `detail` and writes nothing;
-since P03.6a a card text that describes a minor answers `422 CONTENT_POLICY_BLOCKED` instead. The routes are not in
-`backend/openapi.json` yet, like the other character routes.
+since P03.6a a card text that describes a minor answers `422 CONTENT_POLICY_BLOCKED` instead. Since P32.3 a Character
+Card of another application, as JSON or in a PNG, answers `422 CHARACTER_CARD`; it is not judged there. The routes are
+not in `backend/openapi.json` yet, like the other character routes.
 
 Since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) (P20.1) both routes also handle the
 [character picture](character-system.md#the-character-picture):

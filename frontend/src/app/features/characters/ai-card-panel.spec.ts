@@ -212,7 +212,7 @@ describe('AiCardPanel (T-CHR-30)', () => {
 
   it('says how much lore the card has, which is offered with the character', async () => {
     await show({ ...CARD, lore_entries: 12 });
-    expect(said()).toContain('La card ha anche 12 voci di lore. Quando il personaggio è scritto, puoi scegliere');
+    expect(said()).toContain('La card ha anche 12 voci di lore: potrai aggiungerle quando il personaggio è scritto.');
     await show(CARD);
     expect(said()).not.toContain('voci di lore');
   });
@@ -223,7 +223,7 @@ describe('AiCardPanel (T-CHR-30)', () => {
     start.restore({ ...kept, original: CARD.text, usePicture: true }, null);
     await settle();
     expect(find<HTMLTextAreaElement>('textarea').value).toBe(CARD.text);
-    const gone = "Il testo della card c'è ancora, ma il suo file no";
+    const gone = 'della card resta solo il testo';
     expect(said()).toContain(gone);
     expect(button('Scegli di nuovo la card')).toBeDefined();
 

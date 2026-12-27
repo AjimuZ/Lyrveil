@@ -51,6 +51,7 @@ const EXAMPLES: readonly { readonly label: TextKey; readonly text: TextKey }[] =
 export class DescribeCharacter {
   private readonly translator = inject(Translator);
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
+  private readonly aiCardPanel = viewChild.required(AiCardPanel);
   protected readonly aiCard = inject(AiCardStart);
 
   readonly description = model.required<string>();
@@ -92,6 +93,11 @@ export class DescribeCharacter {
   /** Moves the focus to the description. */
   focusField(): void {
     this.field().nativeElement.focus();
+  }
+
+  /** Moves the focus to the card of another application that has just been read. */
+  focusCard(): void {
+    this.aiCardPanel().focusCard();
   }
 
   protected write(event: Event): void {

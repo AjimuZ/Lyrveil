@@ -270,6 +270,7 @@ async def domain_error_handler(_request: Request, error: Exception) -> JSONRespo
         "PAYLOAD_TOO_LARGE": "Contenuto troppo grande",
         "UNSUPPORTED_MEDIA": "Formato non supportato",
         "IMPORT_INVALID": "File del personaggio non valido",
+        "CHARACTER_CARD": "Character card di un'altra app",
         "CONTENT_POLICY_BLOCKED": "Contenuto non consentito",
         "REAL_PERSON_REFUSED": "Somiglianza non consentita",
         "LOOK_PICTURE_REFUSED": "Immagine non utilizzabile",

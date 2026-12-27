@@ -19,7 +19,8 @@ import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
  * The WAI-ARIA menu of the phone app bar (ADR 0057; the prototype's menu of the chat list): **Nuovo personaggio** opens
  * the Creator, **Importa un personaggio** opens the file picker and sends the file to the same import as the
  * Creator's (`importCharacterFile`: a `.lyrveil-character.json` file or a `.lyrveil.png` picture creates the character
- * and opens it), and **Impostazioni** opens the settings hub. The menu is a native `popover` placed under its button;
+ * and opens it, and the character card of another application opens the Creator with it), and **Impostazioni** opens the
+ * settings hub. The menu is a native `popover` placed under its button;
  * opening it focuses the first item, the arrows, Home and End move between the items, Esc and a press outside close it
  * (and Esc then belongs to the menu, see `hasOpenPopover`), and Tab closes it. The import code loads on first use, so it
  * stays out of the initial bundle. A refused import shows the server's reason under the app bar until it is closed.
@@ -86,7 +87,7 @@ export class AppMenu {
     this.file().nativeElement.click();
   }
 
-  /** Imports the picked file and opens the new character; a refusal stays on screen with its reason. */
+  /** Imports the picked file and opens the Creator; a refusal stays on screen with its reason. */
   protected async picked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0) ?? null;
@@ -101,8 +102,7 @@ export class AppMenu {
         import('../../features/characters/character-import'),
         import('../../features/characters/characters-store'),
       ]);
-      const commands = await importCharacterFile(this.injector.get(CharactersStore), file);
-      await this.router.navigate([...commands]);
+      await importCharacterFile(this.injector.get(CharactersStore), this.router, file);
     } catch (failure) {
       this.error.set(toApiError(failure));
     } finally {

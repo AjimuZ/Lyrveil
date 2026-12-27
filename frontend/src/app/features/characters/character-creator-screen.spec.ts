@@ -1431,6 +1431,48 @@ describe('CharacterCreatorScreen', () => {
     }
   });
 
+  it('starts from the card that the import was given, with the form still behind (T-CHR-30)', async () => {
+    const store = TestBed.inject(CharactersStore);
+    // The screen is open on its form, where the router has nowhere to go.
+    await type('#creator-first-name', 'Alba');
+    store.offerAiCard(new File(['x'], 'dario.png', { type: 'image/png' }));
+    await settle();
+    expect(store.offeredAiCard()).toBeNull();
+    const read = backend.expectOne('/api/v1/characters/ai-card');
+    expect(root.querySelector('[data-testid="ai-card-state"]')?.textContent).toBe('Leggo la card…');
+    read.flush({ ...AI_CARD, picture_state: 'none', picture: null });
+    await arrive();
+    const title = root.querySelector('#ai-card-title');
+    expect(title?.textContent).toBe('Card di Dario Venturi');
+    expect(document.activeElement).toBe(title);
+
+    press('Torna alla scheda');
+    await settle();
+    expect(input('#creator-first-name').value).toBe('Alba');
+  });
+
+  it('stops the card that is being written for the one that the import was given (T-CHR-30)', async () => {
+    await openNew();
+    await describeWith('Un barista di 34 anni, calmo.', 'j1');
+    TestBed.inject(CharactersStore).offerAiCard(new File(['x'], 'dario.png', { type: 'image/png' }));
+    await settle();
+    backend.expectOne('/api/v1/jobs/j1/cancel').flush({ id: 'j1', status: 'cancelled' });
+    backend.expectOne('/api/v1/characters/ai-card').flush({ ...AI_CARD, picture_state: 'none', picture: null });
+    await arrive();
+    expect(button('Crea personaggio').disabled).toBe(false);
+  });
+
+  it('leaves the card that the import was given to the page of a new character (T-CHR-30)', async () => {
+    await openCharacter(stored('c1', 'Dario'));
+    TestBed.inject(CharactersStore).offerAiCard(new File(['x'], 'dario.png', { type: 'image/png' }));
+    await settle();
+    backend.expectNone('/api/v1/characters/ai-card');
+    await openNew();
+    backend.expectOne('/api/v1/characters/ai-card').flush({ ...AI_CARD, picture_state: 'none', picture: null });
+    await arrive();
+    expect(root.querySelector('#ai-card-title')?.textContent).toBe('Card di Dario Venturi');
+  });
+
   it('reads the card of another application kept in a draft, and none from a value that is not one (T-CHR-30)', () => {
     const { picture, ...reading } = AI_CARD;
     expect(picture).not.toBeNull();

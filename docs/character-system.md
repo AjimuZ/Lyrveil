@@ -620,6 +620,9 @@ uses the same code.
   personaggio di Lyrveil.") or with two, and a chunk that does not inflate or inflates past 64 MB are
   `422 IMPORT_INVALID`.
 
+A file that cannot be taken apart as either container, and is a readable Character Card, answers `422 CHARACTER_CARD`:
+the browser opens the Creator with it ([below](#a-card-of-another-application)).
+
 `POST /characters/import` takes either container and tells them apart by the PNG signature
 ([API](api.md#characters)). For a picture:
 
@@ -641,8 +644,9 @@ listed oldest first, with their bytes when `include_assets` is true. A character
 [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md), phase P32. A Character Card V1, V2 or V3 of
 SillyTavern and similar applications is no import: it is the text that a new character is written from. So far the file
 is read and judged (P32.1), the text model writes a character from it (P32.2), the
-[Creator](frontend.md#3-character-creator) starts from it (P32.3) and, after the save, adds the scenario and the lore
-that the user wants (P32.4). In the code such a card is `ai_card`, because `card` is Lyrveil's own.
+[Creator](frontend.md#3-character-creator) starts from it, also when it was given to **Importa un personaggio** (P32.3),
+and, after the save, adds the scenario and the lore that the user wants (P32.4). In the code such a card is `ai_card`,
+because `card` is Lyrveil's own.
 
 - **Files** (`lyrveil.media.ai_card_file`). A JSON file, or a PNG with the card in a text chunk `ccv3` or `chara`, the
   first before the second; a broken chunk does not spoil a good one. No address in a card is opened, and a `.charx` file

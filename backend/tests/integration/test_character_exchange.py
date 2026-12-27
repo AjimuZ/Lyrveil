@@ -1,6 +1,7 @@
 """T-CHR-05, T-CHR-06, T-CHR-14 and T-CHR-16 (round trip), and T-CHR-02 at import: the exchange file of a character,
 its export with the assets and their hashes, the import that always creates a new character and queues the drawing of an
-avatar when the file brings none (ADR 0066), and the refusals, through the API on a real database."""
+avatar when the file brings none (ADR 0066), and the refusals, through the API on a real database. For T-CHR-30, the
+card of another application, which is no import (ADR 0119)."""
 
 import base64
 import copy
@@ -25,6 +26,8 @@ from lyrveil.media.store import MediaStore
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.services.character_exchange import CharacterExchangeService
 from lyrveil.settings import Settings
+from unit.test_ai_card import FIELDS, as_chunk, as_json, v2, v3
+from unit.test_character_picture import with_chunks
 
 CHARACTERS = "/api/v1/characters"
 
@@ -308,6 +311,18 @@ def test_another_format_or_text_that_is_not_json_is_refused(client: TestClient) 
     refused(client, b"not json", "Il file non è un JSON valido.")
     refused(client, b"[1, 2]", "Il file non è un personaggio di Lyrveil.")
     refused(client, {**document, "format_version": "1"}, "La versione del formato non è valida.")
+
+
+@pytest.mark.parametrize("raw", [FIELDS, v2(), v3()], ids=["v1", "v2", "v3"])
+def test_the_card_of_another_application_has_a_code_of_its_own(
+    client: TestClient, engine: Engine, raw: dict[str, Any]
+) -> None:
+    for data in (as_json(raw), with_chunks(picture("PNG", (1, 2, 3)), as_chunk(raw))):
+        response = import_document(client, data)
+        assert (response.status_code, response.json()["code"]) == (422, "CHARACTER_CARD"), response.text
+        assert "in «Nuovo personaggio»" in response.json()["detail"]
+    assert character_count(client) == 0
+    assert queued_jobs(engine) == []
 
 
 def test_unknown_fields_are_refused_in_the_file_and_in_the_card(client: TestClient) -> None:

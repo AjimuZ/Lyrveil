@@ -64,6 +64,13 @@ describe('toApiError', () => {
     }
   });
 
+  it('knows the character card of another application among the files that are no import (T-CHR-30)', async () => {
+    const error = toApiError(problem(422, { code: 'CHARACTER_CARD', detail: 'Un testo del server.' }));
+    expect([error.code, error.detail]).toEqual(['CHARACTER_CARD', null]);
+    await translator.use('en');
+    expect(translator.t(error.textKey)).toContain('This is a character card of another app');
+  });
+
   it('keeps the code of the body over the status', () => {
     const error = toApiError(problem(503, { code: 'ORCHESTRATOR_UNAVAILABLE', detail: 'x' }));
     expect(error.code).toBe('ORCHESTRATOR_UNAVAILABLE');

@@ -272,7 +272,8 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
 - **App menu** (`lyr-app-menu`, phones, chat list): **Altre azioni** opens a menu with **Nuovo personaggio** (the
   Creator), **Importa un personaggio** (the file picker; a `.lyrveil-character.json` file or a `.lyrveil.png`
   character picture goes through `features/characters/character-import.ts` to `POST /characters/import`, the new
-  character opens in the Creator, and a refusal shows the server's reason under the app bar) and **Impostazioni**.
+  character opens in the Creator, as a card of another application does, and a refusal shows the server's reason under
+  the app bar) and **Impostazioni**.
   The menu is a native popover with the WAI-ARIA menu keys; the import code loads on first use.
 - **Bell:** one `lyr-notification-center`, in the sidebar's brand row, the rail, or the phone app bar of the chat list.
   On the other phone screens the bell is not shown, but its toasts still are. In the rail (640 to 1279 px) its list
@@ -863,10 +864,11 @@ main navigation opens it.
   or "Nessun personaggio corrisponde alla ricerca.". Esc clears a search that holds text.
 - **Nuovo personaggio** opens the Creator. **Importa un personaggio** opens the file picker and sends the file to
   `importCharacterFile` (`character-import.ts`), as the Creator and the phone menu do: a `.lyrveil-character.json` file
-  or a `.lyrveil.png` character picture creates the character and opens it in the Creator. While it runs a status line
-  says so; a refusal stays on screen with the server's reason until **Chiudi**. On phones the header is the sticky app
-  bar with an icon button **Importa un personaggio**, and a floating **Nuovo personaggio** replaces the labelled link,
-  so exactly one of each shows; the cards' **Chatta** is 44 px tall.
+  or a `.lyrveil.png` character picture creates the character and opens it in the Creator, and a card of another
+  application opens the Creator with it. While it runs a status line says so; a refusal stays on screen with the
+  server's reason until **Chiudi**. On phones the header is the sticky app bar with an icon button **Importa un
+  personaggio**, and a floating **Nuovo personaggio** replaces the labelled link, so exactly one of each shows; the
+  cards' **Chatta** is 44 px tall.
 - **States.** `ob-skeleton` while the list loads; a failed read with **Riprova**; `ob-empty-state` for no character
   (with **Nuovo personaggio**), no archived character, and a search that matches nothing.
 - **Demo characters (P22.8).** Under the empty **Attivi** list a sentence says that Lyrveil has three invented
@@ -1067,6 +1069,11 @@ reduced to Lyrveil's own format on 2026-12-17 by
   which tells the two apart by the PNG signature, so a renamed picture still imports. The new character opens in the
   Creator at once, at `/characters/<id>/edit`. A refusal shows the server's Italian `detail`, or the catalog text of
   its code.
+- **The character card of another application** given there (`422 CHARACTER_CARD`, P32.3) leads to `/characters/new`.
+  `CharactersStore` holds the file (`offerAiCard`) until the Creator takes it, reads it at the opening question and
+  puts the focus on it. The Creator watches for it, because from `/characters/new` to itself the router does nothing: a
+  card that was being written stops, and the form stays behind the question. When the user stays on another page with
+  unsaved changes, the file is forgotten.
 - **Reload on a new id.** Angular reuses the Creator between `/characters/a/edit` and `/characters/b/edit`, and an
   import from an edit screen lands on that pattern, so the Creator loads again whenever its `id` route input changes.
 - **Esporta come immagine** (when a character is stored) saves the character picture, the PNG of the primary avatar

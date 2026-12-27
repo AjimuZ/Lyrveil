@@ -19,6 +19,7 @@ from lyrveil.media.character_picture import read_picture, write_picture
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.settings import Settings
+from unit.test_character_picture import itxt, with_chunks
 
 
 @pytest.fixture
@@ -122,3 +123,5 @@ def test_a_picture_with_a_minor_or_without_a_character_is_refused(client: TestCl
     assert refused.status_code == 422
     assert "non contiene un personaggio" in refused.json()["detail"]
     assert import_png(client, plain[:30]).status_code == 422
+    broken = import_png(client, with_chunks(plain, itxt(b"{")))
+    assert (broken.json()["code"], broken.json()["detail"]) == ("IMPORT_INVALID", "Il file non è un JSON valido.")

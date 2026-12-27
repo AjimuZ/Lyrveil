@@ -71,6 +71,7 @@ export class CharactersStore {
   private readonly tagsJobs = new Map<string, string>();
   /** The characters saved without the picture chosen for them, until the edit screen says so. */
   private readonly missingPictures = new Set<string>();
+  private readonly offeredState = signal<File | null>(null);
 
   /** The id of the character the Creator just created, until the edit screen shows its notice. */
   readonly justCreated = this.createdState.asReadonly();
@@ -237,6 +238,21 @@ export class CharactersStore {
     const body = new FormData();
     body.append('file', file, 'card');
     return firstValueFrom(this.api.post<AiCardReading>('/characters/ai-card', body));
+  }
+
+  /** A card of another application that waits for the Creator of a new character to start from it. */
+  readonly offeredAiCard = this.offeredState.asReadonly();
+
+  /** Leaves `file`, the card of another application, for the Creator of a new character. */
+  offerAiCard(file: File): void {
+    this.offeredState.set(file);
+  }
+
+  /** Returns the card that was left for the Creator, and forgets it. */
+  takeOfferedAiCard(): File | null {
+    const file = this.offeredState();
+    this.offeredState.set(null);
+    return file;
   }
 
   /** Remembers that character `id` was saved without the picture chosen for it. */

@@ -11,10 +11,11 @@ import { CharactersStore } from './characters-store';
 
 /**
  * **Importa un personaggio** takes a `.lyrveil-character.json` file or a `.lyrveil.png` character picture, creates the
- * character at once and opens it in the Creator. With `characterId` two exports follow: **Esporta come immagine**, the
- * character picture (the PNG of the primary avatar with the character inside), and **Esporta come file JSON**, the
- * character with all its images. A refusal shows the server's Italian reason, such as the 409 of a picture for a
- * character with no primary avatar.
+ * character at once and opens it in the Creator. The character card of another application opens the Creator too, for a
+ * new character (`importCharacterFile`). With `characterId` two exports follow: **Esporta come immagine**, the character
+ * picture (the PNG of the primary avatar with the character inside), and **Esporta come file JSON**, the character with
+ * all its images. A refusal shows the server's Italian reason, such as the 409 of a picture for a character with no
+ * primary avatar.
  */
 @Component({
   selector: 'lyr-card-actions',
@@ -41,7 +42,7 @@ export class CardActions {
     });
   }
 
-  /** Imports the picked file as a new character and opens it. */
+  /** Imports the picked file as a new character and opens it, or opens the Creator with the card of another application. */
   protected async pick(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0) ?? null;
@@ -49,9 +50,7 @@ export class CardActions {
     if (file === null) {
       return;
     }
-    await this.run(async () => {
-      await this.router.navigate([...(await importCharacterFile(this.store, file))]);
-    });
+    await this.run(() => importCharacterFile(this.store, this.router, file));
   }
 
   /** **Esporta come immagine**: saves the character picture. */

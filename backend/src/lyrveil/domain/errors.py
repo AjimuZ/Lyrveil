@@ -76,6 +76,15 @@ class ImportInvalidError(DomainError):
     status = 422
 
 
+class CharacterCardError(DomainError):
+    """The file given to the import is the Character Card of another application (422 `CHARACTER_CARD`, ADR 0119). It
+    can start a new character, and the browser goes there with it. Deliberately not an ImportInvalidError, which some
+    callers turn into an error of their own: this file is fine, in another place."""
+
+    code = "CHARACTER_CARD"
+    status = 422
+
+
 class PayloadTooLargeError(DomainError):
     """A message or an upload is over its size limit, in bytes or in pixels (413 `PAYLOAD_TOO_LARGE`)."""
 

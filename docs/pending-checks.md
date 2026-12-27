@@ -663,7 +663,8 @@ twice, and with both your usual model and Rocinante X where the line says **both
   ([P32.1](roadmap.md#p32-a-character-that-starts-from-a-character-card), [T-CHR-27](testing.md#character-creator)).
 - [ ] **A card through the phone.** Choose the PNG of a card from **Files**, then the same one saved in the gallery and
   chosen there. The first is read. If the gallery took the card out, the page says so and what to do. The panel, the
-  text to correct and the tick of the picture are easy to use with a thumb
+  text to correct and the tick of the picture are easy to use with a thumb. **Importa un personaggio** in **Altre
+  azioni** opens the same panel with the file
   ([P32.3](roadmap.md#p32-a-character-that-starts-from-a-character-card)).
 - [ ] **The picture of a card.** Download the model of **Lettura delle immagini** first. The picture of a card is
   offered after a few seconds: tick it, press **Crea personaggio**, and after the save it is the avatar. Without that

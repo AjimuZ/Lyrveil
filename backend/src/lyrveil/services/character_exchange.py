@@ -25,6 +25,7 @@ from lyrveil.domain.assets import StoredAsset
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.characters import CharacterSummary
 from lyrveil.domain.errors import (
+    CharacterCardError,
     ConflictError,
     ImportInvalidError,
     NotFoundError,
@@ -44,6 +45,7 @@ from lyrveil.domain.exchange import (
 )
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.media import images
+from lyrveil.media.ai_card_file import read_card_file
 from lyrveil.media.character_picture import PICTURE_MEDIA_TYPE, PICTURE_SUFFIX, is_png, read_picture, write_picture
 from lyrveil.media.images import EncodedImage
 from lyrveil.media.store import MediaPathError, MediaStore
@@ -57,6 +59,10 @@ _NOT_A_CHARACTER = "Il file non è un personaggio di Lyrveil."
 _BAD_VERSION = "La versione del formato non è valida."
 _NEWER_VERSION = "Il file usa una versione del formato più recente di quella supportata. Aggiorna Lyrveil."
 _NO_CARD = "Manca il campo «character»."
+_AI_CARD = (
+    "Questa è una character card di un'altra app: Lyrveil la usa per scrivere un personaggio nuovo, in «Nuovo "
+    "personaggio»."
+)
 _BAD_BASE64 = "Un'immagine del file non è codificata correttamente."
 _BAD_HASH = "L'impronta di un'immagine non corrisponde ai suoi dati."
 _BAD_PRIMARY = "Il file indica un avatar principale non valido."
@@ -79,6 +85,16 @@ def file_stem(first_name: str) -> str:
 def _file_name(first_name: str, suffix: str = FILE_SUFFIX) -> str:
     """Returns an ASCII file name for the export of the character named `first_name`, ending in `suffix`."""
     return f"{file_stem(first_name)}{suffix}"
+
+
+def _is_ai_card(data: bytes) -> bool:
+    """Returns whether the bytes hold a Character Card of another application that can be read. Whether its character
+    can be used is judged where it starts one."""
+    try:
+        read_card_file(data)
+    except (ImportInvalidError, PayloadTooLargeError):
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -208,19 +224,23 @@ class CharacterExchangeService:
         when a text of the card describes a minor or a tag is one that no picture draws. An image whose bytes carry
         metadata is stored without it, so its hash then differs from the recorded one. A character picture is also
         refused, with ImportInvalidError, for a PNG that is broken, holds no character or two, or whose image does not
-        pass the upload checks.
+        pass the upload checks. Raises CharacterCardError for the Character Card of another application (ADR 0119).
         """
         if len(data) > MAX_IMPORT_BYTES:
             raise PayloadTooLargeError(_TOO_LARGE)
+        try:
+            parts = read_picture(data) if is_png(data) else None
+            raw = self._parse(data if parts is None else parts.document)
+        except ImportInvalidError:
+            if _is_ai_card(data):
+                raise CharacterCardError(_AI_CARD) from None
+            raise
         picture: EncodedImage | None = None
-        if is_png(data):
-            parts = read_picture(data)
+        if parts is not None:
             try:
                 picture = images.prepare_upload(parts.image, PICTURE_MEDIA_TYPE)
             except (UnsupportedMediaError, PayloadTooLargeError) as error:
                 raise ImportInvalidError(f"{_BAD_PICTURE}: {error.detail}") from None
-            data = parts.document
-        raw = self._parse(data)
         try:
             card = validate_card(raw["character"])
         except ValidationFailedError as error:

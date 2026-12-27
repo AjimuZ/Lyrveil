@@ -6,6 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { CardActions } from './card-actions';
+import { CharactersStore } from './characters-store';
 
 @Component({ selector: 'lyr-stub', template: '' })
 class Stub {}
@@ -65,7 +66,10 @@ describe('CardActions', () => {
         provideApi(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([{ path: 'characters/:id/edit', component: Stub }]),
+        provideRouter([
+          { path: 'characters/new', component: Stub },
+          { path: 'characters/:id/edit', component: Stub },
+        ]),
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -97,6 +101,17 @@ describe('CardActions', () => {
     expect(((request.request.body as FormData).get('file') as File).name).toBe('Mara.lyrveil.png');
     request.flush({ character: { id: 'c7' }, assets_imported: 1, assets_without_data: 0, avatar_job: null });
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters', 'c7', 'edit']));
+  });
+
+  it('opens the Creator of a new character with the card of another application (T-CHR-30)', async () => {
+    pick('Mia.png', 'image/png', 'PNG');
+    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'));
+    const problem = { code: 'CHARACTER_CARD', detail: "Questa è una character card di un'altra app." };
+    request.flush(problem, { status: 422, statusText: 'Unprocessable Entity' });
+    await vi.waitFor(() => expect(router.url).toBe('/characters/new'));
+    await settle();
+    expect(TestBed.inject(CharactersStore).offeredAiCard()?.name).toBe('Mia.png');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('shows the Italian reason of a refused file and opens nothing', async () => {

@@ -48,6 +48,7 @@
   "error.contentPolicyBlocked": "This content is not allowed.",
   "error.realPersonRefused": "This asks for the likeness of a real or famous person. Lyrveil only draws invented people: remove the name from the looks, the tags or the request, and describe the features.",
   "error.importInvalid": "The character file is not valid or has an unsupported version.",
+  "error.characterCard": "This is a character card of another app: it is for writing a new character.",
   "error.promptSyntaxRefused": "The prompt contains “embedding:” or a weight outside the range from 0.5 to 1.5.",
   "error.forbiddenOrigin": "Request refused: the origin address is not allowed.",
   "error.orchestratorUnavailable": "The AI resource manager is not responding.",
@@ -887,10 +888,10 @@
   "aiCard.picture.refused": "The picture of the card cannot be used for a character.",
   "aiCard.picture.unusable": "The card has a picture that cannot become a portrait: it is too large, damaged or of another format.",
   "aiCard.lore": {
-    "one": "The card also has one lore entry. Once the character is written, you can choose whether to add it.",
-    "other": "The card also has {count} lore entries. Once the character is written, you can choose whether to add them."
+    "one": "The card also has one lore entry: you can add it once the character is written.",
+    "other": "The card also has {count} lore entries: you can add them once the character is written."
   },
-  "aiCard.fileGone": "The text of the card is still here, but its file is not, because the page was reloaded. For its picture or its lore entries choose the card again: the text stays as you corrected it.",
+  "aiCard.fileGone": "The page was reloaded: only the text of the card is left. For the picture or the lore entries choose it again: the text stays as you corrected it.",
   "aiCard.done.shortened": "The card was long and the model read only its first part. Check that nothing is missing.",
   "aiCard.done.otherName": "The character does not have the same name as the card ({name}).",
   "aiCard.done.otherName.picture": "The picture of the card would show somebody else, so I draw a portrait.",

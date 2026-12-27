@@ -381,8 +381,9 @@ async def import_character(
     over 64 MB and 422 `IMPORT_INVALID`, with an Italian detail, for a file that is not valid JSON or a valid picture,
     a picture with no character or with two, or whose document flags a primary avatar, a file of another or a newer
     format, one that breaks the card rules (an age under 18 among them), holds an unknown field or has an image whose
-    hash or bytes are wrong, 422 `CONTENT_POLICY_BLOCKED` when a text of the card describes a minor, and 422
-    `REAL_PERSON_REFUSED` when its looks ask for the likeness of a real person. Nothing is written then."""
+    hash or bytes are wrong, 422 `CHARACTER_CARD` for the Character Card of another application, which
+    `POST /characters/ai-card` reads (ADR 0119), 422 `CONTENT_POLICY_BLOCKED` when a text of the card describes a minor,
+    and 422 `REAL_PERSON_REFUSED` when its looks ask for the likeness of a real person. Nothing is written then."""
     # One byte over the limit is enough to refuse, so a larger file is never read whole into memory.
     data = await file.read(MAX_IMPORT_BYTES + 1)
     result = await run_in_threadpool(exchange.import_file, data)

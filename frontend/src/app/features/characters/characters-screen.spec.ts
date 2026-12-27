@@ -453,6 +453,16 @@ describe('CharactersScreen', () => {
     picture.flush(imported('c9'));
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters', 'c9', 'edit']));
 
+    // The card of another application starts a new character (T-CHR-30).
+    pick('Mia.png', 'image/png');
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'))).flush(
+      { code: 'CHARACTER_CARD', detail: "Questa è una character card di un'altra app." },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters', 'new']));
+    await settle();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+
     pick('altra-app.png', 'image/png');
     (await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'))).flush(
       { code: 'IMPORT_INVALID', detail: "L'immagine non contiene un personaggio di Lyrveil." },
@@ -460,7 +470,7 @@ describe('CharactersScreen', () => {
     );
     await settle();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain("L'immagine non contiene un personaggio di Lyrveil.");
-    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledTimes(3);
     button('Chiudi').click();
     fixture.detectChanges();
     expect(root.querySelector('[role="alert"]')).toBeNull();

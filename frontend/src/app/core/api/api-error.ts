@@ -13,6 +13,7 @@ const SERVER_ERROR_TEXT = {
   CONTENT_POLICY_BLOCKED: 'error.contentPolicyBlocked',
   REAL_PERSON_REFUSED: 'error.realPersonRefused',
   IMPORT_INVALID: 'error.importInvalid',
+  CHARACTER_CARD: 'error.characterCard',
   PROMPT_SYNTAX_REFUSED: 'error.promptSyntaxRefused',
   FORBIDDEN_ORIGIN: 'error.forbiddenOrigin',
   ORCHESTRATOR_UNAVAILABLE: 'error.orchestratorUnavailable',
@@ -39,6 +40,7 @@ export const API_ERROR_TEXT: Readonly<Record<ApiErrorCode, TextKey>> = {
 /** The refusals that the catalog explains as well as the server does: the user reads them in the interface language. */
 const SAID_BY_THE_CATALOG: ReadonlySet<ServerErrorCode> = new Set([
   'REAL_PERSON_REFUSED',
+  'CHARACTER_CARD',
   'LOOK_PICTURE_REFUSED',
   'LOOK_MODEL_MISSING',
   'LOOK_UNAVAILABLE',
