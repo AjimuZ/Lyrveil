@@ -118,8 +118,10 @@ describe('EntryProposals', () => {
     press('Togli la voce 1');
     expect(root.querySelector('[aria-invalid="true"]')).toBeNull();
 
-    // A refusal that names no field stands above the fields of its entry.
-    show({ entries: ENTRIES, error: refusal(3, 'Qualcosa non va.') });
+    // A refusal that names no field stands above the fields of its entry. `setInput` ignores the array that it was given
+    // last, also when the component has changed its entries since, so the three come back in a new one.
+    show({ entries: [...ENTRIES], error: refusal(3, 'Qualcosa non va.') });
+    expect(cards()).toHaveLength(3);
     const alert = cards()[2]?.querySelector('[role="alert"]');
     expect(alert?.textContent).toBe('Qualcosa non va.');
     fixture.componentInstance.focusProblem();
