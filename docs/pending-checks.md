@@ -655,6 +655,26 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **One world for two characters.** Write the key word of an entry in a chat with each. **Voci di lore** in
   **Diagnostica** shows it, and the reply uses it ([P12.EXIT-HW](roadmap.md#p12-worlds-and-lore),
   [AC-24](requirements.md#acceptance-criteria-for-version-11)).
+- [ ] **Worlds written by the text model.** Not in the app yet: only the API asks for one. Describe ten worlds, five in
+  Italian and five in English, one to three sentences each. This command asks for one and prints the answer; write
+  `'en'` for the English ones:
+
+  ```powershell
+  $api = 'http://localhost:4200/api/v1'
+  $body = @{description = 'Un arcipelago dove il mare si ritira ogni sette anni.'; language = 'it'} | ConvertTo-Json
+  $utf8 = [Text.Encoding]::UTF8.GetBytes($body)
+  $time = [Diagnostics.Stopwatch]::StartNew()
+  $job = Invoke-RestMethod "$api/lore/drafts" -Method Post -ContentType application/json -Body $utf8
+  do { Start-Sleep 1; $job = Invoke-RestMethod "$api/jobs/$($job.id)" } while ($job.status -in 'queued', 'running')
+  $time.Elapsed.TotalSeconds
+  $job | ConvertTo-Json -Depth 6
+  ```
+
+  For each write down the seconds, `attempts` (1, or 2 after a repair), the counts of `left_out`, how many entries you
+  would keep as they are, and what is wrong with the others: a fact against your description, a keyword that is too
+  common, a text in the other language, a name copied from the example of the prompt (Porto Ambra, Ettore Vani). With
+  more than one answer in ten refused twice, the limit of 8 entries (`MAX_DRAFT_ENTRIES`) has to come down
+  ([P31.8](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-14](testing.md#lore)).
 - [ ] **Export a world and import it again**, then import a wrong file. The report counts the entries, and the wrong
   file shows why in words ([P22.5](roadmap.md#p22-functions-without-a-screen), [T-LOR-09](testing.md#lore)).
 - [ ] **Which real cards are refused.** In **Nuovo personaggio** give **Parti da una character card** ten downloaded

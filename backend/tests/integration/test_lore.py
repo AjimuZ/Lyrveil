@@ -297,13 +297,15 @@ def test_a_world_that_the_content_guard_now_refuses_and_an_own_book_are_not_copi
     service: LoreService, engine: Engine
 ) -> None:
     """T-LOR-13: a text that was stored before a rule existed is not copied."""
-    named, titled, filled = (service.create_world({"name": name}) for name in ("Aldara", "Brume", "Cenere"))
+    names = ("Aldara", "Brume", "Cenere", "Dorsale")
+    named, titled, filled, described = (service.create_world({"name": name}) for name in names)
     for world in (titled, filled):
         service.create_entry(world.id, {"title": "Il faro", "content": "Un faro.", "constant": True})
 
     def store_the_refused_texts(connection: Any) -> None:
         for change, world in (
             ("UPDATE lore_books SET name = :minor WHERE id = :id", named),
+            ("UPDATE lore_books SET description = :minor WHERE id = :id", described),
             ("UPDATE lore_entries SET title = :minor WHERE book_id = :id", titled),
             ("UPDATE lore_entries SET content = :minor WHERE book_id = :id", filled),
         ):
@@ -312,14 +314,14 @@ def test_a_world_that_the_content_guard_now_refuses_and_an_own_book_are_not_copi
     write(engine, store_the_refused_texts)
     own = service.own_book(add_character(engine))
 
-    for world, label in ((named, "nome"), (titled, "titolo"), (filled, "contenuto")):
+    for world, label in ((named, "nome"), (described, "descrizione"), (titled, "titolo"), (filled, "contenuto")):
         with pytest.raises(ContentPolicyBlockedError, match=f"«{label}»"):
             service.duplicate_world(world.id)
     with pytest.raises(ConflictError, match="Si duplicano solo i mondi"):
         service.duplicate_world(own.id)
     with pytest.raises(NotFoundError):
         service.duplicate_world(new_id())
-    assert (count(engine, "lore_books"), count(engine, "lore_entries")) == (4, 2)
+    assert (count(engine, "lore_books"), count(engine, "lore_entries")) == (5, 2)
 
 
 def test_deleting_a_world_deletes_its_entries_and_links_and_a_purged_character_takes_its_book(

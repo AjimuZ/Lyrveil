@@ -3,7 +3,8 @@
 Covers the API half of T-LOR-04 (an invalid entry is refused with its field and limit) and the link part of T-LOR-02: a
 link has exactly one target, and a conversation that starts from a scenario keeps its own copy of the scenario's links.
 It also holds the `lore.updated` half of T-MSG-24: every change of a world or of a link is announced once; T-LOR-12: the
-books of a chat with the reasons, which are the books that a reply reads; and the route of a copy (T-LOR-13).
+books of a chat with the reasons, which are the books that a reply reads; the route of a copy (T-LOR-13); and the saving
+half of T-LOR-15: a world with its entries, and several entries at once, are stored together or not at all.
 """
 
 import json
@@ -121,8 +122,9 @@ def test_a_world_refuses_a_blank_name_a_value_out_of_range_and_a_minor(client: T
         assert (refused.status_code, refused.json()["code"]) == (422, "VALIDATION_ERROR"), body
     budget = client.post(f"{API}/lore/worlds", json={"name": "Mondo", "token_budget": 49})
     assert (budget.status_code, "50" in budget.json()["detail"]) == (422, True)
-    minor = client.post(f"{API}/lore/worlds", json={"name": "Il regno delle bambine"})
-    assert (minor.status_code, minor.json()["code"]) == (422, "CONTENT_POLICY_BLOCKED")
+    for body in ({"name": "Il regno delle bambine"}, {"name": "Mondo", "description": MINOR_TEXT}):
+        minor = client.post(f"{API}/lore/worlds", json=body)
+        assert (minor.status_code, minor.json()["code"]) == (422, "CONTENT_POLICY_BLOCKED"), body
     assert client.get(f"{API}/lore/worlds").json() == {"items": []}
 
 
@@ -135,6 +137,7 @@ def test_unknown_books_entries_and_links_answer_404(client: TestClient) -> None:
         ("GET", f"/characters/{missing}/lore", None),
         ("GET", f"/lore/books/{missing}/entries", None),
         ("POST", f"/lore/books/{missing}/entries", {"content": "x"}),
+        ("POST", f"/lore/books/{missing}/entries/batch", {"entries": [{"content": "x"}]}),
         ("GET", f"/lore/entries/{missing}", None),
         ("PUT", f"/lore/entries/{missing}", {"content": "x"}),
         ("DELETE", f"/lore/entries/{missing}", None),
@@ -220,6 +223,82 @@ def test_an_invalid_entry_is_refused_with_its_field_and_limit_and_nothing_is_sto
         minor = client.post(path, json=body)
         assert (minor.status_code, minor.json()["code"]) == (422, "CONTENT_POLICY_BLOCKED"), field
     assert client.get(path).json() == {"items": []}
+
+
+FIRST = {"title": "Il faro", "content": "Un faro bianco.", "keys": ["faro"]}
+SECOND = {"title": "Il porto", "content": "Un porto di pietra.", "keys": ["porto", "molo"]}
+# Refused entries, with the code of the answer and what its detail names.
+REFUSED_ENTRIES: list[tuple[dict[str, Any], str, str]] = [
+    ({**SECOND, "content": " "}, "VALIDATION_ERROR", "contenuto"),
+    ({**SECOND, "keys": ["lui"]}, "VALIDATION_ERROR", "lui"),
+    ({**SECOND, "title": "t" * 81}, "VALIDATION_ERROR", "titolo"),
+    ({**SECOND, "content": MINOR_TEXT}, "CONTENT_POLICY_BLOCKED", "contenuto"),
+]
+
+
+def entries_of(client: TestClient, book_id: str) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = client.get(f"{API}/lore/books/{book_id}/entries").json()["items"]
+    return items
+
+
+def test_a_world_is_created_with_its_entries_or_not_at_all(client: TestClient) -> None:
+    """T-LOR-15 (ADR 0118): the save of a proposal that the user corrected."""
+    world = make_world(client, "Aldara", description="Un regno di mare.", entries=[FIRST, SECOND])
+    assert world["entry_count"] == 2
+    stored = entries_of(client, world["id"])
+    assert [{name: entry[name] for name in FIRST} for entry in stored] == [FIRST, SECOND]
+    assert client.get(f"{API}/lore/books/{world['id']}").json() == world
+
+    for entry, code, named in REFUSED_ENTRIES:
+        refused = client.post(f"{API}/lore/worlds", json={"name": "Brume", "entries": [FIRST, entry]})
+        assert (refused.status_code, refused.json()["code"]) == (422, code), entry
+        assert refused.json()["detail"].startswith("Voce 2: "), entry
+        assert named in refused.json()["detail"], entry
+    for entries in ([FIRST] * 51, [{**FIRST, "colore": "blu"}], "Il faro"):
+        assert client.post(f"{API}/lore/worlds", json={"name": "Brume", "entries": entries}).status_code == 422
+    changed = client.put(f"{API}/lore/books/{world['id']}", json={"name": "Aldara", "entries": [FIRST]})
+    assert changed.status_code == 422, "a PUT of the world never touches its entries"
+    assert [item["id"] for item in client.get(f"{API}/lore/worlds").json()["items"]] == [world["id"]]
+    assert entries_of(client, world["id"]) == stored
+
+
+def test_several_entries_are_added_together_or_not_at_all(client: TestClient, engine: Engine) -> None:
+    """T-LOR-15 (ADR 0118)."""
+    world = make_world(client, entries=[FIRST])
+    batch = f"{API}/lore/books/{world['id']}/entries/batch"
+    third = {"title": "", "content": "Una nave ferma.", "keys": ["nave"]}
+    added = client.post(batch, json={"entries": [SECOND, third]})
+    assert added.status_code == 201, added.text
+    stored = entries_of(client, world["id"])
+    assert [entry["content"] for entry in stored] == [FIRST["content"], SECOND["content"], third["content"]]
+    assert added.json()["items"] == stored[1:]
+
+    for entry, code, named in REFUSED_ENTRIES:
+        refused = client.post(batch, json={"entries": [third, entry]})
+        assert (refused.status_code, refused.json()["code"]) == (422, code), entry
+        assert refused.json()["detail"].startswith("Voce 2: "), entry
+        assert named in refused.json()["detail"], entry
+    for entries in ([], [FIRST] * 51):
+        assert client.post(batch, json={"entries": entries}).status_code == 422
+    assert entries_of(client, world["id"]) == stored
+
+    # An own book takes several entries too, with the keys in the language of its character.
+    own = client.get(f"{API}/characters/{add_character(engine)}/lore").json()["id"]
+    assert client.post(f"{API}/lore/books/{own}/entries/batch", json={"entries": [FIRST]}).status_code == 201
+
+
+def test_several_entries_that_would_fill_a_world_over_its_limit_are_all_refused(client: TestClient) -> None:
+    """T-LOR-15: 499 entries take one more and not two."""
+    many = [{"content": f"Un fatto, il numero {number}."} for number in range(50)]
+    world = make_world(client, entries=many)
+    batch = f"{API}/lore/books/{world['id']}/entries/batch"
+    for _ in range(8):
+        assert client.post(batch, json={"entries": many}).status_code == 201
+    assert client.post(batch, json={"entries": many[1:]}).status_code == 201
+    refused = client.post(batch, json={"entries": [FIRST, SECOND]})
+    assert (refused.status_code, refused.json()["code"]) == (409, "CONFLICT")
+    assert client.get(f"{API}/lore/books/{world['id']}").json()["entry_count"] == 499
+    assert client.post(batch, json={"entries": [FIRST]}).status_code == 201
 
 
 def test_a_link_has_exactly_one_target_and_only_a_world_is_linked(client: TestClient, engine: Engine) -> None:
@@ -529,6 +608,8 @@ def test_every_change_of_a_world_or_a_link_is_announced_once_and_a_refused_one_n
     assert copied.status_code == 201, copied.text
     # An entry changes neither the list of the worlds nor which chats read one.
     assert client.post(f"{book}/entries", json={"content": "Il faro di Aldara."}).status_code == 201
+    several = client.post(f"{book}/entries/batch", json={"entries": [{"content": "Il porto di Aldara."}]})
+    assert several.status_code == 201
     assert client.delete(book).status_code == 204
 
     ids = [world["id"], imported.json()["book"]["id"], *[world["id"]] * 5, copied.json()["id"], world["id"]]
@@ -536,6 +617,7 @@ def test_every_change_of_a_world_or_a_link_is_announced_once_and_a_refused_one_n
 
     refused = [
         client.post(f"{API}/lore/worlds", json={"name": " "}),
+        client.post(f"{API}/lore/worlds", json={"name": "Brume", "entries": [{"content": " "}]}),
         client.post(f"{API}/lore/worlds/import", files={"file": ("rotto.json", b"{", "application/json")}),
         client.put(book, json={"name": "Aldara"}),
         client.post(f"{book}/archive"),
@@ -545,7 +627,7 @@ def test_every_change_of_a_world_or_a_link_is_announced_once_and_a_refused_one_n
         client.delete(book),
         client.delete(f"{API}/lore/links/{link.json()['id']}"),
     ]
-    assert [response.status_code for response in refused] == [422, 422, *[404] * 7]
+    assert [response.status_code for response in refused] == [422, 422, 422, *[404] * 7]
     assert len(announced()) == len(ids)
 
 

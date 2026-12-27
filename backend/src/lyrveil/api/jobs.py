@@ -1,5 +1,5 @@
 """Job routes of docs/api.md (Jobs): `GET /jobs/{id}`, the state and result of one job, `POST /jobs/{id}/cancel`, and
-the worker wake-up that routes queuing a job share.
+the worker wake-up and the answer that routes queuing a job share.
 
 The list and retry routes of that section are planned. Not in the committed OpenAPI document yet, for the reason given
 in lyrveil.api.conversations.
@@ -14,6 +14,7 @@ from sqlalchemy import Connection, Engine
 
 from lyrveil.domain.errors import NotFoundError
 from lyrveil.domain.identifiers import to_utc_text
+from lyrveil.domain.messages import JobRef
 from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.jobs.scheduler import read
 from lyrveil.persistence import messages as message_repository
@@ -65,6 +66,13 @@ def wake_worker(request: Request) -> None:
     """Calls notify_workers from the route's worker thread, which FastAPI gives every plain `def` route."""
     if request.app.state.scheduler is not None:
         anyio.from_thread.run_sync(notify_workers, request.app)
+
+
+def job_out(request: Request, job: JobRef) -> JobOut:
+    """Wakes the worker for `job`, just queued, and returns it as the routes answer it. Needs a worker thread, as
+    wake_worker does."""
+    wake_worker(request)
+    return JobOut(id=job.id, kind=job.kind, status=job.status, queue_position=job.queue_position)
 
 
 def _engine(request: Request) -> Engine:

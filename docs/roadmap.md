@@ -37,7 +37,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P28 | A character from a few words, with its portrait | In progress: P28.5 done; P28.1 to P28.4 written and their automated tests passed; a real model pending |
 | P29 | The look of a character from a picture | In progress: P29.1 and P29.2 done; P29.3 to P29.6 written and their automated tests passed; the real model on the owner's PC pending |
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
-| P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.6 written, their tests pending; the rest to build |
+| P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.6 and the worlds of P31.7 in the backend written, their tests pending; the rest to build |
 | P32 | A character that starts from a Character Card | In progress: P32.1 to P32.4 written, their tests pending; the owner's PC to do |
 | P33 | Groups of up to six characters | In progress: P33.1 to P33.3 written, their automated tests pending; the rest planned |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
@@ -1168,6 +1168,7 @@ The owner asked on 2026-12-26 for a better handling of worlds and scenarios, and
 - [ ] P31.5 The details of a chat say which worlds it reads and why. Written; waiting on its tests.
 - [ ] P31.6 A scenario and a world can be copied. Written; waiting on its tests.
 - [ ] P31.7 The text model proposes a world, more entries or a scenario from a description, to correct before the save.
+  Written for worlds and entries in the backend, waiting on its tests; the app and the scenarios follow.
 - [ ] P31.8 The owner's PC: how good the proposed entries are, and how long they take.
 
 Exit: T-LOR-10 to T-LOR-17, T-MSG-23 and T-MSG-24 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's

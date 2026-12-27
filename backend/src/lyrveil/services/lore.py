@@ -1,15 +1,16 @@
 """LoreService: creates, copies, lists, edits and deletes lore books, worlds, entries and links (ADR 0049).
 
 A book is a character's own book or a world. This service owns the rows and the rules the database cannot hold: every
-title, content and world name passes the content guard of ADR 0037, keys are stemmed when an entry is saved and a key
-with no stem is refused, a book holds at most 500 entries, and a link has exactly one target and only a world is
-linked. `match` runs the keyword matcher of `lore_matcher` on a pasted text. A reply reads its books in
-lyrveil.services.chat_inference.load_context_request, and lyrveil.context.builder places them in blocks 11 and 12.
+title, content, name and description passes the content guard of ADR 0037, keys are stemmed when an entry is saved and a
+key with no stem is refused, a book holds at most 500 entries, and a link has exactly one target and only a world is
+linked. Several entries given together are saved together or not at all. `match` runs the keyword matcher of
+`lore_matcher` on a pasted text. A reply reads its books in lyrveil.services.chat_inference.load_context_request, and
+lyrveil.context.builder places them in blocks 11 and 12.
 """
 
 import json
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -18,7 +19,13 @@ from sqlalchemy.exc import IntegrityError
 
 from lyrveil.domain.ai_card import own_names
 from lyrveil.domain.copies import copy_name
-from lyrveil.domain.errors import ConflictError, ImportInvalidError, NotFoundError, ValidationFailedError
+from lyrveil.domain.errors import (
+    ConflictError,
+    ContentPolicyBlockedError,
+    ImportInvalidError,
+    NotFoundError,
+    ValidationFailedError,
+)
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.lore import (
     DEFAULT_SCAN_DEPTH,
@@ -78,6 +85,18 @@ def _guard_entry(entry: LoreEntry) -> None:
     guard_text(entry.content, "contenuto")
 
 
+def _checked_entries(entries: Sequence[Mapping[str, Any]], language: str) -> list[dict[str, Any]]:
+    """Returns the columns of each of `entries`, as `checked_entry` does. Raises what it raises, with the number of the
+    refused entry, from 1, before its detail."""
+    checked: list[dict[str, Any]] = []
+    for number, fields in enumerate(entries, start=1):
+        try:
+            checked.append(checked_entry(fields, language))
+        except (ValidationFailedError, ContentPolicyBlockedError) as error:
+            raise type(error)(f"Voce {number}: {error.detail}") from None
+    return checked
+
+
 def _insert_entries(connection: Any, book_id: str, imported: ImportedBook, now: str) -> None:
     for entry in imported.entries:
         repository.insert_entry(connection, new_id(), book_id, entry.columns, now, _source_json(entry.source))
@@ -106,15 +125,17 @@ class LoreService:
         self._engine = engine
         self._clock = clock
 
-    def create_world(self, fields: dict[str, Any]) -> LoreBook:
-        """Returns a new active world. `fields` holds `name` (required) and optionally `description`, `scan_depth` and
-        `token_budget`. Raises what `checked_book` raises."""
-        clean = checked_book(fields)
+    def create_world(self, fields: dict[str, Any], entries: Sequence[Mapping[str, Any]] = ()) -> LoreBook:
+        """Returns a new active world with `entries`, in their order. `fields` holds `name` (required) and optionally
+        `description`, `scan_depth` and `token_budget`, and each entry what `checked_entry` reads. Raises what
+        `checked_book` and `_checked_entries` raise, and nothing is stored then."""
+        clean, columns = checked_book(fields), _checked_entries(entries, WORLD_KEY_LANGUAGE)
         now = to_utc_text(self._clock())
 
         def work(connection: Any) -> LoreBook:
             book_id = new_id()
             repository.insert_book(connection, book_id, BookKind.WORLD, None, clean, now)
+            self._add_entries(connection, book_id, columns, now)
             return self._book(connection, book_id)
 
         return write(self._engine, work)
@@ -205,7 +226,8 @@ class LoreService:
         prompt.
 
         The entries are copied as they are stored, so a key that today's rules refuse does not stop the copy. The name,
-        the titles and the contents pass the content guard again: ContentPolicyBlockedError when it now refuses one.
+        the description, the titles and the contents pass the content guard again: ContentPolicyBlockedError when it now
+        refuses one.
         Raises NotFoundError for an unknown book and ConflictError for an own book, which follows its character; an
         archived world can be copied. Nothing is stored when it raises.
 
@@ -223,6 +245,7 @@ class LoreService:
                 raise ConflictError("Si duplicano solo i mondi: il libro di un personaggio segue il personaggio.")
             name = copy_name(source.name, MAX_BOOK_NAME_CHARS)
             guard_text(name, "nome")
+            guard_text(source.description, "descrizione")
             fields = {
                 "name": name,
                 "description": source.description,
@@ -337,16 +360,43 @@ class LoreService:
         def work(connection: Any) -> LoreEntry:
             book = self._book(connection, book_id)
             clean = checked_entry(fields, self._language(connection, book))
-            if repository.count_entries(connection, book_id) >= MAX_ENTRIES_PER_BOOK:
-                raise ConflictError(f"Un libro può avere al massimo {MAX_ENTRIES_PER_BOOK} voci.")
-            entry_id = new_id()
-            try:
-                repository.insert_entry(connection, entry_id, book_id, clean, now)
-            except IntegrityError as error:  # The trigger of revision 0021 is the last guard against a racing writer.
-                raise ConflictError(f"Un libro può avere al massimo {MAX_ENTRIES_PER_BOOK} voci.") from error
+            [entry_id] = self._add_entries(connection, book_id, [clean], now)
             return self._entry(connection, entry_id)
 
         return write(self._engine, work)
+
+    def create_entries(self, book_id: str, entries: Sequence[Mapping[str, Any]]) -> list[LoreEntry]:
+        """Returns the new entries of the book, one for each of `entries`, which hold what `checked_entry` reads.
+
+        Raises what `create_entry` raises, with the number of a refused entry before the detail, and nothing is stored
+        then. The texts are checked before the write transaction opens, because the content guard takes its time on
+        long ones."""
+        language = read(self._engine, lambda connection: self._language(connection, self._book(connection, book_id)))
+        columns = _checked_entries(entries, language)
+        now = to_utc_text(self._clock())
+
+        def work(connection: Any) -> list[LoreEntry]:
+            self._book(connection, book_id)
+            added = self._add_entries(connection, book_id, columns, now)
+            return [self._entry(connection, entry_id) for entry_id in added]
+
+        return write(self._engine, work)
+
+    @staticmethod
+    def _add_entries(connection: Any, book_id: str, columns: Sequence[dict[str, Any]], now: str) -> list[str]:
+        """Adds an entry for each checked `columns` and returns their ids. Raises ConflictError when the book would hold
+        more than 500."""
+        full = ConflictError(f"Un libro può avere al massimo {MAX_ENTRIES_PER_BOOK} voci.")
+        if repository.count_entries(connection, book_id) + len(columns) > MAX_ENTRIES_PER_BOOK:
+            raise full
+        added: list[str] = []
+        try:
+            for one in columns:
+                added.append(new_id())
+                repository.insert_entry(connection, added[-1], book_id, one, now)
+        except IntegrityError as error:  # The trigger of revision 0021 is the last guard against a racing writer.
+            raise full from error
+        return added
 
     def list_entries(self, book_id: str, enabled: bool | None = None, q: str | None = None) -> list[LoreEntry]:
         """Returns the entries of a book by `insertion_order`, only the enabled or the disabled ones when `enabled` is

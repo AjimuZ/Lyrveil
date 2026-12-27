@@ -23,7 +23,7 @@ Status: accepted (2026-11-27), amended by [ADR 0118](0118-worlds-and-scenarios-t
 ## Decision
 - **Books and entries.**
   - A **lore book** (`lore_books`) is either a character's own book or a **world**. A character has at most one own book.
-  - A world has a name, a description that never reaches a prompt, and the status `active` or `archived`. No reply reads an archived world; its links stay ([ADR 0118](0118-worlds-and-scenarios-together.md)).
+  - A world has a name, a description that no reply reads, and the status `active` or `archived`. No reply reads an archived world; its links stay ([ADR 0118](0118-worlds-and-scenarios-together.md)). The text model reads the description when it writes more entries, so the content guard reads it too.
   - Every book has `scan_depth`, from 1 to 20 messages with 4 as the default, and an optional `token_budget`, from 50 to 900, which caps that book's activated entries.
 - **An entry** (`lore_entries`) has these fields:
   - `title`, up to 80 characters;

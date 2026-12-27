@@ -111,6 +111,7 @@ from lyrveil.services.portraits import PortraitService
 from lyrveil.services.proactive_messages import ProactiveMessageService
 from lyrveil.services.spoken_messages import SpokenMessageService
 from lyrveil.services.spoken_replies import SpokenReplies
+from lyrveil.services.story_drafts import StoryDraftService
 from lyrveil.services.summaries import SummaryService
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 from lyrveil.services.voice_clips import VoiceClipService
@@ -224,21 +225,21 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     """Runs the job worker while the context is open (startup step 7), when the app has a database and a Worker.
 
     The worker runs `chat_reply` and `chat_regenerate` with ChatInferenceService, `proactive_message` with
-    ProactiveMessageService, `character_draft` with CharacterCreatorService, `visual_profile_translate` with
-    VisualProfileTranslationService, `memory_extraction` and `memory_reevaluation` with MemoryExtractionService and
-    `summary_checkpoint` with SummaryService. When the Worker has an image runtime, it also runs `image_request` with
-    ImageGenerationService and `image_proposal` with ImageProposalDecisionService. It is kept in `app.state.scheduler`
-    meanwhile. The speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and in
-    `app.state.picture_reader` when it reads pictures too (ADR 0116). A second JobScheduler on
-    the same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService)
-    and `voice_synthesis` (VoiceSynthesisService), beside the first (ADR 0094, ADR 0095). With the speech runtime and
+    ProactiveMessageService, `character_draft` with CharacterCreatorService, `story_draft` with StoryDraftService,
+    `visual_profile_translate` with VisualProfileTranslationService, `memory_extraction` and `memory_reevaluation` with
+    MemoryExtractionService and `summary_checkpoint` with SummaryService. When the Worker has an image runtime, it also
+    runs `image_request` with ImageGenerationService and `image_proposal` with ImageProposalDecisionService. It is kept
+    in `app.state.scheduler` meanwhile. The speech runtime, when the Worker has one, is in `app.state.speech` for the
+    same time, and in `app.state.picture_reader` when it reads pictures too (ADR 0116). A second JobScheduler on the
+    same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService) and
+    `voice_synthesis` (VoiceSynthesisService), beside the first (ADR 0094, ADR 0095). With the speech runtime and
     `app.state.voice_model` a reply can be a voice message (SpokenReplies). The first scheduler aborts a stopped run's
-    work through the same runtimes (preemption and cancellation). When the Worker has `gpu_states`, the
-    GpuStateFollower runs beside it and reports the depth of the same queue, and with `lifecycle_events` it also
-    has LifecycleEventRecorder store the orchestrator's events. The portraits that nobody saved are removed beside it
-    (PortraitService.run_forever). On shutdown the running reply keeps its flushed text and stays `streaming` for the
-    next start (recover_interrupted_replies); since P06.5 the scheduler aborts the run's generation and releases its
-    lease first.
+    work through the same runtimes (preemption and cancellation). When the Worker has `gpu_states`, the GpuStateFollower
+    runs beside it and reports the depth of the same queue, and with `lifecycle_events` it also has
+    LifecycleEventRecorder store the orchestrator's events. The portraits that nobody saved and the story drafts are
+    removed beside it, a day after they ended (PortraitService.run_forever, StoryDraftService.run_forever). On shutdown
+    the running reply keeps its flushed text and stays `streaming` for the next start (recover_interrupted_replies);
+    since P06.5 the scheduler aborts the run's generation and releases its lease first.
     """
     worker: Worker | None = app.state.worker
     engine: Engine | None = app.state.engine
@@ -282,6 +283,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             zone=app.state.settings.zone,
         )
         drafts = CharacterCreatorService(engine, runtime, template=template_source)
+        story_drafts = StoryDraftService(engine, runtime, template=template_source)
         memories = MemoryExtractionService(
             engine,
             runtime,
@@ -299,6 +301,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             JobKind.CHAT_REGENERATE: replies,
             JobKind.PROACTIVE_MESSAGE: proactive_messages,
             JobKind.CHARACTER_DRAFT: drafts,
+            JobKind.STORY_DRAFT: story_drafts,
             JobKind.VISUAL_PROFILE_TRANSLATE: VisualProfileTranslationService(
                 engine, runtime, template=template_source
             ),
@@ -369,6 +372,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
         async with anyio.create_task_group() as group:
             group.start_soon(scheduler.run_forever)
             group.start_soon(PortraitService(engine, app.state.media).run_forever)
+            group.start_soon(story_drafts.run_forever)
             if speech_scheduler is not None:
                 group.start_soon(speech_scheduler.run_forever)
             if worker.gpu_states is not None:

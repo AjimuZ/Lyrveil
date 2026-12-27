@@ -1,5 +1,5 @@
 """Checks that `alembic upgrade head` builds the schema on an empty database, and that the code can do the same. The
-revision of the group chats is T-GRP-01, that of the larger ones T-GRP-20."""
+revision of the group chats is T-GRP-01, that of the larger ones T-GRP-20, that of the story drafts T-LOR-14."""
 
 import json
 import sqlite3
@@ -48,7 +48,8 @@ CARDS_DROPPED = "0025"
 RENDER_STYLE = "0030"
 VOICE = "0031"
 GROUPS = "0032"
-HEAD = "0033"
+LARGER_GROUPS = "0033"
+HEAD = "0034"
 CONVERSATION_TABLES = {"alembic_version", "application_settings", "generation_jobs", "characters", "conversations"}
 MESSAGE_TABLES = {*CONVERSATION_TABLES, "messages", "message_variants"}
 
@@ -142,6 +143,7 @@ def test_the_revisions_follow_one_another() -> None:
         RENDER_STYLE,
         VOICE,
         GROUPS,
+        LARGER_GROUPS,
         HEAD,
     }
 
@@ -1425,6 +1427,55 @@ def test_the_revision_of_larger_groups_changes_no_row_and_goes_back_only_without
         assert restored == rules
         columns = [row[1] for row in connection.execute("PRAGMA table_info(conversations)")]
         assert not {"group_reply_mode", "group_cross_replies"}.intersection(columns)
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+    finally:
+        connection.close()
+
+
+def test_the_story_draft_kind_is_accepted_and_a_downgrade_deletes_only_its_jobs(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """T-LOR-14, revision 0034: the list of the kinds changes in place, so a job of another kind and what points at it
+    stay as they are, and the downgrade gives the same table back."""
+    assert alembic(database_path, "upgrade", LARGER_GROUPS, cwd=tmp_path).returncode == 0
+    columns = "id, kind, status, stage, required_mode, priority, payload_json, attempt, max_attempts, created_at"
+    insert = f"INSERT INTO generation_jobs ({columns}) VALUES (?, ?, 'queued', 'run', 'llm', 20, '{{}}', 0, 2, ?)"
+    table = "SELECT sql FROM sqlite_master WHERE name = 'generation_jobs'"
+    pointers = "SELECT id, conversion_job_id FROM card_imports"
+    connection = open_database(database_path)
+    try:
+        connection.execute(insert, ("other", "character_draft", NOW))
+        connection.execute(
+            "INSERT INTO card_imports (id, status, format, container, source_json, source_sha256, conversion_job_id, "
+            "created_at, expires_at) VALUES ('import', 'ready', 'chara_card_v2', 'json', '{}', 'h', 'other', ?, ?)",
+            (NOW, NOW),
+        )
+        [(before,)] = connection.execute(table)
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute(insert, ("story", "story_draft", NOW))
+    finally:
+        connection.close()
+
+    result = alembic(database_path, "upgrade", "head", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    connection = open_database(database_path)
+    try:
+        connection.execute(insert, ("story", "story_draft", NOW))
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute(insert, ("unknown", "story", NOW))
+        assert connection.execute(pointers).fetchall() == [("import", "other")]
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        connection.close()
+
+    result = alembic(database_path, "downgrade", LARGER_GROUPS, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    connection = open_database(database_path)
+    try:
+        assert connection.execute("SELECT id FROM generation_jobs").fetchall() == [("other",)]
+        assert connection.execute(pointers).fetchall() == [("import", "other")]
+        assert connection.execute(table).fetchall() == [(before,)]
         assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
     finally:
         connection.close()

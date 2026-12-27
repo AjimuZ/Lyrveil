@@ -486,6 +486,18 @@ class JobQueue:
             {"code": JOB_CANCELLED},
         )
 
+    def remove_ended(self, connection: Connection, kind: JobKind, before: datetime) -> int:
+        """Deletes the jobs of `kind` that completed, failed or were cancelled before `before`, with what they were
+        asked and what they answered, and returns how many."""
+        removed = connection.execute(
+            text(
+                "DELETE FROM generation_jobs WHERE kind = :kind AND status NOT IN ('queued', 'running') "
+                "AND finished_at < :before"
+            ),
+            {"kind": kind.value, "before": to_utc_text(before)},
+        )
+        return removed.rowcount
+
     def recover_interrupted(self, connection: Connection) -> Sequence[Job]:
         """Handles the jobs a restart found running, and returns them in their new state.
 

@@ -662,12 +662,16 @@ revision that creates `conversations`, `characters` and `messages` adds them. `s
 and `attempt` counts the runs of that stage ([Job queue](backend.md#job-queue)). Revision `0019` added
 `card_conversion` to the `kind` `CHECK`, and revision `0025` took it out again
 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)). Revision `0031` added
-`voice_transcription` and `voice_synthesis`, so `kind` holds the kinds of
+`voice_transcription` and `voice_synthesis`, and revision `0034` added `story_draft`, so `kind` holds the kinds of
 [Job kinds and priorities](gpu-orchestration.md#job-kinds-and-priorities).
 
 The portrait of a card that is not saved yet is an `image_request` row with no `character_id` and `purpose: portrait` in its
 payload ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)). Saving the character sets the
 `character_id` and empties the payload. A portrait that nobody keeps is deleted 24 hours after `finished_at`.
+
+A `story_draft` row holds the user's description in its payload and the proposed world in `result_json`
+([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)). It points at no world, and it is deleted 24 hours after
+`finished_at`, saved or not.
 
 ### `model_lifecycle_events`
 
@@ -968,7 +972,8 @@ Delivered in revision `0021` (P12.1a):
   P12.2b the prompt builder counts each rendered line with the runtime instead and does not read the flag
   ([Planned for version 1.1](memory-engine.md#planned-for-version-11)).
 - `priority` and `insertion_order` are refused beyond ±1,000,000, a bound the ADR does not give.
-- Titles, contents and world names pass the content guard; descriptions and notes never reach a prompt, so they do not.
+- Titles, contents and world names pass the content guard, and descriptions since P31.7, because the text model reads
+  that of a world for which it writes more entries. Notes never reach a prompt, so they do not.
   The matcher is built (P12.2a, `services/lore_matcher.py`), and so is the assembly column below (P12.3).
 
 Delivered in P12.1b: the routes, `LoreService` links (`add_link`, `list_links`, `delete_link`) and the copy of a
@@ -1274,5 +1279,7 @@ delivered.
   `conversation_members`, `group_reply_mode` and `group_cross_replies` to `conversations`, and lets `position` go over 2.
   No stored row changes. The downgrade is refused while a group has more than three characters, or one that came later or
   left.
+- Revision `0034` ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) adds the job kind `story_draft`. Its
+  downgrade deletes the jobs of the kind, which hold only proposals that nobody saved.
 - A test applies all migrations on an empty database and compares the result with the
   models.

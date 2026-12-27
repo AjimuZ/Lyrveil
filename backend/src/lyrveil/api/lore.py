@@ -1,7 +1,8 @@
 """Lore routes of docs/api.md (Lore): worlds, books, entries and links, and a character's own book.
 
-The match route runs the keyword matcher with no model. The import and export routes of a book read and write
-`lorebook_v3` files (lyrveil.services.lorebook); an own book also takes the lore of a card of another application
+The draft route queues the text model, whose proposal the user saves through the other routes. The match route runs the
+keyword matcher with no model. The import and export routes of a book read and write `lorebook_v3` files
+(lyrveil.services.lorebook); an own book also takes the lore of a card of another application
 (lyrveil.services.ai_card). Not in the committed OpenAPI document yet, like the persona routes:
 `include_in_schema` is off until `backend/openapi.json` is regenerated with Docker.
 
@@ -17,17 +18,22 @@ from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
 
 from lyrveil.api.ai_card import card_file
+from lyrveil.api.jobs import JobOut, job_out
+from lyrveil.domain.card import LanguageCode
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES
 from lyrveil.domain.lore import BookKind, BookStatus, ChatBookReasonKind, LoreBook, LoreEntry, LoreLink
 from lyrveil.ports.events import LORE_UPDATED
 from lyrveil.services.lore import LoreService
 from lyrveil.services.lore_matcher import MatchReason
+from lyrveil.services.story_drafts import StoryDraftService
 
 router = APIRouter(tags=["lore"], include_in_schema=False)
 
 # A pasted test text is a few messages at most; the bound keeps one request from holding the worker on a huge text.
 MAX_MATCH_TEXT_CHARS = 20_000
 MAX_LANGUAGE_CHARS = 16
+# How many entries one request saves. A proposal of the text model has at most 8, and the user can add others.
+MAX_ENTRIES_PER_REQUEST = 50
 
 
 class BookOut(BaseModel):
@@ -129,6 +135,30 @@ class EntryIn(BaseModel):
     priority: Any = None
     insertion_order: Any = None
     note: Any = None
+
+
+class WorldIn(BookIn):
+    """A world to create, with the entries it starts with. Those of one that exists change with the entry routes, so a
+    PUT refuses `entries`."""
+
+    entries: list[EntryIn] = Field(default=[], max_length=MAX_ENTRIES_PER_REQUEST)
+
+
+class EntriesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entries: list[EntryIn] = Field(min_length=1, max_length=MAX_ENTRIES_PER_REQUEST)
+
+
+class DraftIn(BaseModel):
+    """What the text model is asked: a world, or more entries for the world `book_id`. The service checks the length of
+    the description and answers 422 with an Italian detail."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str
+    language: LanguageCode = "it"
+    book_id: str | None = None
 
 
 class LinkOut(BaseModel):
@@ -270,12 +300,16 @@ def _link_out(link: LoreLink) -> LinkOut:
     )
 
 
-def get_service(request: Request) -> LoreService:
-    """Returns the service on the application's engine; startup always opens one before it serves routes."""
+def _engine(request: Request) -> Engine:
+    """Returns the application's engine; startup always opens one before it serves routes."""
     engine: Engine | None = request.app.state.engine
     if engine is None:
         raise RuntimeError("the lore routes need a database")
-    return LoreService(engine)
+    return engine
+
+
+def get_service(request: Request) -> LoreService:
+    return LoreService(_engine(request))
 
 
 Service = Depends(get_service)
@@ -299,12 +333,28 @@ def list_worlds(
 
 
 @router.post("/lore/worlds", response_model=BookOut, status_code=201)
-def create_world(body: BookIn, request: Request, service: LoreService = Service) -> BookOut:
-    """Creates an active world: 422 `VALIDATION_ERROR` for a blank name or a value out of its limit, naming the field,
-    and 422 `CONTENT_POLICY_BLOCKED` for a name that describes a minor."""
-    book = service.create_world(body.model_dump(exclude_none=True))
+def create_world(body: WorldIn, request: Request, service: LoreService = Service) -> BookOut:
+    """Creates an active world with its `entries`, up to 50: 422 `VALIDATION_ERROR` for a blank name or a value out of
+    its limit, naming the field, and 422 `CONTENT_POLICY_BLOCKED` for a name or a description that describes a minor. An
+    entry is refused as its own route does, with `Voce 2: ` before the detail of the second one, and nothing is created
+    then."""
+    fields = body.model_dump(exclude_none=True)
+    entries = fields.pop("entries")
+    book = service.create_world(fields, entries)
     _changed(request, book.id)
     return _book_out(book)
+
+
+@router.post("/lore/drafts", response_model=JobOut, status_code=202)
+def start_draft(body: DraftIn, request: Request) -> JobOut:
+    """Queues a `story_draft` job in which the text model writes a world from `description` and answers it with `202`;
+    with `book_id`, more entries for that world. The job's result (`GET /jobs/{id}`) is a proposal: nothing is written
+    until the user saves it. Answers 422 `VALIDATION_ERROR` for a blank description or one over 2000 characters, 422
+    `CONTENT_POLICY_BLOCKED` when it describes a minor, as the name or the description of the world, 404 for an unknown
+    world, and 409 `CONFLICT` for the own book of a character, a world with 500 entries and a full queue. No job is
+    queued in any of these."""
+    service = StoryDraftService(_engine(request))
+    return job_out(request, service.start_world(body.description, body.language, body.book_id))
 
 
 @router.post("/lore/worlds/import", response_model=WorldImportOut, status_code=201)
@@ -452,6 +502,15 @@ def create_entry(book_id: str, body: EntryIn, service: LoreService = Service) ->
     content, a text over its length, more than 16 keys, a key with no stem such as `lui`), 422
     `CONTENT_POLICY_BLOCKED` for a title or content that describes a minor, and 409 `CONFLICT` for a 501st entry."""
     return _entry_out(service.create_entry(book_id, body.model_dump(exclude_none=True)))
+
+
+@router.post("/lore/books/{book_id}/entries/batch", response_model=EntryList, status_code=201)
+def create_entries(book_id: str, body: EntriesIn, service: LoreService = Service) -> EntryList:
+    """Creates 1 to 50 entries, all or none, and lists them in the order given: the refusals of the route for one entry,
+    with `Voce 2: ` before the detail when the second one is refused, and 409 `CONFLICT` when the book would go over 500
+    entries."""
+    entries = [entry.model_dump(exclude_none=True) for entry in body.entries]
+    return EntryList(items=[_entry_out(entry) for entry in service.create_entries(book_id, entries)])
 
 
 @router.get("/lore/entries/{entry_id}", response_model=EntryOut)

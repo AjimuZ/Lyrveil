@@ -77,13 +77,15 @@ def checked_book(fields: Mapping[str, Any]) -> dict[str, Any]:
     20, default 4) and `token_budget` (None, or 50 to 900).
 
     Raises ValidationFailedError for a blank or over-long text or a number out of its range, and
-    ContentPolicyBlockedError when the name fails the content guard. The description never reaches a prompt, so the
-    guard does not read it.
+    ContentPolicyBlockedError when the name or the description fails the content guard. No reply reads the description,
+    but the text model does when it writes more entries for a world (lyrveil.services.story_drafts).
     """
     name = _text(fields, "name", "nome", MAX_BOOK_NAME_CHARS)
     if not name:
         raise ValidationFailedError("Il nome non può essere vuoto.")
     guard_text(name, "nome")
+    description = _text(fields, "description", "descrizione", MAX_DESCRIPTION_CHARS)
+    guard_text(description, "descrizione")
     budget = fields.get("token_budget")
     if budget is not None:
         budget = _integer(
@@ -91,7 +93,7 @@ def checked_book(fields: Mapping[str, Any]) -> dict[str, Any]:
         )
     return {
         "name": name,
-        "description": _text(fields, "description", "descrizione", MAX_DESCRIPTION_CHARS),
+        "description": description,
         "scan_depth": _integer(
             fields, "scan_depth", "messaggi da leggere", DEFAULT_SCAN_DEPTH, MIN_SCAN_DEPTH, MAX_SCAN_DEPTH
         ),

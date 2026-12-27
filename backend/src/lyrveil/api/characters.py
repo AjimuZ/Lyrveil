@@ -16,12 +16,11 @@ from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
 
 from lyrveil.api.conversations import backup_erasure
-from lyrveil.api.jobs import JobOut, wake_worker
+from lyrveil.api.jobs import JobOut, job_out, wake_worker
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_draft import DraftLanguage
 from lyrveil.domain.characters import CharacterSummary, StoredCharacter, VersionSummary
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES, json_schema
-from lyrveil.domain.messages import JobRef
 from lyrveil.images.tags import CARD_CATEGORIES, load_vocabulary
 from lyrveil.media.store import MediaStore
 from lyrveil.services.character_creator import CharacterCreatorService
@@ -205,25 +204,18 @@ def _engine(request: Request) -> Engine:
     return engine
 
 
-def _job_out(request: Request, job: JobRef) -> JobOut:
-    """Wakes the worker for `job`, just queued, and returns it as the routes answer it. Needs a worker thread, as
-    wake_worker does."""
-    wake_worker(request)
-    return JobOut(id=job.id, kind=job.kind, status=job.status, queue_position=job.queue_position)
-
-
 def _queue_tags(request: Request, character_id: str) -> JobOut | None:
     """Queues the translation of the look of `character_id`, which a route has just stored, when a field of it waits for
     English tags, and returns the job; None when nothing waits or the queue is full."""
     job = VisualProfileTranslationService(_engine(request)).queue_waiting(character_id)
-    return None if job is None else _job_out(request, job)
+    return None if job is None else job_out(request, job)
 
 
 def _queue_avatar(request: Request, character_id: str) -> JobOut | None:
     """Queues the avatar of `character_id`, which an import has just created, when it has none, wakes the worker and
     returns the job; returns None when the character has an avatar or the queue is full."""
     job = queue_missing_avatar(_engine(request), request.app.state.media, character_id)
-    return None if job is None else _job_out(request, job)
+    return None if job is None else job_out(request, job)
 
 
 def _detail(character: StoredCharacter) -> CharacterDetail:
@@ -335,7 +327,7 @@ def start_draft(body: DraftBody, request: Request) -> JobOut:
         ai_card_text=body.ai_card_text,
         language=body.language,
     )
-    return _job_out(request, job)
+    return job_out(request, job)
 
 
 @router.post("/drafts/tags", response_model=JobOut, status_code=202)
@@ -346,7 +338,7 @@ def start_draft_tags(body: UnsavedCardBody, request: Request) -> JobOut:
     of a draft's, and no character is written. Answers 422 as the create route does for a card it refuses, 422
     `VALIDATION_ERROR` when no field waits for tags and 409 `CONFLICT` when the queue is full."""
     service = CharacterCreatorService(_engine(request))
-    return _job_out(request, service.start_tags(_as_card(body.card), body.draft_job_id))
+    return job_out(request, service.start_tags(_as_card(body.card), body.draft_job_id))
 
 
 @router.post("/portraits", response_model=JobOut, status_code=202)
@@ -357,7 +349,7 @@ def start_portrait(body: UnsavedCardBody, request: Request, portraits: PortraitS
     until `POST /characters?portrait_job_id=` makes it an avatar. No character is written. Answers 422 as the create
     route does for a card it refuses, and 409 `CONFLICT` when the queue is full."""
     drafted = CharacterCreatorService(_engine(request)).drafted_look(body.draft_job_id)
-    return _job_out(request, portraits.start(_as_card(body.card), drafted))
+    return job_out(request, portraits.start(_as_card(body.card), drafted))
 
 
 @router.delete("/portraits/{job_id}", status_code=204)

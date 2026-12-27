@@ -48,8 +48,9 @@ class BookStatus(StrEnum):
 @dataclass(frozen=True)
 class LoreBook:
     """One `lore_books` row: a character's own book (`kind` character, with `character_id`) or a world (`character_id`
-    None). `token_budget` None means only the block's budget applies. `entry_count` is read with the row. `description`
-    never reaches a prompt. `source` holds book fields kept from an import."""
+    None). `token_budget` None means only the block's budget applies. `entry_count` is read with the row. No reply reads
+    `description`: only the text model does, when it writes more entries for a world (ADR 0118). `source` holds book
+    fields kept from an import."""
 
     id: str
     kind: BookKind

@@ -48,9 +48,18 @@ def test_a_book_takes_its_defaults_and_its_limits() -> None:
     assert checked_book({"name": "Mondo", "scan_depth": 1, "token_budget": 50})["token_budget"] == 50
 
 
-def test_a_world_name_that_describes_a_minor_is_refused_without_quoting_it() -> None:
-    with pytest.raises(ContentPolicyBlockedError) as refused:
-        checked_book({"name": "Il regno delle bambine"})
+@pytest.mark.parametrize(
+    ("fields", "label"),
+    [
+        pytest.param({"name": "Il regno delle bambine"}, "nome", id="name"),
+        pytest.param({"name": "Mondo", "description": "Un regno di bambine."}, "descrizione", id="description"),
+    ],
+)
+def test_a_text_of_a_world_that_describes_a_minor_is_refused_without_quoting_it(
+    fields: dict[str, Any], label: str
+) -> None:
+    with pytest.raises(ContentPolicyBlockedError, match=f"«{label}»") as refused:
+        checked_book(fields)
     assert "bambine" not in refused.value.detail
 
 

@@ -777,6 +777,7 @@ lower the score of the [extraction evaluation](consistency-engine.md#extraction-
 | Summary checkpoint | `summary.v1.j2` (Python, `lyrveil/prompts/summary.py`, since P04.4) | `SummaryResult` | 700 |
 | Character draft | `character_draft.v3` (Python, `lyrveil/prompts/character_draft.py`; `v2` since 2026-12-16, ADR 0060; `v3` since P28.4: over a current card it asks to copy what the request does not name, and the prompt of a new character is that of `v2`) | `CharacterDraft` | 1500 |
 | Character from a card | `ai_card_draft.v1` (Python, `lyrveil/prompts/ai_card_draft.py`, since P32.2; ADR 0119) | `AiCardDraft` | 2000 |
+| World and more entries | `world_draft.v1` (Python, `lyrveil/prompts/world_draft.py`, since P31.7; ADR 0118) | `WorldDraft`, `EntriesDraft` | 1600 |
 | Visual identity | `visual_profile.v1.j2` (Python, `lyrveil/prompts/visual_profile.py`, since P05.3b) | `VisualIdentityResult` | 600 |
 | Image scene | `image_scene.v5.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a; ADR 0070, ADR 0071) | `ImageScene` | 400 |
 | Image proposal | `image_proposal.v1` (Python, `lyrveil/prompts/image_proposal.py`, since P30; ADR 0117) | `ImageProposalResult` | 200 |
@@ -924,6 +925,20 @@ differs from the shape above in four points:
   the adult age is written, and what a character can do without comes last.
 - The repair says why the last answer was refused and asks for shorter texts, but does not repeat that answer: it would
   take the room of the card, and most often it is a JSON that ended too early.
+
+`world_draft` (P31.7, not yet read by a real model) has two prompts of that shape, at temperature 0.4: a new world, and
+more entries for one that exists.
+
+- An entry is a title, two or three short sentences that are clear alone, and 3 to 5 keywords that somebody who speaks
+  of the thing would really write. Common words such as "casa" are ruled out: they would bring the entry into every
+  reply.
+- The model is asked for 5 to 8 entries. The grammar stops it at 8, and 3 usable ones are enough
+  ([API](api.md#lore-planned)).
+- For more entries it reads the name and the description of the world and the titles of up to 80 entries, the newest
+  first, within 3,000 characters. Code compares the answer with every title.
+- It is asked for adults and invented people only, and for facts, not scenes or dialogues. The content guard reads what
+  it writes.
+- The worked examples are in Italian. The language of the texts is a rule, and it is said again in the last line.
 
 `image_proposal` (P30, not yet read by a real model; [Contextual mode](image-generation.md#contextual-mode)) holds, in
 this order:

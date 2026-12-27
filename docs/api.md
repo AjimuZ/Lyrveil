@@ -1281,13 +1281,15 @@ have not run yet.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET`, `POST /lore/worlds` | List (`status`, `q`) and create worlds. |
+| `GET`, `POST /lore/worlds` | List (`status`, `q`) and create worlds, with their first `entries` (P31.7, see below). |
+| `POST /lore/drafts` | The text model proposes a world, or more entries for one, from a description. Starts `story_draft` and saves nothing (P31.7, see below). |
 | `GET`, `PUT`, `DELETE /lore/books/{id}` | A world or an own book, with its settings. `DELETE` is for worlds only. |
 | `POST /lore/books/{id}/archive`, `/unarchive` | Moves a world out of or back into the active list (P12.5a). No reply reads an archived world; its entries and links stay (P31.1). An own book is `409`. |
 | `POST /lore/books/{id}/duplicate` | Copies a world with its entries and without its links (P31.6, see below). An own book is `409`. |
 | `GET /characters/{id}/lore` | The character's own book, created empty on first use. |
 | `POST /characters/{id}/lore/import` | Fills an own book without entries with the lore of a [card of another application](#a-card-of-another-application) (P32.4). |
 | `GET`, `POST /lore/books/{id}/entries` | List (`q`, `enabled`) and create entries. |
+| `POST /lore/books/{id}/entries/batch` | Creates up to 50 entries, all or none (P31.7, see below). |
 | `GET`, `PUT`, `DELETE /lore/entries/{id}` | Read, replace, delete an entry. |
 | `GET`, `POST /lore/books/{id}/links`, `DELETE /lore/links/{id}` | The characters, scenarios and conversations a world is linked to. |
 | `GET /lore/links` | The worlds linked to one target: `character_id`, `scenario_id` or `conversation_id` (exactly one), each link with the world's `book_name` and `book_status` (P12.5b). |
@@ -1296,8 +1298,8 @@ have not run yet.
 | `POST /lore/worlds/import` | Imports a `lorebook_v3` file as a new world, with a report. |
 | `GET /lore/books/{id}/export` | Exports the book as `lorebook_v3`. |
 
-- Entries and book names pass the content guard (`422 CONTENT_POLICY_BLOCKED`). A key with no stem after stop-word
-  removal is `422 VALIDATION_ERROR` naming the key.
+- Entries, book names and, since P31.7, book descriptions pass the content guard (`422 CONTENT_POLICY_BLOCKED`). A key
+  with no stem after stop-word removal is `422 VALIDATION_ERROR` naming the key.
 - Status codes of the delivered routes:
   - `POST` of a world, an entry or a link answers `201`; `DELETE` answers `204`; the rest answer `200`.
   - An unknown book, entry, link, character, scenario or conversation is `404 NOT_FOUND`. `GET /characters/{id}/lore`
@@ -1323,8 +1325,29 @@ have not run yet.
   to stay within 120 characters.
   - The links are not copied: two worlds with the same entries on one character would write each line twice in the
     prompt.
-  - The entries are copied as they are stored. A key that today's rules refuse is copied too, but a name, title or
-    content that the content policy now refuses is `422 CONTENT_POLICY_BLOCKED`, and nothing is copied.
+  - The entries are copied as they are stored. A key that today's rules refuse is copied too, but a name, description,
+    title or content that the content policy now refuses is `422 CONTENT_POLICY_BLOCKED`, and nothing is copied.
+- `POST /lore/drafts` (P31.7, [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) takes
+  `{"description", "language", "book_id"}`: up to 2,000 characters in the user's words, the language of the texts (`it`,
+  the default, `en`, `fr`, `de` or `es`) and, for more entries, the world that gets them. It answers `202` with a
+  `story_draft` job and writes nothing else.
+  - A blank or over-long description is `422 VALIDATION_ERROR`; one that describes a minor, or a world whose name or
+    description does, is `422 CONTENT_POLICY_BLOCKED`. An unknown world is `404`. An own book, a world with 500 entries
+    and a full queue are `409 CONFLICT`. No job is queued then.
+  - The `result` of the job is `{"task", "name", "description", "entries", "left_out", "attempts"}`, with `task` as
+    `world`, or as `entries`, without `name` and `description`, for a world that exists. Each of the entries, 8 at most,
+    has `title`, `content` and `keys`, ready for the two routes below.
+  - `left_out` counts the entries that are not there: `blocked` by the content policy, `repeated` when the title is that
+    of another one or of an entry of the world, and `unusable` without a text or a keyword that can be saved.
+  - A new world needs 3 entries that are left, more entries need 1. An answer with fewer is asked once more; then the
+    job fails with `STRUCTURED_OUTPUT_INVALID`, or with `CONTENT_POLICY_BLOCKED` when the content policy is the cause.
+    When the world is gone or full in the meantime, the job fails with `INTERNAL` and a detail that says so.
+  - `GET /jobs/{id}` answers the proposal for a day after the job ended, then `404`.
+- `POST /lore/worlds` also takes `entries`, a list of up to 50 objects with the fields of an entry, and
+  `POST /lore/books/{id}/entries/batch` takes `{"entries": [...]}`, from 1 to 50, and answers `201` `{"items": [...]}`
+  with the new entries in their order (P31.7). Either all of it is stored or nothing is. An entry is refused as it is
+  alone, and `Voce 2: ` before the detail says that it is the second. Entries that would take the book over 500 are
+  `409 CONFLICT`. A `PUT` of a book refuses `entries`.
 - `GET /conversations/{id}/lore` (P31.5, [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) answers
   `{"items": [{"book_id", "kind", "name", "status", "entry_count", "read", "reasons"}]}`: the worlds linked to the chat
   or to one of its characters, by name, then the own books of its characters, in their order. A book is there once,

@@ -24,6 +24,9 @@ still not run.
   colour of its own, the picture of the chat says how many are not in it, and the line under the title says who is there
   while nobody writes. Who leaves a group keeps the name on its messages. In the menu of a larger group **Personaggi del
   gruppo** leads to the profile and the memory of each. Written, not yet run.
+- The text model can write a world, or more entries for one, from a description in your words (P31.7,
+  [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)). It proposes up to 8 entries with their keywords and
+  saves nothing. For now only the API does it: the app follows. Written, not yet run.
 - Sound effects (P34, [ADR 0121](docs/decisions/0121-sound-effects.md)). In the open chat a short sound says that your
   message left, that a reply or a photo is there, or that something went wrong. A message in another chat has its own
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
@@ -435,6 +438,9 @@ still not run.
   [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)). Its entries and its links stay, and work again when
   you restore it. Before, **Archivia** only hid the world from the list, so chats linked to a world that is already
   archived stop reading it with this version. Written, not yet run.
+- The description of a world follows the same content rules as its name and its entries (P31.7, [ADR
+  0118](docs/decisions/0118-worlds-and-scenarios-together.md)), because the text model can now read it. Written, not yet
+  run.
 - No word that makes a person look younger reaches a picture of an anime character any more, as for the realistic ones
   (P29.1, [ADR 0115](docs/decisions/0115-no-word-for-a-young-look-in-any-picture.md)): `young`, `childlike`, `school
   uniform` and others are left out of the prompt, and the character is drawn dressed all the same. The card keeps them.

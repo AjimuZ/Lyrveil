@@ -118,6 +118,7 @@ speech/
 | --- | --- | --- |
 | `CharacterService` | `services` | CRUD, versioning, diff, restore, locks, duplicate, import and export. Sole writer of canonical data. |
 | `CharacterCreatorService` | `services` | Natural-language drafts, draft validation, avatar requests. Delivered in P03.3: the drafts, as the `character_draft` handler. Since P32.2 also from the text of a card of another application, whose own rules are in `services/ai_card_draft.py`; what both drafts share is in `services/draft_rules.py`. |
+| `StoryDraftService` | `services` | A world, or more entries for one, proposed from a description. Written in P31.7 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)): it queues `story_draft`, is its handler, and deletes the jobs of the kind a day after they ended. It never writes a book. |
 | `CharacterAssetService` | `services` | Character assets: upload, crop, list, primary avatar, delete, and the files of the media routes. Delivered in P03.4a, without generated avatars (P05). |
 | `ConversationService` | `services` | Chat list, creation, pinning, archive, deletion, read state, unread counts. Since P07.6 `mark_read` moves the read mark forward, and a listed chat carries its unread count (finished character messages after the mark), a preview of the newest finished message and its activity. |
 | `MessageService` | `services` | Sending, variants, edits, deletion, search. Notifies derived data on changes. Delivered in P02.5b: send, edit, delete, regenerate, variants and history paging; search with P02.5d, over every message of the chat since P22.1 ([ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)); the notification with P04.7, through `InvalidationService` (`services/invalidation.py`) in the transaction of each change ([Delivered in P04.7](memory-engine.md#delivered-in-p047)). |
@@ -808,6 +809,7 @@ Since P06.5 ([Safe shutdown](gpu-orchestration.md#safe-shutdown)):
 | --- | --- |
 | `chat_reply`, `chat_regenerate` | Lease, `ContextBuilder`, stream through `ReplyNormalizer`, reply checks, at most one corrective regeneration, commit, release, then extraction trigger and, since P30, the trigger of `image_proposal`. |
 | `character_draft` | Lease, structured generation, safety check, tags of the look, store draft in `result_json`. |
+| `story_draft` | Lease, read the world when there is one, structured generation, leave out the entries that could not be saved, store the proposal in `result_json`. |
 | `image_request` | Stages in [Image generation](image-generation.md#job-stages). |
 | `visual_profile_translate` | Lease, structured generation of `VisualIdentityResult` under a vocabulary grammar, sanitizer, store the tags of the fields that wait for them as a new version ([Visual consistency](#visual-consistency)). |
 | `image_proposal` | Lease, structured generation, then in one transaction read the newest messages again and store a proposal when it is valid and they are the same. Written in P30. |
@@ -847,6 +849,13 @@ Since P03.6a the safety check is the content guard, run inside the draft's valid
 repair; a repair the guard refuses too fails the job with `CONTENT_POLICY_BLOCKED`, without a retry. The route checks
 the description with the same guard before it queues the job, and the handler checks it again before it generates, for
 a job queued before a list entry existed.
+
+Written in P31.7: `story_draft`, run by `StoryDraftService` (`services/story_drafts.py`) and registered in the lifespan
+beside the others. An entry that the content guard refuses, that repeats a title or that has no usable keyword is left
+out and counted, so one bad entry does not cost the whole answer; only an answer with too few entries left gets the one
+repair. The user saves the proposal through the routes of the lore, which check it as if it had been typed. The jobs
+that ended are deleted a day later: `run_forever` looks at the start and every hour, beside the scheduler, as it is done
+for the portraits.
 
 Delivered in P10.3 and removed on 2026-12-17 by
 [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md): `card_conversion`, run by
@@ -983,7 +992,7 @@ Choices the documents did not fix:
 
 - `stage` names the step that runs next, from which `required_mode` derives. [Job stages](image-generation.md#job-stages)
   says it records the last finished step; the two agree once a stage writes its results before the job moves on.
-- Backoffs the retry table does not give: 5 s for `character_draft`, `visual_profile_translate` and
+- Backoffs the retry table does not give: 5 s for `character_draft`, `story_draft`, `visual_profile_translate` and
   `proactive_message`, like a reply. `image_proposal` and `maintenance` have one attempt and no backoff.
 - `voice_transcription` waits 3 s: its first failure is mostly the speech service that starts, and somebody waits for
   the reply. `voice_synthesis` waits the same, for the same reason.
