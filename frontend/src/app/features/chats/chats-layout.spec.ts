@@ -261,7 +261,7 @@ describe('ChatsLayout', () => {
     filtered.flush({ items: [] });
     await settle();
     const empty = root().querySelector('ob-empty-state');
-    expect(empty?.querySelector('p')?.textContent).toBe('Nessuna conversazione legge il mondo «Aldara».');
+    expect(empty?.querySelector('p')?.textContent).toBe('Nessuna conversazione attiva legge il mondo «Aldara».');
 
     const clear = empty?.querySelector('button');
     expect(clear?.textContent?.trim()).toBe('Togli il filtro');

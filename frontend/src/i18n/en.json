@@ -73,7 +73,7 @@
   "chats.empty.active": "You have no conversations yet. Choose “New conversation” to start.",
   "chats.empty.archived": "You have no archived conversations.",
   "chats.empty.search": "No conversations match your search.",
-  "chats.empty.world": "No conversation reads the world “{name}”.",
+  "chats.empty.world": "No active conversation reads the world “{name}”.",
   "chats.empty.worldArchived": "No archived conversation reads the world “{name}”.",
   "chats.empty.worldSearch": "No conversation of the world “{name}” matches your search.",
   "chats.retry": "Try again",

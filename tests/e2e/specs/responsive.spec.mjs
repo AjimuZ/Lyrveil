@@ -97,7 +97,7 @@ for (const size of sizes) {
       expect(created.status()).toBe(201);
       await page.goto('/chats');
       await page.getByLabel('Mondo', { exact: true }).selectOption({ label: name });
-      await expect(page.getByText(`Nessuna conversazione legge il mondo «${name}».`)).toBeVisible();
+      await expect(page.getByText(`Nessuna conversazione attiva legge il mondo «${name}».`)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Togli il filtro' })).toBeVisible();
       await expectNoSidewaysOverflow(page);
 
