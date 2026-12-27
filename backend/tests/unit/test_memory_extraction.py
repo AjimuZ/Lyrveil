@@ -253,6 +253,16 @@ def test_a_quiet_chat_needs_four_readable_messages_and_no_pending_one() -> None:
     assert not is_idle_due([waiting, *chat(6, start=8)])
 
 
+def test_one_readable_message_is_enough_for_a_member_that_left() -> None:
+    assert not is_idle_due([], left=True)
+    assert not is_idle_due([message(1, deleted=True)], left=True)
+    for count in (1, 2, 3):
+        assert is_idle_due(chat(count), left=True), count
+        assert not is_idle_due(chat(count)), "more can come for those that are in the chat"
+    waiting = message(2, Author.CHARACTER, "", MessageStatus.QUEUED)
+    assert not is_idle_due([*chat(1), waiting], left=True)
+
+
 def test_the_fingerprint_ignores_case_accents_stop_words_order_and_repeats() -> None:
     assert fingerprint("Ama il mare.", "it") == fingerprint("il MARE, lo ama, ama", "it")
     assert fingerprint("Perché è così?", "it") == fingerprint("perche e cosi", "it")

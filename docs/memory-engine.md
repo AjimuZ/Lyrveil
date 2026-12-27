@@ -132,7 +132,7 @@ flowchart TD
 | Window | `memory.extract_every_messages` unprocessed messages. Default 10, allowed 8 to 12. |
 | Significant event | The user message matches `prompts/it/significant_patterns.txt` and at least 2 messages are unprocessed. Examples: `ricordati`, `non dimenticare`, `ho cambiato`, `mi sono trasferit`, `ti prometto`, `ho deciso`. |
 | User action | **Ricorda questo** on a message. It runs no extraction: the user writes the memory ([Delivered in P25.7](#delivered-in-p257)). |
-| Idle flush | The conversation is idle for `memory.idle_flush_minutes` (15) with at least 4 unprocessed messages and no reply still to come ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)). |
+| Idle flush | The conversation is idle for `memory.idle_flush_minutes` (15) with at least 4 unprocessed messages, or 1 for a character that has left the group, and no reply still to come ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)). |
 | Re-evaluation | A source message changed. See [Invalidation](#invalidation-after-message-changes). |
 
 In a group each member is checked apart and has its own job ([Delivered in P23.4](#delivered-in-p234)). It never reads
@@ -540,7 +540,8 @@ in P23.7](#delivered-in-p237).
 - **Extraction.** `queue_extraction_if_due` checks each member against its own cursor and queues one job for each that
   is due. A run writes for its member only. The run of a window is unique in its chat, so the hash of a member after the
   first also covers its id (`member_hash`); the first one keeps the plain hash, which is that of every one-to-one chat.
-- **Idle flush.** One member at a time, the chat that went quiet last first.
+- **Idle flush.** One member at a time, the chat that went quiet last first. Since P33.4 one unread message is enough
+  for a member that has left ([below](#written-in-p334)).
 - **Invalidation.** A changed message is weighed for every member: its memories and episodes, its state, and one
   re-evaluation for each member whose cursor has passed the message.
 - **Ricorda questo.** Every member remembers what the user wrote, because all of them read it, and only the author
@@ -586,8 +587,9 @@ episode or a change of the state of that one. It is a rule of the code and not o
 
 - **Extraction.** The cursor of a member starts where it came. For one that left the messages end where it left
   (`unread_messages`): it still reads what it was there for, when it is due or when the chat goes quiet, and then
-  nothing asks for it again (`quiet_members`). The two messages that a window shows for context begin where the member
-  came too.
+  nothing asks for it again (`quiet_members`). When the chat goes quiet one message is enough for it, where the others
+  need four (`least_after_quiet`): no other will ever come for it, and its last ones are often the goodbye. The two
+  messages that a window shows for context begin where the member came too.
 - **Re-evaluation.** An edited message is weighed again only for who was there when it was written, and the range is cut
   to the messages that the member was there for (`Member.present_between`). The run cuts it a second time, because a job
   can be older than the last change of who is in the group. So a message from before a member came stays out also when

@@ -55,12 +55,12 @@ from lyrveil.memory.companions import Reader, as_kept_by, concerns
 from lyrveil.memory.text import fingerprint, match_query
 from lyrveil.memory.window import (
     CONTEXT_MESSAGES,
-    IDLE_FLUSH_MIN_MESSAGES,
     ExtractionSettings,
     Window,
     WindowMessage,
     is_due,
     is_idle_due,
+    least_after_quiet,
     member_hash,
     select_window,
     significant_patterns,
@@ -213,8 +213,14 @@ def idle_flush_due(connection: Connection, settings: ExtractionSettings, now: da
     The members that persistence.memory_extraction.quiet_members leaves out are never returned.
     """
     quiet_before = to_utc_text(now - timedelta(minutes=settings.idle_flush_minutes))
-    for member in repository.quiet_members(connection, quiet_before, IDLE_FLUSH_MIN_MESSAGES):
-        if is_idle_due(repository.unread_messages(connection, member, SCAN_LIMIT)):
+    quiet = repository.quiet_members(
+        connection,
+        quiet_before,
+        least=least_after_quiet(left=False),
+        least_when_left=least_after_quiet(left=True),
+    )
+    for member, left in quiet:
+        if is_idle_due(repository.unread_messages(connection, member, SCAN_LIMIT), left=left):
             return member
     return None
 

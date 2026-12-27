@@ -890,11 +890,13 @@ def has_active_extraction_job(connection: Connection, member: MemberKey, exclude
     )
 
 
-def quiet_members(connection: Connection, quiet_before: str, least: int) -> list[MemberKey]:
+def quiet_members(
+    connection: Connection, quiet_before: str, *, least: int, least_when_left: int
+) -> list[tuple[MemberKey, bool]]:
     """Returns the members of the chats whose last message is not after `quiet_before` (UTC text) that have at least
-    `least` message numbers after their cursor, those of the chat that went quiet last first, each chat's in their
-    order. For a member that left, the numbers end where it left. The caller reads the messages: a number can belong to
-    a deleted, failed or pending one.
+    `least` message numbers after their cursor, and whether each has left: for one that did the numbers end where it
+    left, and `least_when_left` of them are enough. Those of the chat that went quiet last come first, each chat's in
+    their order. The caller reads the messages: a number can belong to a deleted, failed or pending one.
 
     Leaves out deleted chats, members with an extraction queued or running, and members for whom one that began after
     the last message failed or was cancelled: it had its attempts, and the next message starts another. Archived chats
@@ -903,10 +905,11 @@ def quiet_members(connection: Connection, quiet_before: str, least: int) -> list
     """
     rows = connection.execute(
         text(
-            "SELECT c.id, cm.character_id FROM conversations AS c JOIN conversation_members AS cm "
-            "ON cm.conversation_id = c.id WHERE c.status != 'deleted' "
+            "SELECT c.id, cm.character_id, cm.left_seq IS NOT NULL FROM conversations AS c "
+            "JOIN conversation_members AS cm ON cm.conversation_id = c.id WHERE c.status != 'deleted' "
             "AND c.last_message_at <= :quiet_before "
-            "AND coalesce(cm.left_seq, c.next_seq - 1) - cm.last_extracted_seq >= :least "
+            "AND coalesce(cm.left_seq, c.next_seq - 1) - cm.last_extracted_seq "
+            ">= CASE WHEN cm.left_seq IS NULL THEN :least ELSE :least_when_left END "
             "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS i WHERE i.kind = 'image_request' "
             "AND i.status IN ('queued', 'running')) "
             "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS j WHERE j.kind = 'memory_extraction' "
@@ -915,6 +918,6 @@ def quiet_members(connection: Connection, quiet_before: str, least: int) -> list
             "OR (j.status IN ('failed', 'cancelled') AND j.created_at >= c.last_message_at))) "
             "ORDER BY c.last_message_at DESC, c.id DESC, cm.position"
         ),
-        {"quiet_before": quiet_before, "least": least},
+        {"quiet_before": quiet_before, "least": least, "least_when_left": least_when_left},
     )
-    return [MemberKey(conversation_id, character_id) for conversation_id, character_id in rows]
+    return [(MemberKey(conversation_id, character_id), bool(left)) for conversation_id, character_id, left in rows]

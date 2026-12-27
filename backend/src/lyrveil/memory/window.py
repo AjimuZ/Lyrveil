@@ -192,10 +192,16 @@ def is_due(after_cursor: Sequence[WindowMessage], every_messages: int, patterns:
     )
 
 
-def is_idle_due(after_cursor: Sequence[WindowMessage]) -> bool:
+def is_idle_due(after_cursor: Sequence[WindowMessage], *, left: bool = False) -> bool:
     """Tells whether a chat that went quiet is worth a run, from its messages after the cursor ordered by seq: at least
-    IDLE_FLUSH_MIN_MESSAGES readable ones, and none still being produced. How long the chat has been quiet is the
-    caller's to check."""
+    `least_after_quiet` readable ones, and none still being produced. How long the chat has been quiet is the caller's
+    to check."""
     if any(message.pending for message in after_cursor):
         return False
-    return sum(message.readable for message in after_cursor) >= IDLE_FLUSH_MIN_MESSAGES
+    return sum(message.readable for message in after_cursor) >= least_after_quiet(left=left)
+
+
+def least_after_quiet(*, left: bool) -> int:
+    """Returns how many messages a member must have unread for a run when its chat goes quiet: IDLE_FLUSH_MIN_MESSAGES,
+    and one is enough when it has left, because no other will ever come for it (ADR 0120)."""
+    return 1 if left else IDLE_FLUSH_MIN_MESSAGES

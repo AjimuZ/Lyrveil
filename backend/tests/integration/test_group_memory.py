@@ -332,6 +332,26 @@ async def test_who_left_reads_up_to_its_last_message_and_no_further(migrated: En
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("unread", [1, 2, 3])
+async def test_who_left_reads_its_last_messages_however_few(migrated: Engine, unread: int) -> None:
+    """The goodbye is among them, and no other message will ever come for it. The others wait for more."""
+    group = Changing(migrated)
+    group.talk(10)
+    group.read_up_to(10 - unread, group.chat.first, SECOND)
+    later = START + timedelta(hours=1)
+
+    def asked_when_quiet() -> MemberKey | None:
+        return read(migrated, lambda connection: idle_flush_due(connection, ExtractionSettings(), later))
+
+    assert asked_when_quiet() is None
+    group.leave(SECOND)
+    assert asked_when_quiet() == MemberKey(group.id, SECOND)
+    # Two more are shown for context.
+    assert await group.reads(SECOND) == ("completed", list(range(9 - unread, 11)))
+    assert asked_when_quiet() is None
+
+
+@pytest.mark.anyio
 async def test_each_window_names_the_group_as_it_was(migrated: Engine) -> None:
     group = Changing(migrated)
     group.talk(12)
