@@ -10,9 +10,10 @@ import { AiCardExtras } from './ai-card-extras';
 import { AiCardSaved } from './ai-card-saved';
 import { AiCardOrigin } from './ai-card.model';
 
-const MIA = { id: 'c1', primary_language: 'it' } as unknown as Character;
+const MIA = { id: 'c1', first_name: 'Mia', primary_language: 'it' } as unknown as Character;
 const ORIGIN = {
-  sameName: true,
+  name: 'Mia Rossi',
+  first_name: 'Mia',
   opening: { title: 'Di notte', description: '', setting: '', opening_message: 'Ci sei?' },
   saveOpening: true,
   file: new File(['card'], 'mia.png'),

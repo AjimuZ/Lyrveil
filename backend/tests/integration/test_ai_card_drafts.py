@@ -103,7 +103,9 @@ async def test_a_card_becomes_a_character_and_a_scenario_that_a_save_accepts(
     }
     assert (result["character_id"], result["attempts"], result["tags_error"]) == (None, 1, None)
     assert result["card_shortened"] is False
-    assert result["opening"] == raw["opening"]
+    named = {field: text.replace("{{char}}", "Dario") for field, text in result["opening"].items()}
+    assert named == raw["opening"]
+    assert result["opening"]["description"].startswith("{{char}} "), "the scenario follows a character that is renamed"
     card = result["card"]
     assert (card["identity"]["first_name"], card["identity"]["primary_language"]) == ("Dario", language)
     assert card["visual"]["identity_en"]["hair_color"] == "brown hair", "the look is translated in the same job"

@@ -366,7 +366,7 @@
   "scenarios.description": "Descrizione",
   "scenarios.setting": "Ambientazione",
   "scenarios.opening": "Messaggio iniziale",
-  "scenarios.openingHint": "Facoltativo. Diventa il primo messaggio del personaggio quando inizia la conversazione. Scrivilo come un messaggio dal telefono: non siete nello stesso posto.",
+  "scenarios.openingHint": "Facoltativo. Diventa il primo messaggio del personaggio quando inizia la conversazione. Scrivilo come un messaggio dal telefono: non siete nello stesso posto. In questi testi {{char}} è il nome del personaggio e {{user}} il tuo.",
   "scenarios.character": "Personaggio",
   "scenarios.anyCharacter": "Qualsiasi personaggio",
   "scenarios.persona": "Persona",

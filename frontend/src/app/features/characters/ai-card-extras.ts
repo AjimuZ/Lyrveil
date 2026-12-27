@@ -5,8 +5,11 @@ import { Observable, firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
+import { withNames } from '../../core/text/placeholders';
 import { Character } from '../chats/chats.model';
+import { SCENARIO_LIMITS } from '../scenarios/scenario.model';
 import { AiCardOrigin, offersLore } from './ai-card.model';
+import { DraftOpening } from './card.model';
 
 /** The answer of `POST /characters/{id}/lore/import`, without the book: what became of the entries of the card. */
 export interface CardLore {
@@ -39,10 +42,13 @@ export class AiCardExtras {
 
   readonly current = this.kept.asReadonly();
 
-  /** Saves what the user chose to keep of `origin` with `character`, which was just created from that card. */
+  /**
+   * Saves what the user chose to keep of `origin` with `character`, which was just created from that card. Both extras
+   * go by the name that was saved, not by the one that the model wrote.
+   */
   async keep(character: Character, origin: AiCardOrigin): Promise<void> {
     const scenario = origin.saveOpening && origin.opening !== null;
-    const lore = origin.addLore && offersLore(origin);
+    const lore = origin.addLore && offersLore(origin, character.first_name);
     if (scenario || lore) {
       await this.run({
         character,
@@ -72,8 +78,9 @@ export class AiCardExtras {
   private async run(kept: AiCardKept): Promise<void> {
     this.kept.set(kept);
     const { character, origin } = kept;
-    if (kept.scenario?.state === 'running') {
-      const body = { ...origin.opening, character_id: character.id, language: character.primary_language };
+    if (kept.scenario?.state === 'running' && origin.opening !== null) {
+      const opening = titled(origin.opening, character.first_name);
+      const body = { ...opening, character_id: character.id, language: character.primary_language };
       this.tell(character.id, { scenario: await settled(this.api.post('/scenarios', body)) });
     }
     if (kept.lore?.state === 'running' && origin.file !== null) {
@@ -88,6 +95,11 @@ export class AiCardExtras {
   private tell(id: string, change: Partial<Pick<AiCardKept, 'scenario' | 'lore'>>): void {
     this.kept.update((kept) => (kept?.character.id === id ? { ...kept, ...change } : kept));
   }
+}
+
+/** `opening` with the name `char` in its title. A chat puts the names into the other texts, but shows no title. */
+function titled(opening: DraftOpening, char: string): DraftOpening {
+  return { ...opening, title: withNames(opening.title, { char }).slice(0, SCENARIO_LIMITS.title) };
 }
 
 export function isRunning({ scenario, lore }: AiCardKept): boolean {

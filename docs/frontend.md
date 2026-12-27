@@ -992,14 +992,16 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   - **What the form was written from** (`origin`) is not what is at the question: a draft from a description and
     **Compila a mano** clear it, and **Torna alla scheda di prima** puts back the one of that form.
   - **The scenario and the lore** (P32.4). Above the form, **Come può iniziare la chat** shows the beginning that the
-    model wrote, with **Salva anche lo scenario** already ticked. The lore of the card has a tick of its own, off, and
-    is offered only to a character that kept the name of the card, as long as its file is here: another name, or a
-    reload, takes it away and the page says so.
-  - **After the save** `AiCardExtras` (`ai-card-extras.ts`, one for the whole application) sends `POST /scenarios` and
-    then `POST /characters/{id}/lore/import`. The character is stored already, so one that fails loses nothing else.
-    The page of the character opens at once and `ai-card-saved.ts` tells there what runs, what was saved, with the way
-    to **Scenari** and to the lore, and what failed and why, with **Riprova**. The lore of a large card takes a while:
-    it goes on when the user leaves the page.
+    model wrote, with **Salva anche lo scenario** already ticked. The names stand in place of `{{char}}` and `{{user}}`
+    (`core/text/placeholders.ts`): the one in the form, and that of the default persona, which a new chat takes. The
+    lore of the card has a tick of its own, off, and is offered only to a character that kept the name of the card, as
+    long as its file is here: another name, or a reload, takes it away and the page says so. All of this follows the
+    name in the form until the save.
+  - **After the save** `AiCardExtras` (`ai-card-extras.ts`, one for the whole application) sends `POST /scenarios`, with
+    the saved name in the title, and then `POST /characters/{id}/lore/import`. The character is stored already, so one
+    that fails loses nothing else. The page of the character opens at once and `ai-card-saved.ts` tells there what runs,
+    what was saved, with the way to **Scenari** and to the lore, and what failed and why, with **Riprova**. The lore of
+    a large card takes a while: it goes on when the user leaves the page.
 - **The card.** It fills every field and gets its portrait. Nothing is saved: only **Salva personaggio** creates the
   character. A note lists the fields the model wrote (`proposed_fields`), and each has the mark **proposto**.
 - **The portrait** (P28.3, `portrait-draft.ts` and `portrait-panel.ts`, the routes of
@@ -1318,8 +1320,9 @@ and `lyr-stories-switch` (`core/shell/stories-switch.ts`) sits under the title: 
 Since P31.2 the form has **Persona**: **Quella predefinita** or one of the active personas, which the new chat picker
 then finds already chosen. A scenario that names an archived persona shows **Persona archiviata** and keeps it until
 another one is chosen; when the personas cannot be read the choice is left out and a save sends back the persona that
-was there. The hint of **Messaggio iniziale** asks for a message written from the phone
-([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)). Tests: `scenarios-screen.spec.ts`.
+was there. A card shows the names of the character and of the persona in place of `{{char}}` and `{{user}}`; the form
+keeps the two, and its hint says what they are. The hint of **Messaggio iniziale** asks for a message written from the
+phone ([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)). Tests: `scenarios-screen.spec.ts`.
 
 Since P31.4 the form of a new scenario ends with **Mondi**, the same chips as in the new-chat picker
 ([Worlds and lore](#11-worlds-and-lore-partly-built)), and creates it with the worlds pressed. The form of a scenario

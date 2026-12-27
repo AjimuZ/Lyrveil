@@ -728,8 +728,10 @@ twice, and with both your usual model and Rocinante X where the line says **both
   poem" still gives a character
   ([P32.2](roadmap.md#p32-a-character-that-starts-from-a-character-card)).
 - [ ] **The scenario of a card.** Under **Come può iniziare la chat** the first message is in Italian, reads as a
-  message from a phone and does not name you. Save, start a chat with **Scenario** set to it, and the character goes on
-  from there ([P32.4](roadmap.md#p32-a-character-that-starts-from-a-character-card)).
+  message from a phone and does not name you. Change the name of the character: the scenario changes with it. No
+  `{{user}}` is left on the page, and the biography reads well where it says "l'utente". Save, start a chat with
+  **Scenario** set to it, and the character goes on from there
+  ([P32.4](roadmap.md#p32-a-character-that-starts-from-a-character-card)).
 - [ ] **The lore of a real card.** Take a card whose book has 50 entries or more, write a character from it, tick
   **Aggiungi anche le voci di lore della card** and save. Write down how long it takes and how many came in. Then name
   one of its keywords in a chat: the reply uses that entry, and **Diagnostica** in the memory lists it under **Voci di

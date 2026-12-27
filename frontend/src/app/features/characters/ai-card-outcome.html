@@ -2,7 +2,7 @@
   <p class="notice" role="status">{{ notice }}</p>
 }
 @if (start.origin(); as origin) {
-  @if (origin.opening; as opening) {
+  @if (opening(); as opening) {
     <section class="notice" aria-labelledby="ai-card-opening-title">
       <h2 class="title" id="ai-card-opening-title">{{ 'aiCard.opening.title' | t }}</h2>
       @if (opening.description !== '') {

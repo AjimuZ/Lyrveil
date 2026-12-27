@@ -1,6 +1,7 @@
 """T-CRD-06: the `{{char}}` and `{{user}}` placeholders of a card's texts render at prompt time, with the character's
 first name and the user's name, in the reply and proactive prompts, while the stored card keeps them
-(lyrveil/domain/card_placeholders.py through lyrveil/context/builder.py). Also T-MOD-05 with placeholders in the card.
+(lyrveil/domain/card_placeholders.py through lyrveil/context/builder.py). Also T-MOD-05 with placeholders in the card,
+and the words of T-CHR-28 that stand for the placeholders in the draft from a card of another application.
 
 The prompt tests use a fake runtime whose tokenizer counts whitespace-separated words, as
 tests/unit/test_context_builder.py does.
@@ -13,7 +14,15 @@ import pytest
 
 from lyrveil.context.builder import Assembly, ContextBuilder, ContextRequest
 from lyrveil.domain.card import CharacterCard
-from lyrveil.domain.card_placeholders import render_card, render_text
+from lyrveil.domain.card_draft import DraftLanguage
+from lyrveil.domain.card_placeholders import (
+    render_card,
+    render_text,
+    says_nothing,
+    with_the_user,
+    with_you,
+    without_name,
+)
 from lyrveil.domain.messages import Author, Message, MessageStatus
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
@@ -119,6 +128,58 @@ def test_render_text_replaces_the_two_placeholders_in_any_case() -> None:
     assert render_text("Nessun segnaposto.", "Livia", "Anna") == "Nessun segnaposto."
     # Only the two placeholders are read: any other pair of braces stays as written.
     assert render_text("{{random: a, b}} e {{char}", "Livia", "Anna") == "{{random: a, b}} e {{char}"
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "spoken", "told"),
+    [
+        ("it", "La prima sera con {{user}}", "La prima sera con te", "La prima sera con l'utente"),
+        ("it", "Un messaggio a {{ User }}", "Un messaggio a te", "Un messaggio all'utente"),
+        ("it", "{{user}} e la pioggia", "Tu e la pioggia", "L'utente e la pioggia"),
+        ("it", "Piove. Di {{user}} si fida", "Piove. Di te si fida", "Piove. Dell'utente si fida"),
+        ("it", "Livia, {{user}} e il mare", "Livia, te e il mare", "Livia, l'utente e il mare"),
+        ("en", "{{user}}'s first night", "Your first night", "The user's first night"),
+        ("en", "In {{user}}'s room", "In your room", "In the user's room"),
+        ("en", "Livia and {{user}}", "Livia and you", "Livia and the user"),
+        ("en", "Nobody is here.", "Nobody is here.", "Nobody is here."),
+    ],
+)
+def test_words_take_the_place_of_the_user(language: DraftLanguage, text: str, spoken: str, told: str) -> None:
+    assert (with_you(text, language), with_the_user(text, language)) == (spoken, told)
+
+
+def test_a_text_that_only_calls_the_user_by_name_loses_the_name() -> None:
+    for text, expected in (
+        ("{{user}}? Ci sei?", "Ci sei?"),
+        ("{{user}}: ciao", "ciao"),
+        ("Il faro è acceso, {{user}}", "Il faro è acceso"),
+        ("ciao {{user}}! piove, {{user}}. dormi?", "ciao! piove. dormi?"),
+        ("Buonanotte {{user}}", "Buonanotte"),
+    ):
+        assert with_you(text, "it") == expected
+    assert with_you("Hey {{user}}, awake?", "en") == "Hey, awake?"
+
+
+def test_the_placeholder_takes_the_place_of_the_name() -> None:
+    text = "Livia Sarno scrive. Il faro di Livia è acceso, e l'amica di Liviana dorme. {{char}} no."
+    expected = "{{char}} scrive. Il faro di {{char}} è acceso, e l'amica di Liviana dorme. {{char}} no."
+    assert without_name(text, "Livia", "Sarno") == expected
+    assert render_text(expected, "Livia", "Anna") == text.replace("Livia Sarno", "Livia").replace("{{char}}", "Livia")
+    assert without_name("Livia's light, by Livia Sarno.", "Livia", None) == "{{char}}'s light, by {{char}} Sarno."
+    # A name in lower case can be an ordinary word, and the word of a placeholder is no name.
+    assert without_name("la luna è alta, char. {{char}}", "Luna", None) == "la luna è alta, char. {{char}}"
+    assert without_name("{{char}}", "char", None) == "{{char}}"
+    assert without_name("Livia", "", None) == "Livia"
+
+
+def test_a_text_of_placeholders_and_signs_says_nothing() -> None:
+    assert [says_nothing(text) for text in ("{{user}}?", " {{Char}}, {{user}}…", "", "👋", "{{user}}, ci sei?")] == [
+        True,
+        True,
+        True,
+        False,
+        False,
+    ]
 
 
 def test_render_card_renders_every_text_with_the_first_name_and_leaves_the_card_unchanged() -> None:

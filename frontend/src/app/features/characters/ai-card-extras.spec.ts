@@ -5,8 +5,10 @@ import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../core/api/providers';
 import { Character } from '../chats/chats.model';
+import { SCENARIO_LIMITS } from '../scenarios/scenario.model';
 import { AiCardExtras } from './ai-card-extras';
 import { AiCardOrigin } from './ai-card.model';
+import { DraftOpening } from './card.model';
 
 const MIA = { id: 'c1', first_name: 'Mia', primary_language: 'en' } as unknown as Character;
 const OPENING = {
@@ -17,7 +19,7 @@ const OPENING = {
 };
 const ORIGIN: AiCardOrigin = {
   name: 'Mia Rossi',
-  sameName: true,
+  first_name: 'Mia',
   shortened: false,
   pictureLeft: null,
   opening: OPENING,
@@ -71,7 +73,8 @@ describe('AiCardExtras (T-CHR-30)', () => {
   it('sends only what the user wants and the character can have', async () => {
     await extras.keep(MIA, { ...ORIGIN, saveOpening: false, addLore: false });
     await extras.keep(MIA, { ...ORIGIN, opening: null, addLore: false });
-    await extras.keep(MIA, { ...ORIGIN, saveOpening: false, sameName: false });
+    // The name that was saved counts, not the one of the draft.
+    await extras.keep({ ...MIA, first_name: 'Sofia' }, { ...ORIGIN, saveOpening: false });
     await extras.keep(MIA, { ...ORIGIN, saveOpening: false, file: null });
     expect(extras.current()).toBeNull();
 
@@ -79,6 +82,23 @@ describe('AiCardExtras (T-CHR-30)', () => {
     lore().flush(LORE);
     await kept;
     expect(states()).toEqual([undefined, 'saved']);
+  });
+
+  it('puts the name that was saved into the title, and leaves the other places to the chat', async () => {
+    const opening = { ...OPENING, title: "{{char}}'s night shift", description: '{{char}} writes to {{user}}.' };
+    const kept = extras.keep({ ...MIA, first_name: 'Sofia' }, { ...ORIGIN, opening, addLore: false });
+    const request = scenario();
+    expect(request.request.body).toMatchObject({ ...opening, title: "Sofia's night shift" });
+    request.flush({ id: 's1' });
+    await kept;
+
+    // A name can be longer than its placeholder, and a scenario refuses a longer title.
+    const wordy = { ...opening, title: '{{char}} '.repeat(20) };
+    const long = extras.keep({ ...MIA, first_name: 'Maria Maddalena' }, { ...ORIGIN, opening: wordy, addLore: false });
+    const cut = scenario();
+    expect((cut.request.body as DraftOpening).title).toHaveLength(SCENARIO_LIMITS.title);
+    cut.flush({ id: 's2' });
+    await long;
   });
 
   it('adds the lore when the scenario fails, and tries again only what failed', async () => {

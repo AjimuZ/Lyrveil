@@ -51,14 +51,17 @@ export interface KeptAiCard extends Omit<AiCardReading, 'picture'> {
 
 /** The card that the character in the form was written from, what the user has to know of it, and what to keep of it. */
 export interface AiCardOrigin {
+  /** The names of the card, which `keepsTheName` compares with the one in the form. */
   readonly name: string;
-  /** Whether the character kept the name of the card. What comes with the card describes somebody else otherwise. */
-  readonly sameName: boolean;
+  readonly first_name: string;
   /** True when the model could read only the beginning of the text. */
   readonly shortened: boolean;
   /** Why the picture that the user chose is not the portrait; null when it is, or when none was chosen. */
   readonly pictureLeft: 'otherName' | 'gone' | null;
-  /** How the chat can begin; null when the model wrote nothing that can be used. */
+  /**
+   * How the chat can begin; null when the model wrote nothing that can be used. `{{char}}` and `{{user}}` hold the
+   * places of the two names, so that it follows the name in the form.
+   */
   readonly opening: DraftOpening | null;
   /** Whether the user wants that beginning as a scenario. */
   readonly saveOpening: boolean;
@@ -70,16 +73,23 @@ export interface AiCardOrigin {
   readonly addLore: boolean;
 }
 
-/** Returns whether the lore of the card can go to the character: it speaks of the one that kept the name of the card. */
-export function offersLore({ sameName, file, loreEntries }: AiCardOrigin): boolean {
-  return sameName && file !== null && loreEntries > 0;
+/**
+ * Returns whether the lore of the card can go to the character called `firstName`: it speaks of the one that kept the
+ * name of the card.
+ */
+export function offersLore(origin: AiCardOrigin, firstName: string): boolean {
+  return origin.file !== null && origin.loreEntries > 0 && keepsTheName(origin, firstName);
 }
 
 /**
- * Returns whether `firstName`, which the model wrote, is a name of `card`: one of the words of its name or what its
- * text calls it. Any word counts, because a card can have the family name first, or a title before the name.
+ * Returns whether `firstName` is a name of `card`: one of the words of its name or what its text calls it. Any word
+ * counts, because a card can have the family name first, or a title before the name. A blank one, as while the user
+ * writes another, is not yet the name of somebody else.
  */
 export function keepsTheName(card: Pick<AiCardReading, 'name' | 'first_name'>, firstName: string): boolean {
+  if (firstName.trim() === '') {
+    return true;
+  }
   const words = (text: string): readonly string[] =>
     fold(text)
       .split(/[^\p{L}\p{N}]+/u)

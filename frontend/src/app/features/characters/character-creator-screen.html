@@ -96,7 +96,7 @@
         [ready]="portraitReady()"
         (drawAsked)="drawPortrait()"
       />
-      <lyr-ai-card-outcome />
+      <lyr-ai-card-outcome [firstName]="model().identity.firstName" />
     }
 
     @if (canChange()) {

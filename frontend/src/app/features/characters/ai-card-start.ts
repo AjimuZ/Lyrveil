@@ -132,12 +132,13 @@ export class AiCardStart {
       this.origin.set(null);
       return null;
     }
+    // The picture is decided once, for the name that the model wrote. The rest follows the name in the form.
     const sameName = keepsTheName(card, result.card.identity.first_name);
     const chosen = card.usePicture && sameName ? (this.picture()?.file ?? null) : null;
     const left = sameName ? 'gone' : 'otherName';
     this.origin.set({
       name: card.name,
-      sameName,
+      first_name: card.first_name,
       shortened: result.card_shortened === true,
       pictureLeft: card.usePicture && chosen === null ? left : null,
       opening: result.opening ?? null,

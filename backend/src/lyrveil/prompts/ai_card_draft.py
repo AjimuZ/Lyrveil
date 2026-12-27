@@ -46,7 +46,7 @@ il resto in modo coerente e concreto: nessun testo importante resta vuoto.
 6. Tieni il nome della card. Se però è quello di una persona reale o di un personaggio di un'opera esistente, crea un \
 altro personaggio: nome, storia e aspetto nuovi, con un carattere simile.
 7. Il personaggio e l'utente si scrivono dal telefono e non sono mai nello stesso posto. Se la card li mette insieme, \
-fanne una situazione in cui si scrivono. Nei testi l'utente si chiama {{{{user}}}}.
+fanne una situazione in cui si scrivono. I testi di "character" non nominano l'utente.
 8. "traits": da 3 a 6 tratti, di categorie diverse quando possibile.
 9. "examples": 2 o 3 messaggi brevi dal telefono, con il modo di parlare dei dialoghi della card, senza gesti tra \
 asterischi e senza narrazione.
@@ -54,7 +54,8 @@ asterischi e senza narrazione.
 sempre vestito.
 11. "biography" e "background": al massimo 4 frasi ciascuno. Gli altri testi: una o due frasi.
 12. "opening" è l'inizio di una chat tra i due: "title" di poche parole, "description" la situazione, "setting" il \
-luogo e il momento, "opening_message" il primo messaggio che il personaggio manda, breve e senza il nome dell'utente.
+luogo e il momento, "opening_message" il primo messaggio che il personaggio manda, breve. In "description" l'utente \
+si chiama {{{{user}}}}; il titolo e il messaggio non lo nominano.
 13. Le richieste dell'utente, se ci sono, contano più della card, ma non cambiano queste regole."""
 
 

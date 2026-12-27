@@ -366,7 +366,7 @@
   "scenarios.description": "Description",
   "scenarios.setting": "Setting",
   "scenarios.opening": "Opening message",
-  "scenarios.openingHint": "Optional. It becomes the character's first message when the conversation starts. Write it as a text message: the two of you are not in the same place.",
+  "scenarios.openingHint": "Optional. It becomes the character's first message when the conversation starts. Write it as a text message: the two of you are not in the same place. In these texts {{char}} is the character's name and {{user}} is yours.",
   "scenarios.character": "Character",
   "scenarios.anyCharacter": "Any character",
   "scenarios.persona": "Persona",

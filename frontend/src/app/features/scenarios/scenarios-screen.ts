@@ -18,6 +18,7 @@ import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { Announcer } from '../../core/shell/announcer';
 import { StoriesSwitch } from '../../core/shell/stories-switch';
 import { warnBeforeUnload } from '../../core/shell/unload-warning';
+import { withNames } from '../../core/text/placeholders';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
@@ -59,7 +60,8 @@ const LANGUAGE_LABELS = {
  * The scenarios, as cards in a grid (ADR 0057). A card shows the character's avatar (or a neutral tile for "any"), the
  * title, the character and language, the setting and the description, and has **Inizia conversazione** (a link to the
  * chat list that opens the new-chat picker with this scenario chosen), edit, a copy that keeps its worlds, archive or
- * restore, and delete with an inline confirmation. The form (title, description, setting, opening message, optional
+ * restore, and delete with an inline confirmation. It shows the names in place of `{{char}}` and `{{user}}`, which the
+ * form keeps. The form (title, description, setting, opening message, optional
  * character, persona, language) creates a scenario or replaces the fields of the one being edited; a refusal of the
  * server stays on screen with its reason. The form offers the active personas, and a scenario that names an archived
  * one keeps it until another is chosen. A note says that conversations already started keep their own copy. A new
@@ -311,6 +313,16 @@ export class ScenariosScreen implements OnInit, HasUnsavedChanges {
   /** The character the scenario is for, when it still exists in the loaded list. */
   protected characterOf(scenario: Scenario): Character | undefined {
     return this.characters().find((character) => character.id === scenario.character_id);
+  }
+
+  /** `text` of the scenario with the names that a chat of it puts into its placeholders. */
+  protected named(scenario: Scenario, text: string): string {
+    const personas = this.personas();
+    const persona = personas.find((item) => item.id === scenario.persona_id) ?? personas[0];
+    return withNames(text, {
+      char: this.characterOf(scenario)?.first_name ?? this.translator.t('scenarios.anyCharacter'),
+      user: persona?.name ?? this.translator.t('conv.you'),
+    });
   }
 
   /** Returns the catalog key of the scenario's language name, or null when it inherits or the code is unknown. */

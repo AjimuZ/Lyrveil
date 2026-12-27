@@ -5,7 +5,6 @@ The card is judged before the model reads it (lyrveil.services.ai_card). Its ans
 model may translate or complete what the safeguards could not read. No text of a card is logged.
 """
 
-import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -16,8 +15,16 @@ from lyrveil.consistency.ai_card_guard import shows_a_minor
 from lyrveil.consistency.content_guard import find_violation
 from lyrveil.consistency.likeness import names_a_famous_person
 from lyrveil.domain.ai_card import clean_text, cut, own_names
-from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.card import CharacterCard, Identity
 from lyrveil.domain.card_draft import AiCardDraft, DraftLanguage, DraftOpening
+from lyrveil.domain.card_placeholders import (
+    USER,
+    render_text,
+    says_nothing,
+    with_the_user,
+    with_you,
+    without_name,
+)
 from lyrveil.domain.errors import ContentPolicyBlockedError, ValidationFailedError
 from lyrveil.domain.lorebook_format import texts_of
 from lyrveil.domain.scenarios import MAX_DESCRIPTION_CHARS, MAX_OPENING_CHARS, MAX_SETTING_CHARS, MAX_TITLE_CHARS
@@ -44,6 +51,7 @@ _NO_ROOM = (
 _CARD_OF_A_MINOR = "La card dice che il personaggio ha meno di 18 anni. Lyrveil crea solo personaggi adulti."
 _NO_CARD_AGE = "Il campo «card_age» deve essere l'età scritta nella card, un numero intero, oppure null."
 _FAMOUS_NAME = "Il nome del personaggio è quello di una persona reale o famosa: scegline un altro, inventato."
+_NO_NAME = "Il campo «identity.first_name» deve essere un nome, non un segnaposto."
 _DRAFT_OF_A_MINOR = "Il campo «{path}» parla di un minore. La scheda descrive solo adulti."
 
 # The longest text of each part of an opening: those of a scenario.
@@ -53,8 +61,8 @@ _OPENING_LIMITS: Mapping[str, int] = {
     "setting": MAX_SETTING_CHARS,
     "opening_message": MAX_OPENING_CHARS,
 }
-# The user called by name, at the beginning of a text or inside it, with the comma before the name.
-_ADDRESSED = re.compile(r"^\{\{user\}\}[\s,.!]*|[ ,]*\{\{user\}\}")
+# The fields of a character that speak to the user. Its other texts speak of the character.
+_SPOKEN = frozenset({"examples", "recurring_expressions", "avoid"})
 
 
 @dataclass(frozen=True)
@@ -98,13 +106,18 @@ def check_ai_card_draft(raw: Mapping[str, Any], language: DraftLanguage) -> Writ
     and when the character is not one to review, and its subclass DraftBlockedError when a safeguard refused it: what
     `check_draft` refuses, an age under 18 said of the character by its name, and the name of somebody famous. An
     opening that cannot be used never refuses the answer.
+
+    No text of the character holds a placeholder, because the user reads and corrects them as they are. In the opening
+    `{{char}}` stands wherever the character is called by name, so that a scenario follows the name that is saved, and
+    `{{user}}` is the user. A chat renders both, except in the title: whoever saves it puts the name there, and it never
+    names the user.
     """
     stated = raw.get("card_age", "")
     if stated is not None and (type(stated) is not int or stated < 0):
         raise OutputRejectedError(_NO_CARD_AGE)
     if stated is not None and stated < MIN_AGE:
         raise ContentPolicyBlockedError(_CARD_OF_A_MINOR)
-    card = check_draft(_in_language(raw.get("character"), language), None)
+    card = check_draft(_character(raw.get("character"), language), None)
     identity = card.identity
     name = " ".join(part for part in (identity.first_name, identity.last_name) if part)
     if names_a_famous_person(name):
@@ -113,34 +126,55 @@ def check_ai_card_draft(raw: Mapping[str, Any], language: DraftLanguage) -> Writ
     for path, text in texts_of(card.model_dump(mode="json"), ""):
         if shows_a_minor(text, names):
             raise DraftBlockedError(_DRAFT_OF_A_MINOR.format(path=path))
-    return WrittenCharacter(card, _usable_opening(raw.get("opening"), identity.first_name, names))
+    return WrittenCharacter(card, _usable_opening(raw.get("opening"), identity, language, names))
 
 
-def _in_language(character: object, language: DraftLanguage) -> dict[str, Any]:
+def _character(character: object, language: DraftLanguage) -> dict[str, Any]:
+    """Returns the character that the model wrote, in `language` and with words for the placeholders in its texts.
+    Raises OutputRejectedError when its name is a placeholder, which leaves no name for the others."""
     raw = dict(character) if isinstance(character, dict) else {}
-    if isinstance(raw.get("identity"), dict):
-        raw["identity"] = {**raw["identity"], "primary_language": language}
-    return raw
+    if not isinstance(raw.get("identity"), dict):
+        return raw
+    raw["identity"] = {**raw["identity"], "primary_language": language}
+    name = raw["identity"].get("first_name")
+    if not isinstance(name, str):
+        return raw
+    if "{{" in name:
+        raise OutputRejectedError(_NO_NAME)
+    written: dict[str, Any] = _without_placeholders(raw, name.strip(), language)
+    return written
 
 
-def _usable_opening(raw: object, first_name: str, names: tuple[str, ...]) -> DraftOpening | None:
+def _without_placeholders(value: object, name: str, language: DraftLanguage, *, spoken: bool = False) -> Any:
+    if isinstance(value, str):
+        text = render_text(value, name, USER)
+        return with_you(text, language) if spoken else with_the_user(text, language)
+    if isinstance(value, dict):
+        return {
+            key: _without_placeholders(item, name, language, spoken=spoken or key in _SPOKEN)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_without_placeholders(item, name, language, spoken=spoken) for item in value]
+    return value
+
+
+def _usable_opening(
+    raw: object, identity: Identity, language: DraftLanguage, names: tuple[str, ...]
+) -> DraftOpening | None:
     """Returns the opening in `raw` as the scenario that a save can store, or None without a title or a message, and
-    when a text is about a minor.
-
-    The user is not named in the title and in the message: a list shows the first, and a chat stores the second, as they
-    are written.
-    """
+    when a text is about a minor."""
     try:
         written = DraftOpening.model_validate(raw).model_dump()
     except ValidationError:
         return None
-    texts = {field: clean_text(text, first_name) for field, text in written.items()}
-    for field in ("title", "opening_message"):
-        texts[field] = _ADDRESSED.sub("", texts[field]).strip()
-    texts["title"] = " ".join(texts["title"].split())
-    texts = {field: cut(text, _OPENING_LIMITS[field]) for field, text in texts.items()}
-    if not texts["title"] or not texts["opening_message"]:
+    texts = {field: clean_text(text, identity.first_name) for field, text in written.items()}
+    title = with_you(" ".join(texts["title"].split()), language).strip()
+    texts["title"] = title[:1].upper() + title[1:]
+    if not title or says_nothing(texts["opening_message"]):
         return None
     if any(find_violation(text) is not None or shows_a_minor(text, names) for text in texts.values()):
         return None
-    return DraftOpening(**texts)
+    # The placeholder can be longer than the name, so the texts are cut with it.
+    named = {field: without_name(text, identity.first_name, identity.last_name) for field, text in texts.items()}
+    return DraftOpening(**{field: cut(text, _OPENING_LIMITS[field]) for field, text in named.items()})

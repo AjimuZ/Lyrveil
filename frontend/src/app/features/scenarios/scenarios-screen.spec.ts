@@ -1,5 +1,5 @@
 // The form of a scenario: its persona, which a save never loses, the worlds that a new one is created with, and the texts
-// that the text model writes in its blank fields. And the copy of a scenario.
+// that the text model writes in its blank fields. The names in the texts of the list, and the copy of a scenario.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -109,7 +109,7 @@ describe('ScenariosScreen, the form and the copy of a scenario', () => {
     stored: Scenario,
     personas: readonly Persona[] | null,
     worlds: readonly LoreBook[] | null = [],
-    characters: readonly object[] = [],
+    characters: readonly unknown[] = [],
   ): Promise<void> {
     fixture.detectChanges();
     backend.expectOne(isList).flush({ items: [stored] });
@@ -189,6 +189,23 @@ describe('ScenariosScreen, the form and the copy of a scenario', () => {
   });
 
   afterEach(() => backend.verify());
+
+  it('shows the names in the texts of the list, and the placeholders in the form', async () => {
+    const texts = { setting: 'Da {{char}}, di notte.', description: '{{char}} e {{ User }} si scrivono.' };
+    const said = (): readonly (string | undefined)[] =>
+      ['.inset .clamp', '.excerpt'].map((part) => root.querySelector(part)?.textContent?.trim());
+    const mia = { id: 'c1', first_name: 'Mia', full_name: 'Mia Rossi' };
+    const personas = [persona('p1', 'Marco', true), persona('p2', 'Marta')];
+    await open(scenario('s1', { ...texts, character_id: 'c1', persona_id: 'p2' }), personas, [], [mia]);
+    expect(said()).toEqual(['Ambientazione: Da Mia, di notte.', 'Mia e Marta si scrivono.']);
+    await edit();
+    expect(root.querySelector<HTMLTextAreaElement>('#scenario-description')?.value).toBe(texts.description);
+  });
+
+  it('calls a scenario for anybody, and a user without a name, with the words of the app', async () => {
+    await open(scenario('s1', { description: '{{char}} e {{user}} si scrivono.' }), null);
+    expect(root.querySelector('.excerpt')?.textContent).toBe('Qualsiasi personaggio e Tu si scrivono.');
+  });
 
   it('shows the persona of an edited scenario and sends it back', async () => {
     await open(scenario('s1', { persona_id: 'p2' }), [persona('p1', 'Marco', true), persona('p2', 'Marta')]);

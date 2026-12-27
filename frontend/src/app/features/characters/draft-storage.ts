@@ -85,8 +85,10 @@ function aiCardOrNull(value: unknown): KeptAiCard | null {
 
 function originOrNull(value: unknown): AiCardOrigin | null {
   const origin = value as Partial<Record<keyof AiCardOrigin, unknown>> | null | undefined;
-  // Stored as text, a file is only an empty object.
-  return typeof origin?.name === 'string' ? { ...(value as AiCardOrigin), file: null } : null;
+  // Stored as text, a file is only an empty object. The drafts of the first version have no `first_name`.
+  return typeof origin?.name === 'string'
+    ? { ...(value as AiCardOrigin), first_name: textOrNull(origin.first_name) ?? '', file: null }
+    : null;
 }
 
 /** Stores the draft. A browser that refuses storage (private mode, full quota) loses the draft, never the form. */

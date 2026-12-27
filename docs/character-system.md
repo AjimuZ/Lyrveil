@@ -685,9 +685,15 @@ did not change by a byte.
 - **The name** of the card stays. For a real person or a character of an existing work the model is asked for somebody
   else, with another name, story and look. A famous name in the answer is refused, and written again once.
 - **The beginning of a chat** (`opening`) comes last in the same answer, with the fields of a
-  [scenario](#conversations-and-scenarios). The title and the first message never name the user, because nothing renders
-  a placeholder there. An opening without a title or a message, or about a minor, is dropped, and the character stays.
-  The Creator saves it after the character as a scenario for that character, unless the user says no.
+  [scenario](#conversations-and-scenarios). The model calls the character by its name, and the code puts `{{char}}` in
+  its place, so that the scenario follows a character that the user renames before the save. `{{user}}` stays where the
+  model wrote it, because a chat renders both. It never stays in the title, which no chat shows: there it becomes "te"
+  or "you", and who saves the scenario puts in the name of the character. An opening without a title or a message, or
+  about a minor, is dropped, and the character stays. The Creator saves it after the character as a scenario for that
+  character, unless the user says no.
+- **No placeholder in the character.** The model is told not to name the user in the texts of the character, and the
+  code replaces what it wrote anyway: `{{char}}` with the name, `{{user}}` with "te" or "you" in the examples and the
+  other spoken texts, and with "l'utente" or "the user" elsewhere. A name that is a placeholder is written again.
 - **Room.** The handler counts the tokens and cuts the card from its end, at a paragraph where it can, until the prompt,
   the answer (2000 tokens) and a repair fit the context. The runtime would drop the beginning instead, where the rules
   are. The result says when the card was cut (`card_shortened`). A context with no room for 600 characters fails the job

@@ -15,7 +15,9 @@ describe('keepsTheName (T-CHR-30)', () => {
     ['Mia Rossi', 'Mia', 'Sofia', false],
     // A part of a word is another name.
     ['Marianna', 'Marianna', 'Anna', false],
-    ['Mia Rossi', 'Mia', '', false],
+    ['Mia Rossi', 'Mia', '?', false],
+    // The user is writing another one.
+    ['Mia Rossi', 'Mia', ' ', true],
   ];
 
   it('takes any word of the name of the card, without its case and accents', () => {
@@ -27,11 +29,12 @@ describe('keepsTheName (T-CHR-30)', () => {
 
 describe('offersLore (T-CHR-30)', () => {
   it('needs the name of the card, its file and an entry', () => {
-    const origin = { sameName: true, file: new File(['x'], 'mia.png'), loreEntries: 3 } as unknown as AiCardOrigin;
-    expect(offersLore(origin)).toBe(true);
-    expect(offersLore({ ...origin, sameName: false })).toBe(false);
-    expect(offersLore({ ...origin, file: null })).toBe(false);
-    expect(offersLore({ ...origin, loreEntries: 0 })).toBe(false);
+    const names = { name: 'Mia Rossi', first_name: 'Mia' };
+    const origin = { ...names, file: new File(['x'], 'mia.png'), loreEntries: 3 } as unknown as AiCardOrigin;
+    expect(offersLore(origin, 'Mia')).toBe(true);
+    expect(offersLore(origin, 'Sofia')).toBe(false);
+    expect(offersLore({ ...origin, file: null }, 'Mia')).toBe(false);
+    expect(offersLore({ ...origin, loreEntries: 0 }, 'Mia')).toBe(false);
   });
 });
 

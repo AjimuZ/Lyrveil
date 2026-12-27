@@ -4,6 +4,7 @@
 //   gets the picture as its avatar, the scenario that the model wrote and the lore of the card.
 //   **Importa un personaggio** leads there with the same file. A character with another name gets a portrait of its
 //   own, whatever was ticked, and no lore, and the scenario only when the user wants it.
+//   The scenario speaks of the character and of the user by the names that they have when it is shown.
 //   A picture without a card and a card about a minor say why, and nothing can be written from them.
 // The jobs of the two models are played (`playModels`). The readings, the create and what follows it are real.
 import { expect, test } from '@playwright/test';
@@ -66,10 +67,10 @@ async function drafted(page, name) {
   expect(model.status()).toBe(201);
   const { card } = await read(page, `/characters/${(await model.json()).id}`);
   const opening = {
-    title: `Ultimo giro da ${name}`,
-    description: 'Il bar sta per chiudere.',
+    title: 'Ultimo giro da {{char}}',
+    description: '{{char}} e {{user}} si sono scambiati il numero.',
     setting: 'Un bar del porto, di notte.',
-    opening_message: 'Sto chiudendo la cassa. Sei ancora sveglio?',
+    opening_message: 'Sto chiudendo la cassa. Sei ancora sveglio, {{user}}?',
   };
   return { card, opening, card_shortened: false };
 }
@@ -80,13 +81,10 @@ async function read(page, path) {
   return answer.json();
 }
 
-const scenarioTick = (page, { title }) => page.getByRole('checkbox', { name: `Salva anche lo scenario «${title}»` });
+const scenarioTick = (page, name) =>
+  page.getByRole('checkbox', { name: `Salva anche lo scenario «Ultimo giro da ${name}»` });
 
-/** The scenarios for the character `id` with the title that the model wrote. */
-async function scenariosOf(page, id, { title }) {
-  const { items } = await read(page, `/scenarios?character_id=${id}`);
-  return items.filter((scenario) => scenario.title === title);
-}
+const scenariosOf = async (page, id) => (await read(page, `/scenarios?character_id=${id}`)).items;
 
 test('a card gives a character with its picture, a scenario and its lore (T-CHR-30)', async ({ page }) => {
   const name = nameOf('Selma');
@@ -117,7 +115,11 @@ test('a card gives a character with its picture, a scenario and its lore (T-CHR-
   await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name);
   expect(drafts).toEqual([{ description: '', ai_card_text: corrected.trim(), language: 'it' }]);
   await expect(page.getByTestId('portrait')).toHaveAttribute('src', /^blob:/);
-  await expect(scenarioTick(page, result.opening)).toBeChecked();
+  await expect(scenarioTick(page, name)).toBeChecked();
+  // The persona of a new chat, which the list has first.
+  const [{ name: user }] = (await read(page, '/personas?status=active')).items;
+  await expect(page.getByText(`${name} e ${user} si sono scambiati il numero.`)).toBeVisible();
+  await expect(page.getByText(`Sei ancora sveglio, ${user}?`)).toBeVisible();
   await expect(loreTick(page)).not.toBeChecked();
   await loreTick(page).check();
   expect(await axeViolations(page)).toEqual([]);
@@ -131,8 +133,9 @@ test('a card gives a character with its picture, a scenario and its lore (T-CHR-
 
   const avatars = await read(page, `/characters/${id}/assets?kind=avatar`);
   expect(avatars.items.filter((item) => item.is_primary)).toHaveLength(1);
-  expect(await scenariosOf(page, id, result.opening)).toMatchObject([
-    { ...result.opening, character_id: id, language: 'it' },
+  // A chat puts the names into the texts, and nothing puts one into a title.
+  expect(await scenariosOf(page, id)).toMatchObject([
+    { ...result.opening, title: `Ultimo giro da ${name}`, character_id: id, language: 'it' },
   ]);
   const book = await read(page, `/characters/${id}/lore`);
   const { items: entries } = await read(page, `/lore/books/${book.id}/entries`);
@@ -143,7 +146,7 @@ test('a card gives a character with its picture, a scenario and its lore (T-CHR-
 });
 
 test('the import leads there, and another name takes neither picture nor lore (T-CHR-30)', async ({ page }) => {
-  const [name, other] = [nameOf('Nives'), nameOf('Bruna')];
+  const [name, other, last] = [nameOf('Nives'), nameOf('Bruna'), nameOf('Carla')];
   const result = await drafted(page, other);
   const { drafts, portraits } = await playModels(page, result);
 
@@ -163,12 +166,14 @@ test('the import leads there, and another name takes neither picture nor lore (T
   await expect(loreTick(page)).toHaveCount(0);
   await expect(page.getByTestId('portrait')).toHaveAttribute('src', '/media/portraits/ritratto/original');
   expect(portraits).toHaveLength(1);
-  await scenarioTick(page, result.opening).uncheck();
+  await expect(scenarioTick(page, other)).toBeChecked();
+  await page.getByLabel('Nome', { exact: true }).fill(last);
+  await scenarioTick(page, last).uncheck();
 
   const { id } = await answerTo(page, 'POST', '/api/v1/characters', () => save(page));
   await expect(page).toHaveURL(new RegExp(`/characters/${id}/edit$`));
-  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(other);
-  expect(await scenariosOf(page, id, result.opening)).toEqual([]);
+  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(last);
+  expect(await scenariosOf(page, id)).toEqual([]);
   expect((await read(page, `/characters/${id}/lore`)).entry_count).toBe(0);
 });
 

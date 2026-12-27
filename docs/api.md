@@ -504,8 +504,9 @@ yet. What is read of a card is in [Character system](character-system.md#a-card-
   of the card. `description` says what the user wants different, and can be blank.
 - The result has the shape of every draft of a new character, with two more keys. `opening` is how a chat can begin,
   `{"title", "description", "setting", "opening_message"}` as [`POST /scenarios`](#scenarios) takes them, or null when
-  the model wrote none that can be used. `card_shortened` is true when the context of the loaded model had no room for
-  the whole card, so its end was not read.
+  the model wrote none that can be used. `{{char}}` and `{{user}}` hold the places of the two names. No chat renders a
+  title, so the client puts there the name that the character is saved with; `{{user}}` is never in it. `card_shortened`
+  is true when the context of the loaded model had no room for the whole card, so its end was not read.
 - The text is judged again, and nothing is queued: `422 CONTENT_POLICY_BLOCKED` when it speaks of a minor, also where
   the reading only warned; `422 REAL_PERSON_REFUSED` for the name of somebody famous or the likeness of a real person;
   `422 VALIDATION_ERROR` when it is blank, over 30,000 characters, or beside a `card` or a `character_id`. The

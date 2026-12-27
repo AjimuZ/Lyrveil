@@ -157,7 +157,7 @@ const AI_CARD: AiCardReading = {
 /** How the chat can begin, as a draft from a card answers it. */
 const OPENING = {
   title: 'Il turno di notte',
-  description: 'Dario scrive durante la pausa.',
+  description: '{{char}} scrive durante la pausa.',
   setting: '',
   opening_message: 'Sei ancora sveglia?',
 };
@@ -1271,7 +1271,7 @@ describe('CharacterCreatorScreen', () => {
     await save();
     backend
       .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
-      .flush({ id: 'c1', avatar_url: null, tags_job: null, primary_language: 'it' });
+      .flush({ id: 'c1', first_name: 'Dario', avatar_url: null, tags_job: null, primary_language: 'it' });
     await arrive();
     const scenario = backend.expectOne('/api/v1/scenarios');
     expect(scenario.request.body).toEqual({ ...OPENING, character_id: 'c1', language: 'it' });
@@ -1290,6 +1290,33 @@ describe('CharacterCreatorScreen', () => {
     expect(root.textContent).not.toContain('Ho aggiunto 3 voci di lore della card.');
   });
 
+  it('gives the scenario the name that the user saves, and the lore only to that of the card (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard({ ...AI_CARD, lore_entries: 3 });
+    const opening = { ...OPENING, title: 'La notte di {{char}}' };
+    await writeFromCard('j1', written({ opening, card_shortened: false }));
+    await refusePortrait();
+    const outcome = (): string => root.querySelector('lyr-ai-card-outcome')?.textContent ?? '';
+    expect(outcome()).toContain('Dario scrive durante la pausa.');
+    await tick('Aggiungi anche le 3 voci di lore della card');
+
+    await type('#creator-first-name', 'Luca');
+    expect(outcome()).toContain('Luca scrive durante la pausa.');
+    expect(outcome()).toContain('Salva anche lo scenario «La notte di Luca»');
+    expect(outcome()).toContain('Le voci di lore della card parlano di qualcun altro');
+    expect(outcome()).not.toContain('Aggiungi anche');
+    await save();
+    backend
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
+      .flush({ id: 'c1', first_name: 'Luca', avatar_url: null, tags_job: null, primary_language: 'it' });
+    await arrive();
+    const scenario = backend.expectOne('/api/v1/scenarios');
+    expect(scenario.request.body).toMatchObject({ ...opening, title: 'La notte di Luca' });
+    scenario.flush({ id: 's1' });
+    await arrive();
+    backend.expectNone('/api/v1/characters/c1/lore/import');
+  });
+
   it('saves neither when the user says no to the scenario and nothing of the lore (T-CHR-30)', async () => {
     await openNew();
     await pickCard({ ...AI_CARD, lore_entries: 3 });
@@ -1299,7 +1326,7 @@ describe('CharacterCreatorScreen', () => {
     await save();
     backend
       .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
-      .flush({ id: 'c1', avatar_url: null, tags_job: null, primary_language: 'it' });
+      .flush({ id: 'c1', first_name: 'Dario', avatar_url: null, tags_job: null, primary_language: 'it' });
     await arrive();
     backend.expectNone('/api/v1/scenarios');
     backend.expectNone('/api/v1/characters/c1/lore/import');
@@ -1362,7 +1389,7 @@ describe('CharacterCreatorScreen', () => {
     await save();
     backend
       .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
-      .flush({ id: 'c1', avatar_url: null, tags_job: null, primary_language: 'it' });
+      .flush({ id: 'c1', first_name: 'Dario', avatar_url: null, tags_job: null, primary_language: 'it' });
     await arrive();
     backend.expectOne('/api/v1/scenarios').flush({ id: 's1' });
     await arrive();
@@ -1479,10 +1506,14 @@ describe('CharacterCreatorScreen', () => {
     const aiCard = { ...reading, original: AI_CARD.text, usePicture: true };
     const keep = (kept: object): void =>
       localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, model: emptyModel(), ...kept }));
-    const aiCardOrigin = { name: 'Dario Venturi', sameName: true, opening: OPENING, saveOpening: true, loreEntries: 3 };
+    const names = { name: 'Dario Venturi', first_name: 'Dario' };
+    const aiCardOrigin = { ...names, opening: OPENING, saveOpening: true, loreEntries: 3 };
     // The browser stores a file as an empty object, which is none.
     keep({ aiCard, aiCardOrigin: { ...aiCardOrigin, file: new File(['x'], 'dario.png') } });
     expect(readDraft()).toMatchObject({ aiCard, aiCardOrigin: { ...aiCardOrigin, file: null } });
+    // A draft from before the first name was kept.
+    keep({ aiCard, aiCardOrigin: { name: names.name, sameName: true } });
+    expect(readDraft()?.aiCardOrigin).toMatchObject({ ...names, first_name: '' });
     for (const broken of ['Name: Mia', {}, { ...aiCard, text: 3 }, { ...aiCard, warnings: null }]) {
       keep({ aiCard: broken, aiCardOrigin: { name: 3 } });
       expect(readDraft(), JSON.stringify(broken)).toMatchObject({ aiCard: null, aiCardOrigin: null });

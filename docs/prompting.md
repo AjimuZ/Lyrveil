@@ -939,7 +939,7 @@ system](character-system.md#assisted-creation), [Image generation](image-generat
 
 `ai_card_draft` (P32.2, not yet read by a real model; [A card of another
 application](character-system.md#a-card-of-another-application)) is the second prompt of the `character_draft` job. It
-differs from the shape above in four points:
+differs from the shape above in five points:
 
 - The card stands between `<<<CARD` and `CARD>>>`, marks that its cleaned text cannot hold, and the first rule says that
   it is data. The marks of every prompt format are gone from it too.
@@ -947,6 +947,8 @@ differs from the shape above in four points:
   language is said again in the last line, because an example in another language pulls the texts towards its own.
 - `AiCardDraft` is `card_age`, then `character` (a `CharacterDraft`), then `opening`. The age of the card is read before
   the adult age is written, and what a character can do without comes last.
+- The texts of `character` do not name the user, who reads them in a form. Only the `description` of the opening calls
+  the user `{{user}}`.
 - The repair says why the last answer was refused and asks for shorter texts, but does not repeat that answer: it would
   take the room of the card, and most often it is a JSON that ended too early.
 

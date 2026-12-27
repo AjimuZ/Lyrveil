@@ -29,7 +29,7 @@ const LOOK = { people: 'one', fields: ['eyes'], visual: { eyes: 'Occhi verdi.' }
 const FILE = new File(['x'], 'Mia (2).png', { type: 'image/png' });
 const OPENING: DraftOpening = {
   title: 'Il turno di notte',
-  description: 'Mia scrive durante la pausa.',
+  description: '{{char}} scrive durante la pausa.',
   setting: '',
   opening_message: 'Sei ancora sveglio?',
 };
@@ -171,14 +171,14 @@ describe('AiCardStart (T-CHR-30)', () => {
     look('GET').flush({ state: 'missing' });
     await arrive();
     expect(start.takeDraft(drafted('Mia', { card_shortened: false }))).toBeNull();
-    expect(start.origin()).toMatchObject({ name: 'Mia Rossi', sameName: true, shortened: false, pictureLeft: null });
+    expect(start.origin()).toMatchObject({ name: 'Mia Rossi', first_name: 'Mia', shortened: false, pictureLeft: null });
 
     start.usePicture(true);
     expect(start.takeDraft(drafted('Mia', { card_shortened: false }))).toBe(start.picture()?.file);
     expect(start.origin()?.pictureLeft).toBeNull();
 
     expect(start.takeDraft(drafted('Sofia', { card_shortened: true }))).toBeNull();
-    expect(start.origin()).toMatchObject({ sameName: false, shortened: true, pictureLeft: 'otherName' });
+    expect(start.origin()).toMatchObject({ shortened: true, pictureLeft: 'otherName' });
 
     // A character written from a description has nothing of the card that is still at the question.
     expect(start.takeDraft(drafted('Mia'))).toBeNull();

@@ -234,12 +234,13 @@
               <p class="inset">
                 <ob-icon name="scroll-text" [size]="18" />
                 <span class="clamp"
-                  ><span class="ob-sr-only">{{ 'scenarios.setting' | t }}: </span>{{ scenario.setting }}</span
+                  ><span class="ob-sr-only">{{ 'scenarios.setting' | t }}: </span
+                  >{{ named(scenario, scenario.setting) }}</span
                 >
               </p>
             }
             @if (scenario.description) {
-              <p class="clamp excerpt">{{ scenario.description }}</p>
+              <p class="clamp excerpt">{{ named(scenario, scenario.description) }}</p>
             }
             <div class="card-actions">
               @if (scenario.status === 'active') {
