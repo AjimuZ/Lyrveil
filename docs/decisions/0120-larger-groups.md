@@ -38,7 +38,7 @@ in the group, scenarios). The owner asked for groups with more characters on 202
   - Nothing changes while somebody is writing.
 - **With two or more companions**, block 1 gives the first sentence of each identity, 200 characters at most.
 - **A scenario can start a group.** Its own character, or the first one, writes the opening message, and `{{char}}` means
-  that one for everybody.
+  that one for everybody. That message answers nobody, so it takes no turn from who wrote it.
 - Chats with one character and groups of two keep the same prompts, byte by byte. One thing changes for two: a voice
   message that is asked of one character by name is asked of that one alone. The other, when it answers too, writes,
   also after "anche tu, Chiara", which does not name a voice message.

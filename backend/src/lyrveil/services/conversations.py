@@ -63,7 +63,6 @@ _NOTE_LABEL = "nota sulla persona"
 _TOO_MANY = f"In un gruppo ci sono al massimo {MAX_MEMBERS} personaggi."
 _TWICE = "Lo stesso personaggio non può stare due volte in un gruppo."
 _SAME_NAME = "In un gruppo ognuno deve avere un nome diverso, anche tu: dal nome si capisce chi scrive."
-_NO_SCENARIO = "Uno scenario si può iniziare con un solo personaggio."
 _ONLY_GROUPS = "Vale solo per le chat di gruppo."
 _ARCHIVED = "La conversazione è archiviata."
 _STAYS_PRIVATE = "Una chat con un solo personaggio non diventa un gruppo: iniziane uno da «Nuova conversazione»."
@@ -85,15 +84,13 @@ def _checked_note(note: str | None) -> str:
     return value
 
 
-def _check_group(others: Sequence[str], character_id: str, scenario_id: str | None) -> None:
-    """Raises ValidationFailedError when `others` cannot join `character_id` in a new group: too many, somebody twice,
-    or with a scenario, which is written for one character."""
+def _check_group(others: Sequence[str], character_id: str) -> None:
+    """Raises ValidationFailedError when `others` cannot join `character_id` in a new group: too many, or somebody
+    twice."""
     if len(others) >= MAX_MEMBERS:
         raise ValidationFailedError(_TOO_MANY)
     if len({character_id, *others}) <= len(others):
         raise ValidationFailedError(_TWICE)
-    if others and scenario_id is not None:
-        raise ValidationFailedError(_NO_SCENARIO)
 
 
 def _find_member(connection: Connection, character_id: str) -> CharacterRef:
@@ -105,6 +102,19 @@ def _find_member(connection: Connection, character_id: str) -> CharacterRef:
     if not character.active:
         raise ConflictError("Il personaggio è archiviato.")
     return character
+
+
+def _find_scenario(connection: Connection, scenario_id: str, members: Sequence[CharacterRef]) -> Scenario:
+    """Returns the scenario of a new chat of `members`. Raises NotFoundError when it does not exist, and ConflictError
+    when it is archived or made for a character that is not one of them."""
+    scenario = scenario_repository.get(connection, scenario_id)
+    if scenario is None:
+        raise NotFoundError("Scenario non trovato.")
+    if scenario.status is ScenarioStatus.ARCHIVED:
+        raise ConflictError("Lo scenario è archiviato.")
+    if scenario.character_id is not None and scenario.character_id not in {member.id for member in members}:
+        raise ConflictError("Lo scenario è pensato per un altro personaggio.")
+    return scenario
 
 
 def _your_names(persona_name: str) -> set[str]:
@@ -243,12 +253,14 @@ class ConversationService:
         the same character and persona that have it too read each other's memories (ADR 0079).
 
         `others` are the ids of the other characters of a group, in their order after the first (ADR 0090). add_member
-        and remove_member change them later. A group has no scenario, at most MAX_MEMBERS characters, and a different
-        first name for everybody in it, the user included; else ValidationFailedError.
+        and remove_member change them later. A group has at most MAX_MEMBERS characters and a different first name for
+        everybody in it, the user included; else ValidationFailedError.
 
         With a `scenario_id` the conversation stores a copy of the scenario (Scenario.snapshot) and a copy of its world
         links (ADR 0049), and a non-empty opening message becomes its first message, written by the character, with
-        `{{char}}` and `{{user}}` replaced by the names of the character and of the persona.
+        `{{char}}` and `{{user}}` replaced by the names of the character and of the persona. In a group that character
+        is the one that the scenario was made for, in any place, or the first one when it is for anybody, and the copy
+        says which (ADR 0120).
 
         `world_ids` are worlds linked to this conversation alone, beside those of the scenario; one that the scenario
         already gave is linked once (ADR 0118). Every member of a group reads them.
@@ -257,24 +269,19 @@ class ConversationService:
         default one. `persona_note` (up to MAX_NOTE_CHARS) is what the character knows of the user at the start; it
         can be edited later, the persona cannot. Raises NotFoundError when the character, the scenario, the persona or
         a world does not exist, ConflictError when a character, the scenario, the requested persona or a world is
-        archived or the scenario is for another character, and ValidationFailedError or ContentPolicyBlockedError for a
-        refused note. Nothing is stored then.
+        archived or the scenario is for a character that is not in the chat, and ValidationFailedError or
+        ContentPolicyBlockedError for a refused note. Nothing is stored then.
         """
         now = to_utc_text(self._clock())
         note = _checked_note(persona_note)
-        _check_group(others, character_id, scenario_id)
+        _check_group(others, character_id)
 
         def work(connection: Any) -> Conversation:
             character = _find_member(connection, character_id)
             members = [character, *(_find_member(connection, other) for other in others)]
-            scenario = None if scenario_id is None else scenario_repository.get(connection, scenario_id)
-            if scenario_id is not None:
-                if scenario is None:
-                    raise NotFoundError("Scenario non trovato.")
-                if scenario.status is ScenarioStatus.ARCHIVED:
-                    raise ConflictError("Lo scenario è archiviato.")
-                if scenario.character_id not in (None, character.id):
-                    raise ConflictError("Lo scenario è pensato per un altro personaggio.")
+            scenario = None if scenario_id is None else _find_scenario(connection, scenario_id, members)
+            made_for = None if scenario is None else scenario.character_id
+            lead = next((member for member in members if member.id == made_for), character)
             chosen_persona = _persona_for_new_chat(connection, persona_id, scenario)
             if others:
                 _check_names(connection, members, chosen_persona)
@@ -288,7 +295,7 @@ class ConversationService:
                 shares_memory=shares_memory,
                 now=now,
                 scenario_id=scenario_id,
-                scenario_snapshot=None if scenario is None else scenario.snapshot(),
+                scenario_snapshot=None if scenario is None else scenario.snapshot(lead.id if others else None),
                 persona_id=chosen_persona,
                 persona_note=note,
             )
@@ -300,8 +307,8 @@ class ConversationService:
             if scenario is not None and scenario.opening_message:
                 persona = persona_repository.get(connection, chosen_persona)
                 assert persona is not None, "the persona of a new chat was just read"
-                opening = render_text(scenario.opening_message, character.first_name, persona.name)
-                _write_opening_message(connection, conversation_id, character.id, opening, now)
+                opening = render_text(scenario.opening_message, lead.first_name, persona.name)
+                _write_opening_message(connection, conversation_id, lead.id, opening, now)
             created = repository.get(connection, conversation_id)
             assert created is not None
             return created

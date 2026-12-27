@@ -207,6 +207,7 @@ class ContextRequest:
     has offered and that waits for an answer (proposal_line, ADR 0117); empty leaves them out.
 
     `card` and `scenario` are the stored texts, `{{char}}` and `{{user}}` included; the build renders them (ADR 0047).
+    In a group `scenario` names the member that its `{{char}}` means, the same for every reader (ADR 0120).
     `persona` is the conversation's own persona with its note (ADR 0048): every block, the frame and the placeholders
     name it, and block 10 describes it.
 
@@ -501,7 +502,9 @@ class _Run:
             [other.card for other in request.former],
             joined_later=request.joined_later,
         )
-        self._scenario = render_text(scenario_block(request.scenario), first_name, user_name)
+        # The scenario of a group is about one member, whom `{{char}}` means whoever reads it (Scenario.snapshot).
+        about = str((request.scenario or {}).get("character_id") or "")
+        self._scenario = render_text(scenario_block(request.scenario), self._authors.get(about, first_name), user_name)
         # docs/prompting.md (Placeholders): an entry's title and content are rendered as card texts, before the line
         # is counted, so its count and its bytes are the prompt's.
         self._lore_lines = {

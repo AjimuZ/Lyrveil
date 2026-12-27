@@ -619,8 +619,9 @@ The last sentence was added in P12.2b, so that the line states the whole precede
 **Placeholders.** `{{char}}` and `{{user}}` inside card and lore text are replaced with the first name and the user's
 display name before a block is counted (`lyrveil.domain.card_placeholders`). They came with the Character Card import
 of P10 and stay after [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) removed it
-([Character cards](character-system.md#character-cards)). The frame-marker escape of `PromptFormatter` applies to
-persona and lore text as it does to card text.
+([Character cards](character-system.md#character-cards)). In a group each card keeps the name of its own character, a
+lore entry has that of the member that reads it, and a scenario that of one member for everybody ([Groups](#groups)).
+The frame-marker escape of `PromptFormatter` applies to persona and lore text as it does to card text.
 
 Delivered in P12.2b:
 
@@ -702,6 +703,9 @@ message reads one about itself (P33.4). A group that never changed has neither:
   depend on who answers, so with `mistral_v3_tekken`, which writes the history first, a change of speaker costs no more
   than another reply. What a character wrote keeps its name after it has left, so a removal does not change the bytes of
   the transcript.
+- **A scenario is about one member** (P33.5): the one that it was made for, else the first of the group, who also writes
+  its opening message. `{{char}}` in it is the name of that member for whoever reads it, also after that one has left,
+  so the story is the same in every prompt. The chat's copy of the scenario says who it is (`Scenario.snapshot`).
 - **There is no current message.** The user's message is in the history, because another member may have answered it
   already. The frame has no `[Messaggio di …]` line and ends with the turn: `Adesso tocca a te, Tessa: scrivi il tuo
   prossimo messaggio nel gruppo, senza mettere il nome davanti.` A voice message is asked for with its own sentence, and
@@ -712,7 +716,8 @@ message reads one about itself (P33.4). A group that never changed has neither:
 - **Who answers** (P23.6 and P33.2, `lyrveil/context/turn_order.py`). The members that the message names, in the order
   in which it names them: the whole first name, in any case, with or without accents. "Maria Grazia" does not call
   Maria. When it names nobody the group's own rule decides ([ADR 0120](decisions/0120-larger-groups.md)):
-  - `all`, the rule of a group of two: everybody answers once, and the member that opened the round before comes last;
+  - `all`, the rule of a group of two: everybody answers once, and the member that opened the round before comes last.
+    The opening message of a scenario answers nobody, so it is no round;
   - `some`, the rule from three: two answer, the one that wrote last and then the one that has been silent for longest.
     A message that joins a reply still waiting calls nobody else. Words such as "ragazzi", "ciao a tutti" or "hi
     everyone" call everybody. The lists are in `prompts/<code>/`, in Italian and English:

@@ -252,12 +252,13 @@ def pending_replies(connection: Connection, conversation_id: str, after_seq: int
 
 
 def round_opener(connection: Connection, conversation_id: str) -> str | None:
-    """Returns the member that answered the user's newest message first, or None when nobody has. A deleted message and
-    a voice note without its transcript, which nobody read, do not count."""
+    """Returns the member that answered the user's newest message first, or None when nobody has, as before the user's
+    first message: what a scenario opens with answers nobody. A deleted message and a voice note without its
+    transcript, which nobody read, do not count."""
     member: str | None = connection.execute(
         text(
             "SELECT m.character_id FROM messages AS m WHERE m.conversation_id = :id AND m.deleted_at IS NULL "
-            "AND m.author = 'character' AND m.seq > (SELECT coalesce(max(u.seq), 0) FROM messages AS u "
+            "AND m.author = 'character' AND m.seq > (SELECT max(u.seq) FROM messages AS u "
             "WHERE u.conversation_id = :id AND u.author = 'user' AND u.deleted_at IS NULL AND u.status != 'failed') "
             "ORDER BY m.seq LIMIT 1"
         ),

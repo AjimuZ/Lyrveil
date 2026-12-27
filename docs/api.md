@@ -603,6 +603,12 @@ groups that it left, of which it still has its memories ([ADR 0120](decisions/01
 message and the activity flag until P07.6. These routes are not in `backend/openapi.json`
 ([The OpenAPI document](#the-openapi-document)).
 
+Since P33.5 ([ADR 0120](decisions/0120-larger-groups.md)) a group starts from a scenario too, with `scenario_id` beside
+`other_character_ids`. A scenario made for a character fits a group that has it in any place, else `409 CONFLICT`. That
+character, or the first of the group when the scenario is for anybody, writes the opening message, whose `character_id`
+tells which one it is, and its first name stands for `{{char}}`. The scenario gives its persona, its language and its
+worlds as in any other chat, and the name of that persona is among those that must differ (`422 VALIDATION_ERROR`).
+
 Since P31.3 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) `GET /conversations?world_id=` returns the
 chats of one world: the world is linked to the chat, by hand or because its scenario had it, or to one of its
 characters, any of a group. These are the links that decide which worlds a reply reads. A world that is linked only to a
@@ -665,8 +671,9 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   a reply of the character waits, `typing` while a text reply is produced, `drawing` while an image is, else null.
 - Since P23.9 `other_character_ids` starts a group: the characters after `character_id`, in their order, since P33.2 up
   to five, so six in all (`MAX_MEMBERS`, [ADR 0120](decisions/0120-larger-groups.md)). `404 NOT_FOUND` for an unknown
-  character, `409 CONFLICT` for an archived one, and `422 VALIDATION_ERROR` for too many, for somebody twice, for a
-  group with a `scenario_id`, and when two in the chat have the same first name, the user's persona included.
+  character, `409 CONFLICT` for an archived one, and `422 VALIDATION_ERROR` for too many, for somebody twice, and when
+  two in the chat have the same first name, the user's persona included. Until P33.5 a group with a `scenario_id` was
+  refused too.
 - Since P23.9 a conversation holds `members`, the characters in it in their order, each `{"character_id", "first_name",
   "name", "avatar_url"}`: one, or more in a group, where the first is also `character_id`. `last_message.character_id`
   is the member that wrote it, null for the user, and `activity_character_id` the one that `activity` is about: who

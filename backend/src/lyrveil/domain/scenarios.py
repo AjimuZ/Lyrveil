@@ -41,13 +41,14 @@ class Scenario:
     updated_at: str
     persona_id: str | None = None
 
-    def snapshot(self) -> dict[str, object]:
+    def snapshot(self, lead: str | None = None) -> dict[str, object]:
         """Returns the copy a conversation stores when it starts from this scenario (`scenario_snapshot_json`).
 
         Holds only what the story reads, so later edits, archiving or deleting of the scenario never change a running
-        conversation.
+        conversation. The copy of a group also names `lead`, the character that `{{char}}` means for everybody in it
+        (ADR 0120); that of a chat with one character has no such key.
         """
-        return {
+        copy: dict[str, object] = {
             "id": self.id,
             "title": self.title,
             "description": self.description,
@@ -55,3 +56,4 @@ class Scenario:
             "opening_message": self.opening_message,
             "language": self.language,
         }
+        return copy if lead is None else {**copy, "character_id": lead}

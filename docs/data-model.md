@@ -180,6 +180,8 @@ key: SQLite cannot add one without recreating `conversations`, which would drop 
 The scenario service clears `scenario_id` itself when it deletes a scenario, which is the documented SET NULL; the
 conversation keeps `scenario_snapshot_json`. A conversation started from a scenario stores the snapshot
 (`id`, `title`, `description`, `setting`, `opening_message`, `language`), and only that copy reaches its reply prompt.
+Since P33.5 the copy of a group also has `character_id`, the member that the story is about
+([ADR 0120](decisions/0120-larger-groups.md)).
 
 ### `conversations`
 

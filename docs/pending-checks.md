@@ -302,6 +302,12 @@ changed.
   to who left as if they were still reading, nobody writes in its place, and its memories have grown no more. Decides
   whether the two lines of the prompt about who came and who left are enough
   ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-17 and T-GRP-18](testing.md#group-chats)).
+- [ ] **Start a group from a scenario**, once **Nuova conversazione** can do it
+  ([P33.6](roadmap.md#p33-larger-groups)). Write a scenario for one character, with `{{char}}` in the description and in
+  the opening message, and start a group of three where that character comes second. It writes first, answers your first
+  message before the others, and the others speak of the story as its own and not as theirs. Nobody writes as if all of
+  you were in the same place, also when the scenario describes one. Decides whether a scenario needs a sentence of its
+  own in a group ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-19](testing.md#group-chats)).
 
 ### Text models
 

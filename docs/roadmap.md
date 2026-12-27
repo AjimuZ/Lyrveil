@@ -39,7 +39,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
 | P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.7 written, their tests pending; the check on the owner's PC (P31.8) to do |
 | P32 | A character that starts from a Character Card | In progress: P32.1 to P32.4 written, their tests pending; the owner's PC to do |
-| P33 | Groups of up to six characters | In progress: P33.1 to P33.4 written, their automated tests pending; the rest planned |
+| P33 | Groups of up to six characters | In progress: P33.1 to P33.5 written, their automated tests pending; the rest planned |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
@@ -1223,6 +1223,9 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   ([Conversations](api.md#conversations)), in the API alone until P33.6. The tests without a database passed; waiting on
   T-GRP-17 and T-GRP-18 in the `integration` level.
 - [ ] P33.5 A scenario can start a group.
+  Written: who writes the opening message, one name for `{{char}}` in every prompt, and who answers first
+  ([Groups](prompting.md#groups)), in the API alone until P33.6. The tests without a database passed; waiting on
+  T-GRP-19 in the `integration` level.
 - [ ] P33.6 The app shows and handles up to six characters.
   Written: their pictures, names and colours in the list, in the header and in the chat, also of who has left
   ([Conversation](frontend.md#2-conversation)); up to six characters for a new chat, with who will answer

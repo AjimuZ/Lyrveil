@@ -261,7 +261,9 @@ def test_the_opening_message_holds_the_names_and_the_scenario_keeps_its_placehol
         stored = connection.execute(
             text("SELECT scenario_snapshot_json FROM conversations WHERE id = :id"), {"id": chat["id"]}
         ).scalar_one()
-    assert json.loads(stored)["opening_message"] == written
+    copy = json.loads(stored)
+    assert copy["opening_message"] == written
+    assert "character_id" not in copy, "only the copy of a group names a character"
     assert client.get(f"{API}/scenarios/{scenario['id']}").json()["opening_message"] == written
 
 

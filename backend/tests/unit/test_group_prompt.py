@@ -220,6 +220,19 @@ async def test_who_left_keeps_its_name_in_the_transcript() -> None:
 
 
 @pytest.mark.anyio
+async def test_the_scenario_of_a_group_is_about_the_same_member_for_everybody() -> None:
+    """T-GRP-19: each one reads the name of who the story is about and not its own, also after that one has left."""
+    scenario = {"title": "Sera al faro", "description": "{{char}} aspetta {{user}} da un'ora.", "character_id": ELIO}
+    for member, company, former in (
+        (GIULIA, [ELIO, NINA], []),
+        (ELIO, [GIULIA, NINA], []),
+        (NINA, [GIULIA], [Companion(ELIO, CARDS[ELIO])]),
+    ):
+        assembly = await build(request(member, ROUND, company, former=former, scenario=scenario))
+        assert "\nScenario: Sera al faro\nElio aspetta Marco da un'ora.\n" in assembly.prompt.text, member
+
+
+@pytest.mark.anyio
 async def test_every_member_is_a_character_and_the_user_alone_a_user() -> None:
     assembly = await build(request(ELIO, ROUND, [GIULIA], day_markers={"message-3": "[Domenica 8 novembre 2026]"}))
     assert _turns_of(assembly) == (

@@ -1,8 +1,9 @@
 """A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: how it starts, who is in it, who wrote last
 and who writes now, and what nobody does in it without being asked. Then up to six characters, and who answers in the
-group by the choice of the user (T-GRP-13; ADR 0120), the route that makes one of them write (T-GRP-15), and those that
-add and remove characters (T-GRP-18)."""
+group by the choice of the user (T-GRP-13; ADR 0120), the route that makes one of them write (T-GRP-15), those that add
+and remove characters (T-GRP-18), and a group that starts from a scenario (T-GRP-19)."""
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ from integration.test_conversations import add_character, listed
 from integration.test_image_job import Harness, conversation_of
 from integration.test_image_modes import Proposals, set_flag
 from integration.test_proactive_settings import API, DEFAULTS, change_global
+from integration.test_scenarios import make_scenario
 from lyrveil.domain.messages import MessageStatus
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
@@ -23,6 +25,7 @@ from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.services.lore import LoreService
 from lyrveil.settings import Settings
 
 NOW = "2026-11-07T10:00:00.000Z"
@@ -80,7 +83,7 @@ def test_six_characters_start_a_group_where_two_answer_at_a_time(client: TestCli
         (["bruno", "carla", "elio", "fulvia", "gino", "ida"], {}, (422, "VALIDATION_ERROR")),
         (["bruno", "carla", "bruno"], {}, (422, "VALIDATION_ERROR")),
         (["bruno", "carla", "namesake"], {}, (422, "VALIDATION_ERROR")),
-        (["bruno"], {"scenario_id": "any"}, (422, "VALIDATION_ERROR")),
+        (["bruno"], {"scenario_id": "unknown"}, (404, "NOT_FOUND")),
         # The first name is what tells who speaks, whatever its accents and case and whatever follows it.
         (["namesake"], {}, (422, "VALIDATION_ERROR")),
         (["yours"], {}, (422, "VALIDATION_ERROR")),
@@ -106,6 +109,72 @@ def test_a_group_that_cannot_start_leaves_no_chat(
         f"{API}/conversations", json={"character_id": ids["alba"], "other_character_ids": wanted, **extra}
     )
     assert (answer.status_code, answer.json()["code"]) == refusal
+    assert listed(client) == []
+
+
+@pytest.mark.parametrize(("made_for", "lead"), [(None, "Dario"), ("Dario", "Dario"), ("Chiara", "Chiara")])
+def test_a_scenario_starts_a_group(client: TestClient, engine: Engine, made_for: str | None, lead: str) -> None:
+    """T-GRP-19: who it was made for writes the opening message, in any place of the group, else the first one."""
+    ids = {name: add_character(engine, name) for name in ("Dario", "Chiara", "Tessa")}
+    marco = client.post(f"{API}/personas", json={"name": "Marco Rossi"}).json()["id"]
+    opening = "Ciao {{user}}, sono {{char}}."
+    only = None if made_for is None else ids[made_for]
+    scenario = make_scenario(client, character_id=only, opening_message=opening, persona_id=marco, language="en")
+    lore = LoreService(engine)
+    aldara, brume = (lore.create_world({"name": name}).id for name in ("Aldara", "Brume"))
+    lore.add_link(aldara, scenario_id=scenario["id"])
+    dario, *others = ids.values()
+    body = {"character_id": dario, "other_character_ids": others, "scenario_id": scenario["id"], "world_ids": [brume]}
+    answer = client.post(f"{API}/conversations", json=body)
+    assert answer.status_code == 201, answer.text
+    chat = answer.json()
+    assert (chat["title"], chat["scenario_title"]) == ("Dario, Chiara, Tessa", "Sera al faro")
+    assert (chat["language"], chat["persona_id"], chat["unread_count"]) == ("en", marco, 1)
+    # Everybody reads the worlds of the scenario and those of the chat.
+    links = lore.list_target_links(conversation_id=chat["id"])
+    assert sorted(link.book_id for link, _ in links) == sorted([aldara, brume])
+
+    messages = f"{API}/conversations/{chat['id']}/messages"
+    [first] = client.get(messages).json()["items"]
+    assert (first["character_id"], first["status"]) == (ids[lead], "complete")
+    assert first["content"] == f"Ciao Marco Rossi, sono {lead}."
+    with engine.connect() as connection:
+        stored = connection.execute(text("SELECT scenario_snapshot_json FROM conversations")).scalar_one()
+    # The copy keeps the text as written and says whom its placeholder means.
+    assert (json.loads(stored)["opening_message"], json.loads(stored)["character_id"]) == (opening, ids[lead])
+
+    # The user answers who has opened the story, so that one goes first, and somebody else follows.
+    sent = client.post(messages, json={"content": "Arrivo tra poco."}).json()
+    follower = next(character_id for name, character_id in ids.items() if name != lead)
+    assert [reply["character_id"] for reply in (sent["reply"], *sent["others"])] == [ids[lead], follower]
+
+
+def test_two_characters_keep_their_order_after_the_opening_of_a_scenario(client: TestClient, engine: Engine) -> None:
+    """T-GRP-19: the opening message answers nobody, so it takes no turn from who wrote it."""
+    dario, chiara = add_character(engine, "Dario"), add_character(engine, "Chiara")
+    for lead in (dario, chiara):
+        scenario = make_scenario(client, character_id=lead)["id"]
+        body = {"character_id": dario, "other_character_ids": [chiara], "scenario_id": scenario}
+        chat = client.post(f"{API}/conversations", json=body).json()
+        sent = client.post(f"{API}/conversations/{chat['id']}/messages", json={"content": "Arrivo tra poco."}).json()
+        assert [reply["character_id"] for reply in (sent["reply"], *sent["others"])] == [dario, chiara]
+
+
+def test_a_scenario_that_does_not_fit_the_group_starts_no_chat(client: TestClient, engine: Engine) -> None:
+    dario, chiara, marco = (add_character(engine, name) for name in ("Dario", "Chiara", "Marco"))
+    namesake = client.post(f"{API}/personas", json={"name": "Marco Rossi"}).json()["id"]
+    for_marco, with_a_namesake = make_scenario(client, character_id=marco), make_scenario(client, persona_id=namesake)
+    archived = make_scenario(client)
+    client.post(f"{API}/scenarios/{archived['id']}/archive")
+    for other, scenario, refusal in (
+        (chiara, for_marco, (409, "CONFLICT")),
+        (chiara, archived, (409, "CONFLICT")),
+        # The user of that story is called like one of the characters.
+        (marco, with_a_namesake, (422, "VALIDATION_ERROR")),
+    ):
+        body = {"character_id": dario, "other_character_ids": [other], "scenario_id": scenario["id"]}
+        answer = client.post(f"{API}/conversations", json=body)
+        assert (answer.status_code, answer.json()["code"]) == refusal
     assert listed(client) == []
 
 

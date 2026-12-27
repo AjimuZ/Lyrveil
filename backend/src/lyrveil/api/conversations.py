@@ -346,8 +346,8 @@ def create_conversation(body: CreateConversation, service: ConversationService =
     `other_character_ids` makes a group of it (ADR 0090), whose characters can change later. `world_ids` are worlds
     linked to this chat alone, beside those that its characters and its scenario bring (ADR 0118). 404 when a
     character, the scenario, the persona or a world does not exist, 409 when one of them is archived, when the scenario
-    is for another character and for a character's own book among the worlds, 422 for a note over 600 characters, and
-    for a group that is too large, that has somebody twice, a scenario, or two of the same first name, the user
+    is for a character that is not in the chat and for a character's own book among the worlds, 422 for a note over 600
+    characters, and for a group that is too large, that has somebody twice or two of the same first name, the user
     included. A refusal creates nothing."""
     return _out(
         service.create(
