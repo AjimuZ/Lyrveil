@@ -174,9 +174,13 @@ test('the text model writes the blank fields of a scenario, which the user corre
   expect(asked[1].current).toMatchObject({ setting: '', opening_message: opening });
 
   await page.getByRole('button', { name: 'Salva scenario' }).click();
-  await expect(card(page, title)).toContainText('È mattina, e {{char}} è al lavoro.');
+  // The list reads with names; what is stored keeps the places for them.
+  await expect(card(page, title)).toContainText('È mattina, e Qualsiasi personaggio è al lavoro.');
   const stored = await (await page.request.get('/api/v1/scenarios')).json();
-  expect(stored.items.find((item) => item.title === title)?.opening_message).toBe(opening);
+  expect(stored.items.find((item) => item.title === title)).toMatchObject({
+    setting: 'È mattina, e {{char}} è al lavoro.',
+    opening_message: opening,
+  });
 });
 
 test('on a phone Storie switches between the scenarios and the worlds, and a world counts its entries', async ({ page }) => {
