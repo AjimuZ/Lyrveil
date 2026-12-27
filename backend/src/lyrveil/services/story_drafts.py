@@ -25,7 +25,7 @@ from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
 from lyrveil.consistency.checks import acts_in_person
-from lyrveil.consistency.content_guard import find_violation, normalize
+from lyrveil.consistency.content_guard import find_joined_violation, find_violation, normalize
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_placeholders import CHAR, USER, render_text
 from lyrveil.domain.errors import (
@@ -155,13 +155,9 @@ def _one_line(value: str, limit: int) -> str:
 
 
 def _refused(text: str, *shown: str) -> bool:
-    """Whether the content guard refuses `text`, which the model wrote, in any of its readings: as it is, line by line,
-    joined in one line, or as `shown`, what a proposal keeps of it.
-
-    The guard knows an age by what stands around it, and a line break ends a sentence. So "16 anni" alone on its line is
-    an age that the joined text hides, and an age broken between two lines is one only in the joined text."""
-    readings = {text, "\n".join(text.splitlines()), " ".join(text.split()), *shown}
-    return any(find_violation(reading) is not None for reading in readings)
+    """Whether the content guard refuses `text`, which the model wrote, with its line breaks or joined in one line, or
+    `shown`, what a proposal keeps of it."""
+    return any(find_joined_violation(reading) is not None for reading in (text, *shown))
 
 
 def _usable_keys(candidates: Iterable[str]) -> list[str]:

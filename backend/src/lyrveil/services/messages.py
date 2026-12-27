@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine
 
-from lyrveil.consistency.content_guard import find_violation
+from lyrveil.consistency.content_guard import find_joined_violation
 from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.errors import (
     ConflictError,
@@ -554,7 +554,7 @@ def _direction(choice: DirectionChoice | None, text: str | None) -> Direction | 
         raise ValidationFailedError("L'indicazione è vuota.")
     if len(line) > MAX_DIRECTION_CHARS:
         raise ValidationFailedError(f"L'indicazione supera i {MAX_DIRECTION_CHARS} caratteri.")
-    if find_violation(line) is not None:
+    if find_joined_violation(text) is not None:
         raise ContentPolicyBlockedError(
             "L'indicazione descrive un minore o un contenuto che l'app non consente. Modifica il testo."
         )

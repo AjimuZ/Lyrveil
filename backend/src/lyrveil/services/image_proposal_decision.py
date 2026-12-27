@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, current_template
+from lyrveil.consistency.content_guard import find_violation
 from lyrveil.context.builder import ContextRequest
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.image_proposals import PROPOSAL_COOLDOWN_MINUTES, ImageProposalResult
@@ -181,6 +182,10 @@ class ImageProposalDecisionService:
         if isinstance(prepared, str):
             return prepared, None
         decision = await self._decide(job, prepared, genkey)
+        if decision.propose and find_violation(decision.scene) is not None:
+            # Read before the lines are joined: an age alone on its line would no longer read as one.
+            logger.info("image_proposal_blocked", conversation_id=conversation_id)
+            return REFUSED, None
         decision = decision.model_copy(update={"scene": clean_scene(decision.scene)})
         if not decision.propose or not decision.scene:
             return DECLINED, None

@@ -311,8 +311,9 @@ def test_a_direction_is_stored_with_the_new_version_and_nowhere_else(
         # FastAPI refuses it before the service, with no code of Lyrveil's.
         ({"choice": "angrier"}, None),
         ({"text": "Parla come una ragazzina"}, "CONTENT_POLICY_BLOCKED"),
+        ({"text": "Parla come Mira\n16 anni\nserve ai tavoli"}, "CONTENT_POLICY_BLOCKED"),
     ],
-    ids=["blank", "too-long", "both", "unknown", "guard"],
+    ids=["blank", "too-long", "both", "unknown", "guard", "guard on each line"],
 )
 def test_a_refused_direction_queues_nothing_and_leaves_the_reply_as_it_is(
     client: TestClient, engine: Engine, chat: str, body: dict[str, str], code: str | None

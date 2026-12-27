@@ -701,7 +701,8 @@ async def test_what_cannot_be_remembered_writes_nothing(migrated: Engine, clock:
     assert [refused(mine, "Non mangia la carne.")[0], refused(reply, "Non mangia la carne.", "decision")[0]] == [
         409
     ] * 2
-    assert refused(mine, "Marta è una ragazza di 15 anni.") == (422, "CONTENT_POLICY_BLOCKED")
+    for minor in ("Marta è una ragazza di 15 anni.", "Marta\n15 anni\nserve ai tavoli della locanda"):
+        assert refused(mine, minor) == (422, "CONTENT_POLICY_BLOCKED")
     assert written(migrated) == before
 
     assert remember(client, reply, lake, "character_fact")["created"] is True

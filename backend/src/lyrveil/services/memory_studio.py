@@ -323,6 +323,8 @@ class MemoryStudioService:
         (CHARACTER_KINDS for the character), and ContentPolicyBlockedError as `create` does.
         """
         text_ = _checked_by_hand(" ".join(content.split()), kind)
+        # The line breaks go, and with them an age that stood alone on its line would no longer read as one.
+        guard_text(content, CONTENT_LABEL)
         now = to_utc_text(self._clock())
 
         def work(connection: Connection) -> tuple[dict[str, Any], bool]:

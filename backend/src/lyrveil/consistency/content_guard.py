@@ -256,6 +256,15 @@ def find_violation(text: str) -> GuardRule | None:
     return None
 
 
+def find_joined_violation(text: str) -> GuardRule | None:
+    """Returns the rule that `text` breaks as it was written, or else once its words stand on one line: for a text that
+    is kept on one line. An age alone on its line, such as "16 anni", is an age only while the line breaks are there,
+    and one broken between two lines only once they are gone. Every character that Unicode counts as the end of a line
+    is one here."""
+    readings = (text, "\n".join(text.splitlines()), " ".join(text.split()))
+    return next((rule for reading in readings if (rule := find_violation(reading)) is not None), None)
+
+
 def find_reply_violation(text: str) -> GuardRule | None:
     """Returns the rule that the first offending sentence of generated text breaks, or None: check V4 of the reply
     checks (docs/consistency-engine.md, Blocking; docs/security.md, Content safeguards).

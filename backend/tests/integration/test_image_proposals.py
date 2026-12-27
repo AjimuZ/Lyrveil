@@ -397,7 +397,14 @@ async def test_a_yes_becomes_a_proposal_that_is_announced(chat: Chat) -> None:
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("scene", ["una ragazzina timida sul molo", "un selfie identico a Monica Bellucci"])
+@pytest.mark.parametrize(
+    "scene",
+    [
+        "una ragazzina timida sul molo",
+        "Nerea sul molo\n16 anni\nil faro acceso",
+        "un selfie identico a Monica Bellucci",
+    ],
+)
 async def test_a_scene_that_may_not_be_drawn_is_not_offered(chat: Chat, scene: str) -> None:
     """T-IMG-28."""
     chat.say(20)

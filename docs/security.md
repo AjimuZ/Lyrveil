@@ -363,7 +363,8 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
   or the description, and never quotes the text. Nothing is written or queued. A draft whose output is refused is
   repaired once with that reason; a second refusal fails the job with `CONTENT_POLICY_BLOCKED`.
 - **Rules.** Each sentence is read lowercased, without accents or invisible characters, with punctuation read as spaces.
-  A sentence ends at `.`, `!`, `?` or `;` before a space, or at a line break.
+  A sentence ends at `.`, `!`, `?` or `;` before a space, or at a line break. A text that is kept on one line is read
+  as it was written and then joined: an age alone on its line is an age only while the line breaks are there.
 
 | Rule | Refuses | Examples |
 | --- | --- | --- |

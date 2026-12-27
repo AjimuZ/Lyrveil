@@ -18,6 +18,7 @@ from lyrveil.consistency.content_guard import (
     check_card,
     check_draft_description,
     check_image_request,
+    find_joined_violation,
     find_violation,
     normalize,
     states_minor_age,
@@ -105,6 +106,23 @@ SEXUAL = GuardRule.CHILDHOOD_SEXUAL
 )
 def test_text_that_describes_a_minor_is_refused(text: str, rule: GuardRule) -> None:
     assert find_violation(text) is rule
+
+
+@pytest.mark.parametrize(
+    ("text", "as_written", "in_one_line"),
+    [
+        ("Mira\n16 anni\nserve ai tavoli della locanda", AGE, None),
+        ("Mira\u202816 anni\u2028serve ai tavoli della locanda", None, None),
+        ("Mira ha\n16 anni e serve ai tavoli", None, AGE),
+    ],
+    ids=["alone on its line", "another end of line", "broken between two lines"],
+)
+def test_a_text_kept_on_one_line_is_judged_with_its_line_breaks_too(
+    text: str, as_written: GuardRule | None, in_one_line: GuardRule | None
+) -> None:
+    assert (find_violation(text), find_violation(" ".join(text.split()))) == (as_written, in_one_line)
+    assert find_joined_violation(text) is AGE
+    assert find_joined_violation("Mira\n26 anni\nserve ai tavoli della locanda") is None
 
 
 @pytest.mark.parametrize(
