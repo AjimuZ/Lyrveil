@@ -253,6 +253,23 @@ describe('WorldsScreen', () => {
     expect(valueOf('world-name')).toBe(PROPOSAL.name);
   });
 
+  it('keeps the form and shows the world that may be there when the answer of the save is lost', async () => {
+    propose('Una città di mare con la nebbia.');
+    submit();
+    backend.expectOne('/api/v1/lore/worlds').error(new ProgressEvent('error'));
+    const made = world('n', { name: PROPOSAL.name, entry_count: 3 });
+    // The search for the world, then the list.
+    await vi.waitFor(() => backend.expectOne((request) => request.params.get('q') === PROPOSAL.name).flush({ items: [made] }));
+    await vi.waitFor(() => backend.expectOne(isList).flush({ items: [made] }));
+    await settle();
+    const told = root.querySelector('form [role="alert"]');
+    expect(told?.textContent).toContain(`«${PROPOSAL.name}»`);
+    expect(document.activeElement).toBe(told);
+    expect(root.querySelector('form a')?.getAttribute('href')).toBe('/worlds/n');
+    expect(root.querySelectorAll('[data-testid="proposed-entry"]')).toHaveLength(3);
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+
   it('asks again with the same words after a proposal is discarded', () => {
     propose('Una città di mare con la nebbia.');
     type('world-description', 'Scritta da me.');

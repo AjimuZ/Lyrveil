@@ -1095,8 +1095,10 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 - [ ] **A world from a description**, on a phone. Lock it for ten seconds while the model writes: the proposal is there
   afterwards. Correct an entry with the keyboard open, remove one, save. With a proposal on show **Tutti i mondi**, the
   bottom bar and the gesture that goes back ask before it is lost; write down what a reload does, because a phone may
-  not ask. With a screen reader the wait, the number of entries and a refused entry are read out
-  ([P31.7](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-16](testing.md#lore)).
+  not ask. Switch the Wi-Fi off right after **Crea mondo** or **Salva**, and on again: when you press again, nothing is
+  stored twice, and the page may say that it is already there. With a screen reader the wait, the number of entries and
+  a refused entry are read out ([P31.7](roadmap.md#p31-worlds-and-scenarios-together),
+  [T-LOR-16](testing.md#lore)).
 - [ ] **A scenario from a description**, on a phone 320 px wide. While the model writes, type a text in
   **Ambientazione**: it stays when the others arrive. The line above the fields names what was written, a screen reader
   reads it, and **Annulla** asks before the texts are lost ([P31.7](roadmap.md#p31-worlds-and-scenarios-together),

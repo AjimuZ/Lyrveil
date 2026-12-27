@@ -1692,6 +1692,10 @@ Written in P31.7 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)), 
   the proposal when it arrives, unless the user is writing elsewhere.
 - While a save runs, the proposal cannot be changed or discarded, nor the form of the world closed: what is on show is
   what the server gets.
+- **A save without an answer** may have been stored, and sent again it would be stored twice (`lost-save.ts`). The app
+  reads the world again, or looks for a new one with that name and as many entries. When it finds more entries than
+  before, or the world, it says that they may be there already, shows them, and sends nothing until the user presses
+  again. When it cannot look, the next press looks first.
 - Nothing of a proposal is stored in the browser. Leaving the screen, **Annulla** or a reload asks first while one is on
   show (`leave-guard.ts`, `core/shell/unload-warning.ts`). A phone may close the page without the question.
 - Tests: T-LOR-16 in the specs of these parts, `worlds-screen.spec.ts`, `book-editor.spec.ts`, `world-screen.spec.ts`

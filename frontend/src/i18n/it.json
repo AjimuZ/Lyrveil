@@ -191,6 +191,7 @@
   "worlds.description": "Descrizione",
   "worlds.create": "Crea mondo",
   "worlds.cancel": "Annulla",
+  "worlds.maybeCreated": "La risposta non è arrivata, ma ora c'è un mondo «{name}» con lo stesso numero di voci: forse è quello che hai appena creato. Aprilo e controlla, prima di crearlo di nuovo.",
   "worlds.error.name": "Inserisci un nome da 1 a 120 caratteri.",
   "worlds.error.description": "La descrizione può avere al massimo 2000 caratteri.",
   "worlds.search.label": "Cerca nei mondi",
@@ -362,6 +363,7 @@
     "other": "{count} voci aggiunte."
   },
   "story.discard": "Scarta la proposta",
+  "story.maybeSaved": "La risposta non è arrivata, ma ora il mondo ha più voci di prima: forse queste sono già salvate. Controlla l'elenco qui sotto. Se ci sono, scarta la proposta.",
   "scenarios.worldsHint": "Facoltativo. Le conversazioni che iniziano da questo scenario leggono questi mondi.",
   "scenarios.new": "Nuovo scenario",
   "scenarios.copyNote": "Le conversazioni già iniziate tengono la loro copia: modificare o eliminare uno scenario non le cambia.",

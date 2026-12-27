@@ -21,6 +21,9 @@
           {{ saveText() }}
         </button>
       </lyr-entry-proposals>
+      @if (store.maybeSaved()) {
+        <p class="error" role="alert" tabindex="-1" data-refused>{{ 'story.maybeSaved' | t }}</p>
+      }
       @if (store.proposalError(); as failure) {
         @if (!placed()) {
           <p class="error" role="alert" tabindex="-1" data-refused>{{ failure.detail ?? (failure.textKey | t) }}</p>

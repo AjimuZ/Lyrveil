@@ -191,6 +191,7 @@
   "worlds.description": "Description",
   "worlds.create": "Create world",
   "worlds.cancel": "Cancel",
+  "worlds.maybeCreated": "No answer came, but there is now a world “{name}” with the same number of entries: it may be the one you just created. Open it and check before you create it again.",
   "worlds.error.name": "Enter a name from 1 to 120 characters.",
   "worlds.error.description": "The description can be at most 2000 characters.",
   "worlds.search.label": "Search worlds",
@@ -362,6 +363,7 @@
     "other": "{count} entries added."
   },
   "story.discard": "Discard the suggestion",
+  "story.maybeSaved": "No answer came, but the world now has more entries than before: these may already be saved. Check the list below. If they are there, discard the suggestion.",
   "scenarios.worldsHint": "Optional. Conversations started from this scenario read these worlds.",
   "scenarios.new": "New scenario",
   "scenarios.copyNote": "Conversations already started keep their own copy: editing or deleting a scenario does not change them.",

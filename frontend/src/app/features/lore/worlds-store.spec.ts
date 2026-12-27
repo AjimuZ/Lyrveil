@@ -79,6 +79,36 @@ describe('WorldsStore', () => {
     expect(store.actionError()?.detail).toBe('Il nome non può essere vuoto.');
   });
 
+  it('looks for a new world with the same name and entries when a create gets no answer (T-LOR-16)', async () => {
+    const before = world('old', { name: 'Aldara' });
+    const made = world('n', { name: 'Aldara' });
+    const others = [before, world('b', { name: 'Aldara di mare' }), world('c', { name: 'Aldara', entry_count: 3 })];
+    const shown = store.reload();
+    backend.expectOne(isList).flush({ items: [before] });
+    await shown;
+
+    const lost = store.create(FIELDS);
+    backend.expectOne('/api/v1/lore/worlds').error(new ProgressEvent('error'));
+    await vi.advanceTimersByTimeAsync(0);
+    const search = backend.expectOne(isList);
+    expect([search.request.method, search.request.params.get('status')]).toEqual(['GET', 'active']);
+    expect(search.request.params.get('q')).toBe('Aldara');
+    search.flush({ items: others });
+    expect(await lost).toBeNull();
+    expect([store.actionError()?.code, store.maybeCreated()]).toEqual(['NETWORK', null]);
+
+    // The next one looks first. The world is there now, so nothing is sent.
+    const again = store.create({ ...FIELDS, name: 'Aldara la grigia' });
+    backend.expectOne('/api/v1/lore/worlds?status=active&q=Aldara').flush({ items: [...others, made] });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isList).flush({ items: [...others, made] });
+    expect(await again).toBeNull();
+    expect([store.actionError(), store.maybeCreated()]).toEqual([null, made]);
+    expect(store.items()).toContainEqual(made);
+    store.clearActionError();
+    expect(store.maybeCreated()).toBeNull();
+  });
+
   it('archives, restores and deletes through their routes', async () => {
     const archive = store.toggleArchive(world('a'));
     backend.expectOne('/api/v1/lore/books/a/archive').flush(world('a', { status: 'archived' }));

@@ -75,6 +75,14 @@
             <p class="error" role="alert" tabindex="-1" data-refused>{{ failure.detail ?? (failure.textKey | t) }}</p>
           }
         }
+        @if (store.maybeCreated(); as found) {
+          <div class="failure">
+            <p role="alert" tabindex="-1" data-refused>{{ 'worlds.maybeCreated' | t: { name: found.name } }}</p>
+            <a class="ob-btn ob-btn--secondary ob-btn--sm" [routerLink]="['/worlds', found.id]">
+              {{ 'worlds.import.open' | t }}
+            </a>
+          </div>
+        }
 
         @if (proposal() === null) {
           <lyr-story-writer

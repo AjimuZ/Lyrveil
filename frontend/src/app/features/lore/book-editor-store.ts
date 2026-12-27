@@ -6,6 +6,7 @@ import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DownloadedFile, downloadedFile } from '../../core/files/downloaded-file';
 import { BookFields, EntryFields, EntryTexts, LoreBook, LoreEntry, LoreEntryList } from './lore.model';
+import { LostSave } from './lost-save';
 import { LORE_SEARCH_DELAY_MS } from './worlds-store';
 
 /** The fields of an entry as they are now, with `enabled` replaced; a PUT replaces every field, so all are sent. */
@@ -39,6 +40,7 @@ export class BookEditorStore {
   private bookId: string | null = null;
   /** The last `load`, which `readAgain` lets end first. */
   private opening: Promise<void> = Promise.resolve();
+  private readonly batches = new LostSave<LoreBook>();
 
   private readonly bookState = signal<LoreBook | null>(null);
   private readonly entriesState = signal<readonly LoreEntry[]>([]);
@@ -47,6 +49,7 @@ export class BookEditorStore {
   private readonly bookErrorState = signal<ApiError | null>(null);
   private readonly entryErrorState = signal<ApiError | null>(null);
   private readonly proposalErrorState = signal<ApiError | null>(null);
+  private readonly maybeSavedState = signal(false);
   private readonly actionErrorState = signal<ApiError | null>(null);
   private readonly queryState = signal('');
 
@@ -59,6 +62,8 @@ export class BookEditorStore {
   readonly bookError = this.bookErrorState.asReadonly();
   readonly entryError = this.entryErrorState.asReadonly();
   readonly proposalError = this.proposalErrorState.asReadonly();
+  /** True when `saveEntries` got no answer and the book has more entries than before: they may be those. */
+  readonly maybeSaved = this.maybeSavedState.asReadonly();
   readonly actionError = this.actionErrorState.asReadonly();
   readonly query = this.queryState.asReadonly();
 
@@ -198,20 +203,30 @@ export class BookEditorStore {
 
   /**
    * Creates several entries together, all or none, and reads the entries again. Returns the saved ones, or null after
-   * setting `proposalError`, whose detail starts with the number of the entry that was refused.
+   * setting `proposalError`, whose detail starts with the number of the entry that was refused, or `maybeSaved`.
    */
   async saveEntries(entries: readonly EntryTexts[]): Promise<readonly LoreEntry[] | null> {
     const book = this.bookId;
     this.proposalErrorState.set(null);
+    this.maybeSavedState.set(false);
     if (book === null) {
       return null;
     }
+    const before = this.bookState()?.entry_count ?? 0;
     try {
-      const saved = await firstValueFrom(
-        this.api.post<LoreEntryList>(`/lore/books/${book}/entries/batch`, { entries }),
+      const outcome = await this.batches.send(
+        () => firstValueFrom(this.api.post<LoreEntryList>(`/lore/books/${book}/entries/batch`, { entries })),
+        async () => {
+          const read = await firstValueFrom(this.api.get<LoreBook>(`/lore/books/${book}`));
+          return read.entry_count > before ? read : null;
+        },
       );
       await this.refresh();
-      return saved.items;
+      if ('found' in outcome) {
+        this.maybeSavedState.set(true);
+        return null;
+      }
+      return outcome.saved.items;
     } catch (failure) {
       this.proposalErrorState.set(toApiError(failure));
       return null;
@@ -236,7 +251,7 @@ export class BookEditorStore {
   clearErrors(): void {
     this.bookErrorState.set(null);
     this.entryErrorState.set(null);
-    this.proposalErrorState.set(null);
+    this.clearProposalError();
     this.actionErrorState.set(null);
   }
 
@@ -244,8 +259,11 @@ export class BookEditorStore {
     this.entryErrorState.set(null);
   }
 
+  /** Forgets how the last `saveEntries` ended. */
   clearProposalError(): void {
     this.proposalErrorState.set(null);
+    this.maybeSavedState.set(false);
+    this.batches.forget();
   }
 
   /** Reads the entries and the book again, so the entry count follows. A failure keeps what is shown. */

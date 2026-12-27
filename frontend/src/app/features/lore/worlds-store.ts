@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { BookStatus, LoreBook, LoreBookList, WorldFields, WorldImport } from './lore.model';
+import { LostSave } from './lost-save';
 
 /** How long typing in a search box rests before the list is requested again. */
 export const LORE_SEARCH_DELAY_MS = 250;
@@ -19,11 +20,13 @@ export class WorldsStore {
   private readonly api = inject(ApiClient);
   private latestReload = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly creations = new LostSave<LoreBook>();
 
   private readonly itemsState = signal<readonly LoreBook[]>([]);
   private readonly loadingState = signal(true);
   private readonly errorState = signal<ApiError | null>(null);
   private readonly actionErrorState = signal<ApiError | null>(null);
+  private readonly maybeCreatedState = signal<LoreBook | null>(null);
   private readonly tabState = signal<BookStatus>('active');
   private readonly queryState = signal('');
 
@@ -33,6 +36,8 @@ export class WorldsStore {
   readonly error = this.errorState.asReadonly();
   /** The failure of the last action, or null. */
   readonly actionError = this.actionErrorState.asReadonly();
+  /** The world that a `create` without an answer may have made, or null. */
+  readonly maybeCreated = this.maybeCreatedState.asReadonly();
   readonly tab = this.tabState.asReadonly();
   readonly query = this.queryState.asReadonly();
 
@@ -73,14 +78,29 @@ export class WorldsStore {
 
   /**
    * Creates a world, with its first entries when there are some, and reloads the list. Returns it, or null after setting
-   * `actionError`; the server's reason, which names the field or the entry, is in its `detail`.
+   * `actionError`, whose `detail` has the server's reason and names the field or the entry, or `maybeCreated`.
    */
   async create(fields: WorldFields): Promise<LoreBook | null> {
     this.actionErrorState.set(null);
+    this.maybeCreatedState.set(null);
+    const known = new Set(this.itemsState().map((world) => world.id));
+    const entries = fields.entries?.length ?? 0;
     try {
-      const created = await firstValueFrom(this.api.post<LoreBook>('/lore/worlds', fields));
+      const outcome = await this.creations.send(
+        () => firstValueFrom(this.api.post<LoreBook>('/lore/worlds', fields)),
+        async () => {
+          const query = { status: 'active', q: fields.name };
+          const { items } = await firstValueFrom(this.api.get<LoreBookList>('/lore/worlds', query));
+          const isIt = (world: LoreBook): boolean => world.name === fields.name && world.entry_count === entries;
+          return items.find((world) => isIt(world) && !known.has(world.id)) ?? null;
+        },
+      );
       await this.reload();
-      return created;
+      if ('found' in outcome) {
+        this.maybeCreatedState.set(outcome.found);
+        return null;
+      }
+      return outcome.saved;
     } catch (failure) {
       this.actionErrorState.set(toApiError(failure));
       return null;
@@ -110,8 +130,11 @@ export class WorldsStore {
     return this.act(() => firstValueFrom(this.api.delete<null>(`/lore/books/${world.id}`)));
   }
 
+  /** Forgets how the last action ended. */
   clearActionError(): void {
     this.actionErrorState.set(null);
+    this.maybeCreatedState.set(null);
+    this.creations.forget();
   }
 
   private async act(work: () => Promise<unknown>): Promise<boolean> {

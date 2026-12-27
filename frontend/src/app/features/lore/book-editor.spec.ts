@@ -300,6 +300,36 @@ describe('BookEditor', () => {
     expect(document.activeElement?.id).toBe('entries-story-text');
   });
 
+  it('says that the proposed entries may be saved when the answer is lost', async () => {
+    await open(book(), [entry('a')]);
+    receive();
+    const save = (): void => {
+      button('Salva 2 voci').click();
+      fixture.detectChanges();
+    };
+    save();
+    backend.expectOne('/api/v1/lore/books/w1/entries/batch').error(new ProgressEvent('error'));
+    await vi.waitFor(() => backend.expectOne('/api/v1/lore/books/w1').flush(book()));
+    await settle();
+    const alert = 'lyr-more-entries [role="alert"]';
+    expect(text(alert)).toContain('Lyrveil non risponde');
+
+    // Before it sends them again it reads the book, which has them by now.
+    save();
+    const grown = book({ entry_count: 3 });
+    backend.expectOne('/api/v1/lore/books/w1').flush(grown);
+    await answerRefresh(grown, [entry('a'), entry('n'), entry('m')]);
+    expect(text(alert)).toContain('forse queste sono già salvate');
+    expect(document.activeElement).toBe(nth(alert, 0));
+    expect(root.querySelectorAll('.card')).toHaveLength(3);
+    expect(proposed()).toBe(2);
+
+    button('Scarta la proposta').click();
+    fixture.detectChanges();
+    receive();
+    expect(root.querySelector(alert)).toBeNull();
+  });
+
   it('switches an entry off, and deletes one after a confirmation', async () => {
     await open(book({ entry_count: 2 }), [entry('a'), entry('b')]);
 
