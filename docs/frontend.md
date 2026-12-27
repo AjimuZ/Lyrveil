@@ -349,7 +349,8 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
   `sessionStorage` (`world-filter-storage.ts`): a reload keeps it and a new browser tab does not, because a filter found
   again days later would look like lost chats. `ChatsStore` reads the worlds again after `lore.updated` and after a
   resync, so a world archived or deleted anywhere stops filtering. A new chat has the chosen world already pressed in
-  the picker, and one started outside it removes the filter, so the new row is visible. The unread total of the
+  the picker, and a chat that does not read it removes the filter when it starts, from the picker or from a character,
+  so the new row is visible. The unread total of the
   navigation never follows it.
 - **First start** (`lyr-first-start-card`, P27.4, [ADR 0107](decisions/0107-download-models-from-the-app.md)). While the
   chosen text model or the chosen image model is not there, a card above the rows says **Per iniziare servono due
@@ -1674,7 +1675,7 @@ A help dialog under `?` lists them. Browser shortcuts stay intact when focus is 
 Delivered in P08.3. `ShortcutService` (`features/shortcuts/`) listens once on the document, through the root component, and `core/shell/shortcuts.ts` holds the pure rules (`shortcutFor`, `neighbourId`), so a combination with an extra modifier, such as `Ctrl+Shift+N`, is left to the browser.
 
 - `Ctrl+K` (`⌘` on a Mac) opens `/chats` when needed and focuses the search field. `Ctrl+N` opens `/chats` and the new-conversation dialog. A request waits in `ShortcutService.pending` until the list screen is drawn, and is dropped if a guard keeps the user on the current screen. From 900 px the list is already drawn beside a chat; the request still closes the chat first, so the list acts once no chat is open (P13.7).
-- `Alt+↑` and `Alt+↓` open the previous or next conversation of the list as `ChatsStore` holds it, so the tab and the search text in use apply. They stop at the ends, and from the list or from a chat that is not in it they open the first (down) or the last (up) row.
+- `Alt+↑` and `Alt+↓` open the previous or next conversation of the list as `ChatsStore` holds it, so the tab, the search text and the world in use apply. They stop at the ends, and from the list or from a chat that is not in it they open the first (down) or the last (up) row.
 - `Ctrl+F` acts only inside a conversation (focus in the screen, or nowhere while a chat is open) and opens a find bar over every message of the chat, ignoring case and accents. `Enter` and `Shift+Enter` go to the next and previous match, which is loaded when it is not on the page yet, outlined and scrolled into view; the count ("1 di 3") is a live region. Elsewhere the browser's own find stays.
 - `Enter` sends and `Shift+Enter` adds a line. `↑` in an empty composer opens the editor of the user's latest message, with the caret at its end.
 - `Esc` closes a native dialog (the browser does it), leaves the find bar, the message editor and a delete confirmation of the conversation, closes a row menu of the list (the popover's own light dismiss since P13.7), and in the search field of the list clears it and moves focus to the first conversation.

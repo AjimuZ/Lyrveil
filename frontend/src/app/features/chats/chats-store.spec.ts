@@ -49,6 +49,12 @@ function world(id: string, name: string): LoreBook {
 const isList = (request: { url: string }): boolean => request.url === '/api/v1/conversations';
 const isWorlds = (request: { url: string }): boolean => request.url === '/api/v1/lore/worlds';
 
+/** Matches the requests of one method to the list of chats: GET reads it, POST starts a chat. */
+const backendOf =
+  (method: string) =>
+  (request: { method: string; url: string }): boolean =>
+    request.method === method && isList(request);
+
 class FakeSocket implements SocketLike {
   onopen: ((event: Event) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -427,12 +433,8 @@ describe('ChatsStore', () => {
     });
 
     it('stays on when a started chat reads the world, and goes when it would hide the chat', async () => {
-      const isSent =
-        (method: string) =>
-        (request: { method: string; url: string }): boolean =>
-          request.method === method && isList(request);
-      const isStart = isSent('POST');
-      const isRead = isSent('GET');
+      const isStart = backendOf('POST');
+      const isRead = backendOf('GET');
       await chooseAldara();
 
       const inside = store.startChat({ characterIds: ['c1'], worldIds: ['w1'] });
@@ -453,6 +455,51 @@ describe('ChatsStore', () => {
       await outside;
       expect(store.world()).toBeNull();
       expect(store.items().map((item) => item.id)).toEqual(['c', 'b', 'a']);
+    });
+
+    it('stays on when the list of a started chat comes late or not at all', async () => {
+      const start = backendOf('POST');
+      const read = backendOf('GET');
+      await chooseAldara();
+
+      const overtaken = store.startChat({ characterIds: ['c1'], worldIds: ['w1'] });
+      backend.expectOne(start).flush(chat('b'));
+      await vi.advanceTimersByTimeAsync(0);
+      const first = backend.expectOne(read);
+      const newer = store.reload();
+      const second = backend.expectOne(read);
+      first.flush({ items: [chat('b'), chat('a')] });
+      await overtaken;
+      expect(store.world()?.id).toBe('w1');
+      second.flush({ items: [chat('b'), chat('a')] });
+      await newer;
+      expect(store.items().map((item) => item.id)).toEqual(['b', 'a']);
+
+      const failed = store.startChat({ characterIds: ['c1'], worldIds: ['w1'] });
+      backend.expectOne(start).flush(chat('c'));
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(read).flush(null, { status: 503, statusText: 'Service Unavailable' });
+      await failed;
+      expect(store.world()?.id).toBe('w1');
+      expect(store.error()?.status).toBe(503);
+    });
+
+    it('goes when a chat started from a character does not read the world, and costs no request without a filter', async () => {
+      await store.startedElsewhere('z');
+      backend.expectNone(isList);
+
+      await chooseAldara();
+      const hidden = store.startedElsewhere('z');
+      const filtered = backend.expectOne(isList);
+      expect(filtered.request.params.get('world_id')).toBe('w1');
+      expect(filtered.request.params.get('status')).toBe('active');
+      filtered.flush({ items: [chat('a')] });
+      await vi.advanceTimersByTimeAsync(0);
+      const every = backend.expectOne(isList);
+      expect(every.request.params.has('world_id')).toBe(false);
+      every.flush({ items: [chat('z'), chat('a')] });
+      await hidden;
+      expect(store.world()).toBeNull();
     });
   });
 

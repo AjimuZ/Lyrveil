@@ -12,11 +12,19 @@ const ctrlK = (): KeyboardEvent => new KeyboardEvent('keydown', { key: 'k', ctrl
 
 describe('ShortcutService', () => {
   let service: ShortcutService;
+  const items = signal(CHATS);
+  const world = signal<{ id: string } | null>(null);
+  const loadWorlds = vi.fn(() => Promise.resolve());
+  const reload = vi.fn(() => Promise.resolve());
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: ChatsStore, useValue: { items: signal(CHATS), reload: () => Promise.resolve() } }],
+      providers: [provideRouter([]), { provide: ChatsStore, useValue: { items, world, loadWorlds, reload } }],
     });
+    items.set(CHATS);
+    world.set(null);
+    loadWorlds.mockReset().mockResolvedValue(undefined);
+    reload.mockReset().mockResolvedValue(undefined);
     service = TestBed.inject(ShortcutService);
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });
@@ -36,6 +44,21 @@ describe('ShortcutService', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     service.handle(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true }));
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/chats', 'a']));
+  });
+
+  it('checks the kept world before it reads the chats, so one that was deleted does not hide them all', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    items.set([]);
+    world.set({ id: 'w1' });
+    loadWorlds.mockImplementation(() => {
+      world.set(null);
+      items.set(CHATS);
+      return Promise.resolve();
+    });
+    service.handle(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, cancelable: true }));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/chats', 'a']));
+    expect(loadWorlds).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('does nothing while a popover is open, so its keys stay with the menu', () => {

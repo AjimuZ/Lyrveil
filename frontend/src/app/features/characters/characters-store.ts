@@ -9,7 +9,7 @@ import { ApiClient } from '../../core/api/api-client';
 import { DownloadedFile, downloadedFile } from '../../core/files/downloaded-file';
 import { InterfaceLanguage } from '../../core/i18n/language';
 import { Character, CharacterList, Conversation, ConversationList } from '../chats/chats.model';
-import { UnreadTotal } from '../chats/unread-total';
+import { ChatsStore } from '../chats/chats-store';
 import { AssetList, CharacterAsset, CropRect } from './asset.model';
 import {
   DraftResult,
@@ -59,7 +59,7 @@ interface DemoLoad {
 @Injectable({ providedIn: 'root' })
 export class CharactersStore {
   private readonly api = inject(ApiClient);
-  private readonly unreadTotal = inject(UnreadTotal);
+  private readonly chats = inject(ChatsStore);
   private vocabularyRequest: Promise<Vocabulary> | null = null;
   private readonly createdState = signal<string | null>(null);
   /** The avatar drawing of each character, by character id, from its queueing until the avatar tools see it end. */
@@ -258,12 +258,15 @@ export class CharactersStore {
     return list.items;
   }
 
-  /** Starts a chat with the character, following its language. The navigation's counts know it from now on. */
+  /**
+   * Starts a chat with the character, following its language. The navigation's counts know it from now on, and a world
+   * filter that would hide it from the list ends.
+   */
   async startChat(id: string): Promise<Conversation> {
     const created = await firstValueFrom(
       this.api.post<Conversation>('/conversations', { character_id: id, language: null }),
     );
-    this.unreadTotal.changed();
+    await this.chats.startedElsewhere(created.id);
     return created;
   }
 

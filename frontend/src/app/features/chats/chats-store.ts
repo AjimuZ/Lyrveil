@@ -96,6 +96,11 @@ export class ChatsStore {
 
   /** Requests the list for the current tab, search and world. */
   async reload(): Promise<void> {
+    await this.read();
+  }
+
+  /** `reload` that returns the rows of its own answer, also when a newer reload overtook it, or null for a failure. */
+  private async read(): Promise<readonly Conversation[] | null> {
     const ticket = ++this.latestReload;
     try {
       const list = await firstValueFrom(
@@ -109,10 +114,12 @@ export class ChatsStore {
         this.itemsState.set(list.items);
         this.errorState.set(null);
       }
+      return list.items;
     } catch (failure) {
       if (ticket === this.latestReload) {
         this.errorState.set(toApiError(failure));
       }
+      return null;
     } finally {
       if (ticket === this.latestReload) {
         this.loadingState.set(false);
@@ -300,11 +307,34 @@ export class ChatsStore {
     // Its opening message is unread. Counted at once, it is no news later on (`ArrivalCue`).
     this.unreadTotal.changed();
     this.queryState.set('');
-    await this.showTab('active');
-    if (this.worldState() !== null && !this.itemsState().some((item) => item.id === created.id)) {
+    await this.showStarted(created.id);
+    return created;
+  }
+
+  /**
+   * A chat was started from a character, not here: the navigation's unread total is read again, as after `startChat`.
+   * The list is read when it is shown, so it is asked now only while a world filters it and may hide the new chat.
+   */
+  async startedElsewhere(id: string): Promise<void> {
+    this.unreadTotal.changed();
+    if (this.worldState() !== null) {
+      await this.showStarted(id);
+    }
+  }
+
+  /**
+   * Shows the active tab and drops the world filter when the chat `id` is not among the rows it leaves. A list that
+   * could not be read says nothing about the chat, and a filter that the user changed meanwhile is a new choice: both
+   * stay as they are.
+   */
+  private async showStarted(id: string): Promise<void> {
+    const world = this.worldState();
+    this.tabState.set('active');
+    this.loadingState.set(true);
+    const rows = await this.read();
+    if (world !== null && this.worldState()?.id === world.id && rows !== null && !rows.some((row) => row.id === id)) {
       await this.showWorld(null);
     }
-    return created;
   }
 
   private patch(conversation: Conversation, changes: Record<string, boolean>): Promise<Conversation> {

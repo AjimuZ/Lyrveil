@@ -92,6 +92,10 @@ export class ShortcutService {
   private async step(delta: -1 | 1): Promise<void> {
     const { ChatsStore } = await import('../chats/chats-store');
     const chats = this.injector.get(ChatsStore);
+    if (chats.items().length === 0 && chats.world() !== null) {
+      // Before the list was ever shown nobody has checked that the kept world still exists: one that is gone hides all.
+      await chats.loadWorlds();
+    }
     if (chats.items().length === 0) {
       await chats.reload();
     }
