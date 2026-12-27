@@ -438,7 +438,8 @@ class ConversationService:
 
     def remove_member(self, conversation_id: str, character_id: str) -> Conversation:
         """Takes a character out of a group and returns the conversation (ADR 0120). Its messages stay under its name,
-        and so do its memories; it reads and writes nothing more there. A title made of the names follows who is there.
+        and so do its memories; it reads and writes nothing more there. One that was there for no message leaves no
+        trace. A title made of the names follows who is there.
 
         Raises NotFoundError for a missing or deleted conversation and for a character that is not there now, and
         ConflictError for an archived conversation, the character that the chat started with, one of the last two, and

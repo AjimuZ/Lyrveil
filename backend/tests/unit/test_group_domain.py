@@ -9,6 +9,7 @@ DARIO = Member("d", "Dario", "Dario Venturi")
 CHIARA = Member("c", "Chiara", "Chiara Riva", position=1, left_seq=8)
 TESSA = Member("t", "Tessa", "Tessa", position=2, joined_seq=8)
 ILARIO = Member("i", "Ilario", "Ilario", position=3, joined_seq=8, left_seq=12)
+NEREA = Member("n", "Nerea", "Nerea", position=4, joined_seq=8, left_seq=8)
 
 
 def chat(
@@ -54,6 +55,9 @@ def chat(
         (ILARIO, 1, 8, False),
         (ILARIO, 9, 12, True),
         (ILARIO, 13, 13, False),
+        # It left before anybody wrote, so no range around that moment has it.
+        (NEREA, 5, 15, False),
+        (NEREA, 8, 9, False),
     ],
 )
 def test_a_member_is_there_from_the_message_after_it_came_to_the_last_before_it_left(
@@ -79,7 +83,7 @@ def test_the_part_of_the_chat_for_which_a_member_was_there(
 
 
 def test_a_member_that_was_not_there_has_no_part_of_the_chat() -> None:
-    for member, asked in ((TESSA, (2, 8)), (CHIARA, (9, 12)), (ILARIO, (1, 8)), (ILARIO, (13, 20))):
+    for member, asked in ((TESSA, (2, 8)), (CHIARA, (9, 12)), (ILARIO, (1, 8)), (ILARIO, (13, 20)), (NEREA, (1, 20))):
         first, last = member.present_between(*asked)
         assert first > last, member.first_name
 

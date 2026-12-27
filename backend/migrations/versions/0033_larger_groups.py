@@ -4,8 +4,8 @@ Revision ID: 0033
 Revises: 0032
 
 `conversation_members.joined_seq` is the number of the last message written before the character came, 0 for one that is
-there from the start, and `left_seq` that of the last one written before it left, NULL while it is in the chat. A row is
-never deleted, so the messages and the memories of who left keep their owner.
+there from the start, and `left_seq` that of the last one written before it left, NULL while it is in the chat. The row
+of who left stays, so its messages and its memories keep their owner; one that was there for no message has none.
 
 `conversations.group_reply_mode` and `group_cross_replies` are what the user chose for the group, NULL while the rule
 follows how many characters it has (lyrveil.domain.conversations).

@@ -271,6 +271,7 @@ def add_member(connection: Connection, conversation_id: str, character_id: str) 
     message, and its extraction cursor with it: it never remembers what was written before (ADR 0120).
 
     One that left comes back only while nothing was written since: its removal is then undone and its row is as before.
+    One that was there for no message has no row, and comes like a new one.
     Returns False, changing nothing, when something was, and for a character that is there."""
     row = connection.execute(
         text(
@@ -287,13 +288,29 @@ def add_member(connection: Connection, conversation_id: str, character_id: str) 
 
 def remove_member(connection: Connection, conversation_id: str, character_id: str) -> None:
     """Takes the character out of the conversation after its last message (ADR 0120). Its row stays, and with it its
-    messages, its memories and its place."""
+    messages, its memories and its place, unless it was there for no message (`_forget_who_was_never_there`)."""
     connection.execute(
         text(
             "UPDATE conversation_members SET left_seq = (SELECT c.next_seq - 1 FROM conversations AS c "
             "WHERE c.id = :id) WHERE conversation_id = :id AND character_id = :who AND left_seq IS NULL"
         ),
         {"id": conversation_id, "who": character_id},
+    )
+    _forget_who_was_never_there(connection, conversation_id)
+
+
+def _forget_who_was_never_there(connection: Connection, conversation_id: str) -> None:
+    """Deletes the rows of the characters that left the conversation without having been there for any message, so that
+    one added by mistake is in nothing: no prompt names it, and the conversation does not go when it is deleted for
+    good. A row stays while something of the character is in the conversation, such as a memory that the user wrote."""
+    owned = " ".join(
+        f"AND NOT EXISTS (SELECT 1 FROM {table} AS own WHERE own.conversation_id = :id "
+        "AND own.character_id = conversation_members.character_id)"
+        for table in ("messages", "memories", "memory_extraction_runs")
+    )
+    connection.execute(
+        text(f"DELETE FROM conversation_members WHERE conversation_id = :id AND left_seq = joined_seq {owned}"),
+        {"id": conversation_id},
     )
 
 

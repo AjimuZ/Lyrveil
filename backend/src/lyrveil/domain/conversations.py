@@ -50,7 +50,8 @@ class Member:
     it by and what tells who wrote a message of a group (ADR 0090). `avatar_asset_id` is its picture, None without one.
 
     `position` is its place in the chat, which nobody else ever takes. It was there from the message after `joined_seq`,
-    0 for one that is there from the start, to `left_seq`, None while it is in the chat (ADR 0120)."""
+    0 for one that is there from the start, to `left_seq`, None while it is in the chat (ADR 0120). With the same two
+    numbers it was there for no message."""
 
     character_id: str
     first_name: str
@@ -62,7 +63,8 @@ class Member:
 
     def was_there(self, first_seq: int, last_seq: int) -> bool:
         """Tells whether the member was in the chat for one at least of the messages from `first_seq` to `last_seq`."""
-        return self.joined_seq < last_seq and (self.left_seq is None or first_seq <= self.left_seq)
+        first, last = self.present_between(first_seq, last_seq)
+        return first <= last
 
     def present_between(self, first_seq: int, last_seq: int) -> tuple[int, int]:
         """Returns the part of the messages from `first_seq` to `last_seq` for which the member was in the chat, as its

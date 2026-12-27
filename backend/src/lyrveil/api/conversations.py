@@ -47,7 +47,7 @@ class MemberOut(BaseModel):
     name, and `avatar_url` the thumbnail route of its primary avatar, null while it has none. `place` counts from 0 and
     stays its own: nobody else takes it. It came after the message number `joined_seq`, 0 for one that is there from the
     start, and left after `left_seq`, null while it is in the chat (ADR 0120). With the same two numbers it was there
-    for no message."""
+    for no message, and only a memory that the user wrote for it keeps it among those that left."""
 
     character_id: str
     first_name: str
@@ -419,9 +419,10 @@ def add_member(
 def remove_member(
     conversation_id: str, character_id: str, request: Request, service: ConversationService = Service
 ) -> ConversationOut:
-    """Takes a character out of a group and returns the chat (ADR 0120). Its messages and its memories stay. 404 for a
-    missing or deleted chat and for a character that is not in it now; 409 for an archived chat, one with a single
-    character, the character that the chat started with, one of the last two, and while a message is still to come."""
+    """Takes a character out of a group and returns the chat (ADR 0120). Its messages and its memories stay, and one
+    that was there for no message leaves no trace. 404 for a missing or deleted chat and for a character that is not in
+    it now; 409 for an archived chat, one with a single character, the character that the chat started with, one of the
+    last two, and while a message is still to come."""
     return _changed(request, service.remove_member(conversation_id, character_id))
 
 

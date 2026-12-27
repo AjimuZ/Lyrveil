@@ -50,6 +50,20 @@ still not run.
   0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello**, in the form of a
   scenario. It writes only the empty fields and changes none that you wrote, and for one character it follows who that
   is and how it writes. You correct the texts, and nothing is saved before **Salva scenario**. Written, not yet run.
+- The text model can write a world, or more entries for one, from a description in your words (P31.7, [ADR
+  0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello** in **Nuovo mondo**, and
+  **Aggiungi voci da una descrizione** in the page of a world. It proposes up to 8 entries with their keywords. You
+  correct, remove and add them, and nothing is saved before **Crea mondo** or **Salva**. The app asks before a proposal
+  is lost. Written, not yet run.
+- Start a group from a scenario (P33.5, [ADR 0120](docs/decisions/0120-larger-groups.md)). The character that the
+  scenario was made for writes the first message, in any place of the group, or the first character when the scenario is
+  for anybody, and all of them know whose story it is. For now only the API does it: the app follows. Written, not yet
+  run.
+- Add a character to a group, or remove one (P33.4, [ADR 0120](docs/decisions/0120-larger-groups.md)). Who comes later
+  has read the chat, but remembers only what is written from then on, also when you correct an older message. Who leaves
+  reads nothing more; its messages and its memories stay. You can take a removal back until somebody writes, one that
+  was added by mistake leaves no trace, and the character that the chat started with always stays. For now only the API
+  does it: the app follows. Written, not yet run.
 - The text model can write a world, or more entries for one, from a description in your words (P31.7,
   [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello** in **Nuovo mondo**,
   and **Aggiungi voci da una descrizione** in the page of a world. It proposes up to 8 entries with their keywords, and

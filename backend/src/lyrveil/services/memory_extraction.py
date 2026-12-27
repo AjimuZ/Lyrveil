@@ -484,7 +484,9 @@ class MemoryExtractionService:
             if conversation is None or conversation.status is ConversationStatus.DELETED:
                 return _Skipped("conversation_deleted")
             reader = conversation.member(job.character_id or conversation.character_id)
-            assert reader is not None, "the row of a character in a chat stays while the chat exists"
+            if reader is None:
+                # It left without having been there for a message, after the job was queued.
+                return _Skipped("nothing_to_extract")
             member = MemberKey(conversation_id, reader.character_id)
             self._consistency.expire(connection, member, moment)
             cursor = repository.cursor(connection, member)

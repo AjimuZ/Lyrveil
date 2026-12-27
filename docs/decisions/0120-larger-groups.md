@@ -33,6 +33,7 @@ in the group, scenarios). The owner asked for groups with more characters on 202
     read what it learns here. The app says so before.
   - Who is removed keeps its memories and reads nothing more. Its messages keep its name. It does not come back to the
     same group, except to undo a removal before anybody has written.
+  - Who is removed before anybody has written since it came leaves no trace: a mistake ties no character to a group.
   - The character that the chat started with stays, because the chat takes its language and its place from it. A group
     never goes below two, and a chat with one character never becomes a group.
   - Nothing changes while somebody is writing.

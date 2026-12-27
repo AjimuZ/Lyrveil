@@ -705,6 +705,9 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 
   - A character that left comes back only while nobody has written since: `POST` then undoes the removal, and its
     `place` and its two numbers are those of before. Later it is `409` for good.
+  - A character that is removed before anybody has written since it came leaves no trace: `past_members` does not have
+    it, its first name is free, its deletion does not touch the chat, and `POST` adds it again at any time as a new one.
+    Only a memory that the user wrote for it in that chat keeps it in `past_members`, with the same two numbers.
   - **A message still to come** is any message of the chat that is `queued` or `streaming`: a reply, a photo, a new
     version, or a voice note without its transcript. A client that has the newest messages knows it without asking.
   - **Who came and who left.** `members` and `past_members` hold all of them, and `joined_seq` and `left_seq` say where:

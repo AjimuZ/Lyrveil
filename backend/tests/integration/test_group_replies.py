@@ -125,6 +125,21 @@ def test_who_left_is_still_named_and_who_came_later_reads_what_was_there(migrate
     assert (hers.joined_later, his.joined_later) == (True, False)
 
 
+def test_a_character_added_by_mistake_changes_no_prompt(migrated: Engine) -> None:
+    """T-GRP-18: nobody wrote while she was there, so the replies of the others are built as before."""
+    group = Group(migrated)
+    group.says(None, "Ciao a tutti.")
+    before = group.request(group.first)
+    tessa = add_character(migrated, "Tessa")
+
+    def change(connection: Connection) -> None:
+        assert conversation_repository.add_member(connection, group.conversation_id, tessa)
+        conversation_repository.remove_member(connection, group.conversation_id, tessa)
+
+    write(migrated, change)
+    assert group.request(group.first) == before
+
+
 def test_the_last_photo_is_the_one_of_the_member(migrated: Engine) -> None:
     group = Group(migrated)
     group.says(None, "Mi mandi una foto?")

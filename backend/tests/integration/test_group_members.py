@@ -322,9 +322,10 @@ def test_who_comes_later_and_who_leaves_keep_their_place(migrated: Engine, clock
     # What was written before she came is not hers to remember.
     assert group.cursors() == [(group.first, 0), (SECOND, 0), (tessa, last)]
 
+    add_messages(migrated, group.conversation_id, [(Author.USER, "Ciao Tessa.")])
     remove(tessa)
     assert chat().member_ids == (group.first, SECOND)
-    assert [(m.character_id, m.position, m.left_seq) for m in chat().past_members] == [(tessa, 2, last)]
+    assert [(m.character_id, m.position, m.left_seq) for m in chat().past_members] == [(tessa, 2, last + 1)]
     assert listed(character_id=tessa) == []
     assert listed(character_id=tessa, include_past="true") == [group.conversation_id]
     archive = text("UPDATE characters SET status = 'archived' WHERE id = :id")
@@ -337,13 +338,46 @@ def test_who_comes_later_and_who_leaves_keep_their_place(migrated: Engine, clock
     remove(tessa)
     add_messages(migrated, group.conversation_id, [(Author.USER, "Ci siete?")])
     assert add(tessa) is False
-    assert [member.left_seq for member in chat().past_members] == [last]
+    assert [member.left_seq for member in chat().past_members] == [last + 1]
     # Her place stays hers.
     assert add(nerea) is True
-    assert [(m.character_id, m.position, m.joined_seq) for m in chat().members][2:] == [(nerea, 3, last + 1)]
+    assert [(m.character_id, m.position, m.joined_seq) for m in chat().members][2:] == [(nerea, 3, last + 2)]
 
     # Her messages would be in the group, so it goes with her.
     preview = client.get(f"{API}/characters/{tessa}/purge-preview").json()
-    assert (preview["conversations"], preview["messages"]) == (1, last + 1)
+    assert (preview["conversations"], preview["messages"]) == (1, last + 2)
     assert client.post(f"{API}/characters/{tessa}/purge").status_code == 204
     assert values(migrated, "SELECT id FROM conversations") == []
+
+
+def test_who_was_there_for_no_message_is_not_tied_to_the_group(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    """T-GRP-18: a character added by mistake is as if it had never been added, unless the user wrote a memory for it
+    in that chat."""
+    group = Group(migrated, clock)
+    client = TestClient(create_app(settings, migrated), base_url="http://localhost:4200")
+    tessa = add_character(migrated, "Tessa")
+    members = f"{API}/conversations/{group.conversation_id}/members"
+
+    def purged_with_it() -> tuple[int, int]:
+        preview = client.get(f"{API}/characters/{tessa}/purge-preview").json()
+        return preview["conversations"], preview["messages"]
+
+    assert client.post(members, json={"character_id": tessa}).status_code == 201
+    assert purged_with_it() == (1, len(CHAT))
+    assert client.delete(f"{members}/{tessa}").json()["past_members"] == []
+    assert purged_with_it() == (0, 0)
+    assert group.cursors() == [(group.first, 0), (SECOND, 0)]
+
+    # Nothing says that she was there, so she can come after a message too.
+    add_messages(migrated, group.conversation_id, [(Author.USER, "Ci siete?")])
+    back = client.post(members, json={"character_id": tessa}).json()["members"][2]
+    assert (back["place"], back["joined_seq"], back["left_seq"]) == (2, len(CHAT) + 1, None)
+
+    body = {"content": "Ha una barca a vela.", "kind": "user_fact", "importance": 3, "character_id": tessa}
+    created = client.post(f"{API}/memories", json={"conversation_id": group.conversation_id, **body})
+    assert created.status_code == 201, created.text
+    [past] = client.delete(f"{members}/{tessa}").json()["past_members"]
+    assert (past["character_id"], past["joined_seq"], past["left_seq"]) == (tessa, len(CHAT) + 1, len(CHAT) + 1)
+    assert purged_with_it() == (1, len(CHAT) + 1), "what the user wrote for her is there"
