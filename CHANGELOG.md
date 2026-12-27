@@ -889,6 +889,8 @@ still not run.
 
 ### Fixed
 
+- A chat that you gave no title follows its characters when you change the name of one (P33.4). Before, it kept the old
+  name. Written, not yet run.
 - The check for minors reads a world and a scenario proposed by the text model with their line breaks too (P31.7). An age
   alone on its line passed, because the lines were joined before the check. The same holds for the direction that you
   write for a new version, for the text of **Ricorda questo** and for the photo that a character offers. Written, not yet

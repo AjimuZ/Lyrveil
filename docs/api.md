@@ -695,7 +695,8 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 - Since P33.4 characters are added to a group and removed from it ([ADR 0120](decisions/0120-larger-groups.md)). Both
   routes answer with the whole conversation as it is then, `POST` with `201` and `DELETE` with `200`, and both publish
   [`conversation.updated`](#event-websocket). A title that was made of the names follows who is there, and one that the
-  user wrote stays. A refusal changes nothing, and its `detail` is the sentence to show:
+  user wrote stays. The former also changes when one of the characters is saved with another name, in the chats with one
+  character too, and no event tells it. A refusal changes nothing, and its `detail` is the sentence to show:
 
   | Code | `POST .../members` | `DELETE .../members/{character_id}` |
   | --- | --- | --- |

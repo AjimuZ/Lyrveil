@@ -64,6 +64,10 @@ def _like_pattern(text_value: str) -> str:
     return f"%{escaped}%"
 
 
+def _full_name(card: CharacterCard) -> tuple[str, str | None]:
+    return card.identity.first_name, card.identity.last_name
+
+
 def _change_summary(changes: list[FieldChange]) -> str:
     """Returns the Italian summary of a version: the card sections that changed, in card order."""
     sections = list(dict.fromkeys(change.field.split(".")[0] for change in changes))
@@ -86,7 +90,7 @@ def save_card(
     `current + 1` with `actor`, and the tag record that follows from the change, when the card changes or
     `force_version` is set, and otherwise writes nothing. The record is record_after_save, or record_after_replacement
     when the built card is an older version, whose record was `past_record`, or was edited from the draft that proposed
-    `drafted`.
+    `drafted`. The chats whose title is made of the names take the new name.
 
     Raises NotFoundError for an unknown character and ContentPolicyBlockedError when a text of the built card describes
     a minor; what `build` raises passes through. The caller's transaction must roll back then.
@@ -106,7 +110,12 @@ def save_card(
         record = record_after_save(stored, current.card.visual, card.visual)
     else:
         record = record_after_replacement(stored, current.card.visual, card.visual, own)
+    renamed = _full_name(card) != _full_name(current.card)
+    # Asked before the change: afterwards a title made of the old names looks like one of the user.
+    chats = conversation_repository.titled_by_names(connection, character_id) if renamed else []
     repository.replace_card(connection, character_id=character_id, card=card, version_no=version_no, now=now)
+    for conversation_id in chats:
+        conversation_repository.title_by_names(connection, conversation_id, now)
     repository.set_tag_record(connection, character_id, record)
     repository.insert_version(
         connection,

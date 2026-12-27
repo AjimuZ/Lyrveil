@@ -409,6 +409,31 @@ def test_a_group_without_a_title_has_the_names_of_its_members(client: TestClient
     assert renamed["title"] == "Dario, Chiara"
 
 
+def test_a_title_made_of_names_follows_a_character_that_changes_its_name(client: TestClient, engine: Engine) -> None:
+    """T-GRP-18: in the groups that it is in and in its own chats, while the user has given no title."""
+    group = Group(engine)
+    tessa = group.join("Tessa")
+    chat = f"{API}/conversations/{group.conversation_id}"
+    assert client.patch(chat, json={"title": ""}).status_code == 200
+    created = [
+        client.post(f"{API}/conversations", json={"character_id": SECOND, **title}).json()["id"]
+        for title in ({}, {"title": "Noi"})
+    ]
+
+    def titles() -> list[str]:
+        paths = [chat, *(f"{API}/conversations/{conversation_id}" for conversation_id in created)]
+        return [client.get(path).json()["title"] for path in paths]
+
+    assert titles() == ["Dario, Chiara, Tessa", "Chiara Riva", "Noi"]
+    renamed = client.put(f"{API}/characters/{SECOND}", json={"first_name": "Clara", "last_name": "Riva", "age": 34})
+    assert renamed.status_code == 200, renamed.text
+    assert titles() == ["Dario, Clara, Tessa", "Clara Riva", "Noi"]
+    # It still follows who is there, and a character that has left is in it no more.
+    assert client.delete(f"{members_path(group)}/{tessa}").json()["title"] == "Dario, Clara"
+    assert client.put(f"{API}/characters/{tessa}", json={"first_name": "Teresa", "age": 34}).status_code == 200
+    assert titles() == ["Dario, Clara", "Clara Riva", "Noi"]
+
+
 def test_the_user_chooses_who_answers_in_a_group(client: TestClient, engine: Engine) -> None:
     group = Group(engine)
     path = f"{API}/conversations/{group.conversation_id}"

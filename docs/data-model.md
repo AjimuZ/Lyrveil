@@ -191,7 +191,7 @@ Since P33.5 the copy of a group also has `character_id`, the member that the sto
 | `character_id` | TEXT | FK, RESTRICT. In a group, the member at position 0 |
 | `scenario_id` | TEXT | FK, SET NULL |
 | `scenario_snapshot_json` | TEXT | Copy at creation. Later scenario edits never change a running story. |
-| `title` | TEXT | Default: the character's name |
+| `title` | TEXT | Default: the character's name, or the first names of a group. While it is the default it follows them |
 | `language` | TEXT | NULL inherits `characters.primary_language` |
 | `status` | TEXT | `active`, `archived`, `deleted` (only rows left by the soft delete before revision `0024`) |
 | `pinned_at` | TEXT | NULL when not pinned |

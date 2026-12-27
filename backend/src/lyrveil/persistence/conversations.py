@@ -429,6 +429,24 @@ def update(connection: Connection, conversation_id: str, now: str, **columns: ob
     )
 
 
+def titled_by_names(connection: Connection, character_id: str) -> list[str]:
+    """Returns the conversations, in any status, that the character is in now and whose title is the one that they have
+    until the user gives them another (Conversation.default_title)."""
+    rows = connection.execute(
+        text("SELECT conversation_id FROM conversation_members WHERE character_id = :id AND left_seq IS NULL"),
+        {"id": character_id},
+    ).all()
+    found = [get(connection, conversation_id) for (conversation_id,) in rows]
+    return [chat.id for chat in found if chat is not None and chat.title == chat.default_title]
+
+
+def title_by_names(connection: Connection, conversation_id: str, now: str) -> None:
+    """Gives the conversation, which must exist, the title made of the names that its characters have now."""
+    chat = get(connection, conversation_id)
+    assert chat is not None
+    update(connection, conversation_id, now, title=chat.default_title)
+
+
 # The messages of the conversation being purged, as a subquery on `:id`.
 _OWNED_MESSAGES = "SELECT id FROM messages WHERE conversation_id = :id"
 # Its images that back a live character asset: the user made them a photo of the character, so they stay (ADR 0063).
