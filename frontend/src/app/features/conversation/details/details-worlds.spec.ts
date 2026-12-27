@@ -142,8 +142,9 @@ describe('DetailsWorlds (T-LOR-12)', () => {
     expect(rows().map(facts)).toEqual(['Dal profilo di Marta · 2 voci']);
     expect(unlink(rows()[0])).toBeNull();
     expect(profileLinks(rows()[0])).toEqual(['/characters/c1']);
-    expect(document.activeElement?.id).toBe('dtl-worlds-title');
     expect(root.querySelector('select')).toBeNull();
+    // The focus moves after the render that follows the end of the change, which can come after the new rows are there.
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('dtl-worlds-title'));
   });
 
   it('links a world to the chat, and shows why a refused one was not', async () => {
