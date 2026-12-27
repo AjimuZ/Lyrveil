@@ -30,6 +30,7 @@ import {
   PendingSend,
   RegenerateResult,
   SendResult,
+  TurnResult,
   Variant,
   VariantList,
 } from './conversation.model';
@@ -208,6 +209,8 @@ export class ConversationStore {
   private readonly proposalState = signal<ImageProposal | null>(null);
   private readonly answeringState = signal(false);
   private readonly stoppingState = signal<ReadonlySet<string>>(new Set());
+  private readonly askingState = signal<ReadonlySet<string>>(new Set());
+  private readonly askedRepliesState = signal<ReadonlySet<string>>(new Set());
   /** Whether the last `gpu.state` reported image work. It is global, so it survives a change of chat. */
   private readonly gpuImageWorkState = signal(false);
 
@@ -299,6 +302,10 @@ export class ConversationStore {
   readonly noModel = this.noModelState.asReadonly();
   /** The ids of the pending messages the user asked to stop, until each one ends or the server refuses. */
   readonly stopping = this.stoppingState.asReadonly();
+  /** The characters that the user has just asked to write (`letSpeak`), until the server answers. */
+  readonly asking = this.askingState.asReadonly();
+  /** The ids of the replies that came from `letSpeak` since the chat was opened. */
+  readonly askedReplies = this.askedRepliesState.asReadonly();
   /** True while an image of this chat reports progress, so the header can say the character is drawing. */
   readonly drawing = computed(() => this.drawn() !== undefined);
   /** In a group, the character that `typing`, else `drawing`, else `queued` is about; null when none is true. */
@@ -867,6 +874,36 @@ export class ConversationStore {
   }
 
   /**
+   * Makes a character of the open group write now, without a message of the user (`POST
+   * /conversations/{id}/members/{characterId}/speak`, ADR 0120). The reply that waits enters the list; one that the
+   * character already owed stays the only one. Resolves false and sets `actionError` on failure; false too while the
+   * same request is on its way.
+   */
+  async letSpeak(characterId: string): Promise<boolean> {
+    if (this.askingState().has(characterId)) {
+      return false;
+    }
+    const ticket = this.generation;
+    this.askingState.update((ids) => new Set([...ids, characterId]));
+    const path = `/conversations/${this.conversationId}/members/${encodeURIComponent(characterId)}/speak`;
+    const asked = await this.act(async () => {
+      const { reply } = await firstValueFrom(this.api.post<TurnResult>(path, {}));
+      if (ticket !== this.generation) {
+        return;
+      }
+      this.askedRepliesState.update((ids) => new Set([...ids, reply.id]));
+      // Its events can come before this answer, which would take them back.
+      if (!this.messagesState().some((item) => item.id === reply.id)) {
+        this.receive(reply);
+      }
+    });
+    if (ticket === this.generation) {
+      this.askingState.update((ids) => new Set([...ids].filter((id) => id !== characterId)));
+    }
+    return asked;
+  }
+
+  /**
    * Answers the photo that the character offers (`POST /image-proposals/{id}/accept` or `/reject`). A yes puts the photo
    * that waits to be drawn into the list. Resolves false and sets `actionError` on failure; the offer is then read again,
    * because a full queue leaves it waiting, and one that has expired or was answered elsewhere is gone. False too with no
@@ -1171,6 +1208,8 @@ export class ConversationStore {
     this.proposalState.set(null);
     this.answeringState.set(false);
     this.stoppingState.set(new Set());
+    this.askingState.set(new Set());
+    this.askedRepliesState.set(new Set());
   }
 
   private dispose(): void {

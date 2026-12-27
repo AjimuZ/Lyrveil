@@ -15,6 +15,7 @@
       (input)="typed($event)"
       (keydown)="key($event)"
     ></textarea>
+    <ng-content />
     <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--md photo" [attr.aria-label]="'conv.image.button' | t" (click)="askPhoto.emit()">
       <ob-icon name="image-plus" [size]="22" />
     </button>

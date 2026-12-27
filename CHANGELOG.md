@@ -17,6 +17,10 @@ still not run.
 
 ### Added
 
+- **Fai parlare qualcuno** beside the composer of a group (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)):
+  choose a character and it writes now, without a message of yours. The menu says who is already answering, and why
+  nobody can write when you have not written yet or when 12 messages of theirs follow your last one. The sound of a
+  reply tells you that it has come, also when the others were heard already. Written, not yet run.
 - The messages of a group say who came and who left (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)): **Hai
   aggiunto Tessa** and **Hai rimosso Dario** stand where it happened. Written, not yet run.
 - An open chat and the chat list follow at once what you change on another device (P33.6, [ADR
@@ -81,7 +85,7 @@ still not run.
   three characters on. With two it is off until you turn it on in the details of the chat. Written, not yet run.
 - Make one character of a group write without sending a message (P33.3,
   [ADR 0120](docs/decisions/0120-larger-groups.md)): it goes on from what the others have just said. At most 12 messages
-  of characters follow each of yours. For now only the API does it: the button in the app follows. Written, not yet run.
+  of characters follow each of yours. Written, not yet run.
 - Groups of up to six characters (P33.2, [ADR 0120](docs/decisions/0120-larger-groups.md)). From three on, two answer
   each message: the one who wrote last and the one silent for longest. Call somebody by name and only they answer; write
   "ragazzi", "ciao a tutti" or "hi everyone" and everybody does, by voice too. For now only the API changes who answers:

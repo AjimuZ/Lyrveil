@@ -345,7 +345,11 @@
           (editLast)="editLast($event)"
           (askPhoto)="askForPhoto()"
           (record)="record()"
-        />
+        >
+          @if (store.group().length > 0) {
+            <lyr-speak-menu (picked)="letSpeak($event)" />
+          }
+        </lyr-conversation-composer>
       } @else {
         <lyr-voice-recorder-bar />
       }

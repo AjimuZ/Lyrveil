@@ -1,0 +1,37 @@
+// The host has no box: its button stands in the field of the composer, beside **Chiedi una foto**.
+:host {
+  display: contents;
+}
+
+.trigger {
+  --btn-fg: var(--ob-text-2);
+
+  margin: 3px 0 3px 3px;
+}
+
+.hint {
+  margin: 0;
+  padding: var(--ob-sp-2) var(--ob-sp-3);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  line-height: var(--ob-lh-normal);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.busy {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--ob-fs-meta);
+}
+
+@media (max-width: 639.98px) {
+  .trigger {
+    --btn-size: var(--ob-target);
+
+    margin: 1px 0 1px 1px;
+  }
+}

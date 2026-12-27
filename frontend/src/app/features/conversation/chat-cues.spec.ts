@@ -53,6 +53,7 @@ describe('ChatCues (T-SND-02)', () => {
   const pending = signal<readonly PendingSend[]>([]);
   const proposal = signal<ImageProposal | null>(null);
   const stopping = signal<ReadonlySet<string>>(new Set());
+  const askedReplies = signal<ReadonlySet<string>>(new Set());
   let heard: SoundName[];
   /** `SoundEffects` drops what it is asked, as while a voice message plays. */
   let quiet: boolean;
@@ -70,12 +71,16 @@ describe('ChatCues (T-SND-02)', () => {
     pending.set([]);
     proposal.set(null);
     stopping.set(new Set());
+    askedReplies.set(new Set());
     heard = [];
     quiet = false;
     TestBed.configureTestingModule({
       providers: [
         ChatCues,
-        { provide: ConversationStore, useValue: { conversation: chat, group, messages, pending, proposal, stopping } },
+        {
+          provide: ConversationStore,
+          useValue: { conversation: chat, group, messages, pending, proposal, stopping, askedReplies },
+        },
         { provide: SoundEffects, useValue: { play } },
       ],
     });
@@ -167,6 +172,18 @@ describe('ChatCues (T-SND-02)', () => {
     change(message('m7', 7, { author: 'user' }));
     change(message('m8', 8, { status: 'streaming' }));
     expect(change(message('m8', 8))).toEqual(['received']);
+  });
+
+  it('hears a reply that the user asked a character for, also in a round that was heard', () => {
+    group.set(['Alba', 'Dario', 'Luna']);
+    open(message('m1', 1, { author: 'user' }));
+    expect(change(message('m2', 2))).toEqual(['received']);
+    askedReplies.set(new Set(['m3']));
+    change(message('m3', 3, { status: 'queued' }));
+    expect(change(message('m3', 3))).toEqual(['received']);
+    // A character that answers it is in the same round.
+    change(message('m4', 4, { status: 'queued' }));
+    expect(change(message('m4', 4))).toEqual([]);
   });
 
   it('hears the next reply of a round when the first one could not be heard', () => {

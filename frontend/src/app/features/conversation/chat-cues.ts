@@ -22,6 +22,8 @@ interface Shown {
   readonly pending: readonly PendingSend[];
   readonly proposal: ImageProposal | null;
   readonly stopping: ReadonlySet<string>;
+  /** The replies that the user asked one character for, with **Fai parlare**. */
+  readonly asked: ReadonlySet<string>;
 }
 
 /** What ended in one change. */
@@ -36,7 +38,7 @@ interface Ended {
  * a read of the page brought it. What is there when the chat opens is no news, and neither is what changes while it loads:
  * its recordings, which belong to the whole app, are there before it. Nor is an older page, an edit, another version that
  * the user looks at, or what ends because the user stopped it. In a group the first reply to a message of the user that
- * can be heard is heard for all those that follow it.
+ * can be heard is heard for all those that follow it, except one that the user asked a character for (**Fai parlare**).
  *
  * The conversation screen provides it and creates it. `SoundEffects` decides whether a sound is heard at all.
  */
@@ -66,6 +68,7 @@ export class ChatCues {
         pending: this.store.pending(),
         proposal: this.store.proposal(),
         stopping: this.store.stopping(),
+        asked: this.store.askedReplies(),
       };
       untracked(() => this.follow(shown));
     });
@@ -125,7 +128,7 @@ export class ChatCues {
       if (news && message.author === 'character' && message.status === 'complete') {
         if (isPhoto(message)) {
           sounds.push('photo');
-        } else if (!shown.group || this.answered !== round) {
+        } else if (!shown.group || this.answered !== round || shown.asked.has(message.id)) {
           replied = round;
           sounds.push('received');
         }

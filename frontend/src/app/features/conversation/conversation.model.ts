@@ -147,8 +147,16 @@ export interface VariantList {
   readonly items: readonly Variant[];
 }
 
+/** The answer of `POST /conversations/{id}/members/{characterId}/speak`: the reply that the character writes now. */
+export interface TurnResult {
+  readonly reply: Message;
+}
+
 /** The longest text the server accepts in one message. */
 export const MAX_MESSAGE_CHARS = 8000;
+
+/** How many messages of the characters of a group can follow one of the user; the server refuses to add another. */
+export const MAX_ROUND_REPLIES = 12;
 
 /** A message the user sent that the server has not confirmed yet, or whose send failed and can be retried. */
 export interface PendingSend {

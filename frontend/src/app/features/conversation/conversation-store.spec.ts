@@ -940,6 +940,63 @@ describe('ConversationStore', () => {
     });
   });
 
+  describe('one character made to write (T-GRP-21)', () => {
+    const isSpeak = (id: string) => (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === `/api/v1/conversations/c1/members/${id}/speak`;
+    const queued = (id: string, seq: number, overrides: Partial<Message> = {}): Message =>
+      message(id, seq, { character_id: 'ch2', status: 'queued', content: '', ...overrides });
+    const list = (): string[] => store.messages().map((item) => `${item.id} ${item.status}`);
+
+    it('is asked for once at a time, and its reply enters the list as one that was asked for', async () => {
+      await openWith([message('u1', 1, { author: 'user' })], null, group);
+      const asked = store.letSpeak('ch2');
+      expect(await store.letSpeak('ch2')).toBe(false);
+      expect([...store.asking()]).toEqual(['ch2']);
+      const request = backend.expectOne(isSpeak('ch2'));
+      expect(request.request.body).toEqual({});
+      request.flush({ reply: queued('r1', 2), job: {} });
+      expect(await asked).toBe(true);
+      expect(list()).toEqual(['u1 complete', 'r1 queued']);
+      expect([[...store.asking()], [...store.askedReplies()]]).toEqual([[], ['r1']]);
+    });
+
+    it('does not take back what its events have already told', async () => {
+      await openWith([message('u1', 1, { author: 'user' })], null, group);
+      const asked = store.letSpeak('ch2');
+      socket.receive(event('message.created', { message: queued('r1', 2) }));
+      socket.receive(event('message.completed', { message: queued('r1', 2, { status: 'complete', content: 'Eccomi.' }) }));
+      backend.expectOne(isSpeak('ch2')).flush({ reply: queued('r1', 2), job: {} });
+      expect(await asked).toBe(true);
+      expect(list()).toEqual(['u1 complete', 'r1 complete']);
+    });
+
+    it('says why the server refuses, and can be asked again', async () => {
+      await openWith([message('u1', 1, { author: 'user' })], null, group);
+      const refused = store.letSpeak('ch2');
+      const detail = 'Troppe richieste in coda: riprova tra poco.';
+      backend.expectOne(isSpeak('ch2')).flush({ code: 'CONFLICT', detail }, { status: 409, statusText: 'Conflict' });
+      expect(await refused).toBe(false);
+      expect(store.actionError()?.detail).toBe(detail);
+      expect(list()).toEqual(['u1 complete']);
+
+      const asked = store.letSpeak('ch2');
+      expect(store.actionError()).toBeNull();
+      backend.expectOne(isSpeak('ch2')).flush({ reply: queued('r1', 2), job: {} });
+      expect(await asked).toBe(true);
+    });
+
+    it('is forgotten when another chat opens before the answer', async () => {
+      await openWith([message('u1', 1, { author: 'user' })], null, group);
+      const asked = store.letSpeak('ch2');
+      const request = backend.expectOne(isSpeak('ch2'));
+      void store.open('c2');
+      request.flush({ reply: queued('r1', 2), job: {} });
+      await asked;
+      expect([list(), [...store.asking()], [...store.askedReplies()]]).toEqual([[], [], []]);
+      backend.match(() => true);
+    });
+  });
+
   describe('a change of the chat (T-GRP-21)', () => {
     const LATER = '2026-11-07T11:00:00.000Z';
     const isPatch = (request: { method: string }): boolean => request.method === 'PATCH';

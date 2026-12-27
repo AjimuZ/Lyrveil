@@ -532,6 +532,34 @@ describe('ConversationScreen', () => {
       ]);
     });
 
+    it('makes the chosen character write from the composer, and says why it cannot (T-GRP-21)', async () => {
+      await open([message('u1', 1, now, { author: 'user' }), from('ch1', 'a1', 2)], group);
+      const items = (): HTMLButtonElement[] =>
+        Array.from(root().querySelectorAll<HTMLButtonElement>('lyr-conversation-composer lyr-speak-menu [role="menuitem"]'));
+      expect(items().map((item) => item.querySelector('.name')?.textContent)).toEqual(['Alba', 'Dario']);
+      items()[1]?.click();
+      const asked = backend.expectOne('/api/v1/conversations/c1/members/ch2/speak');
+      asked.flush({ reply: from('ch2', 'd1', 3, { status: 'queued', content: '' }), job: {} });
+      await settle();
+      expect(texts('li.message .author')).toEqual(['Alba', 'Dario']);
+      expect(bubble('d1', '.hint')?.textContent?.trim()).toBe('In coda: la risposta arriverà a breve.');
+      expect(document.activeElement?.id).toBe('composer');
+
+      items()[0]?.click();
+      const detail = 'Troppe richieste in coda: riprova tra poco.';
+      backend
+        .expectOne('/api/v1/conversations/c1/members/ch1/speak')
+        .flush({ code: 'CONFLICT', detail }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect(root().querySelector('.banner.error span')?.textContent?.trim()).toBe(detail);
+    });
+
+    it('has no such menu in a chat with one character (T-GRP-21)', async () => {
+      await open([message('u1', 1, now, { author: 'user' })]);
+      expect(root().querySelector('lyr-conversation-composer')).not.toBeNull();
+      expect(root().querySelector('lyr-speak-menu')).toBeNull();
+    });
+
     describe('who came and who left (T-GRP-21)', () => {
       const mine = (id: string, seq: number, createdAt = now): Message => message(id, seq, createdAt, { author: 'user' });
       const changed = (left: number, joined: number): Conversation => {

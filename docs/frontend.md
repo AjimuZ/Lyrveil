@@ -49,7 +49,8 @@ frontend/
                               arrival-cue.ts (the sound of a message in another chat, ADR 0121)
         conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen), proposal-card.ts
                               (the photo that the character offers, ADR 0117), chat-cues.ts (the sounds of the open
-                              chat, ADR 0121); details/ holds the details (P13.9)
+                              chat, ADR 0121), speak-menu.ts (Fai parlare in a group, ADR 0120); details/ holds the
+                              details (P13.9)
         characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
                               the import of a character file or picture (character-import.ts, ADR 0073), the look
                               read in a picture (look-from-picture.ts, look-reading.ts, look-face.ts, ADR 0116),
@@ -549,6 +550,20 @@ provides its own `ConversationStore` and opens the chat named by the route.
   older messages are not loaded, a line that may belong among them waits for them. Who came and left while nobody wrote
   has none, and neither has who was there from the start. No time is stored, so none is shown. The next message starts
   a new run. Tests: T-GRP-21 in `group-history.spec.ts` and `conversation-screen.spec.ts`.
+- **Fai parlare qualcuno (P33.6, [ADR 0120](decisions/0120-larger-groups.md))** (`speak-menu.ts`). In a group the field
+  of the composer has a button (`users-round`) before **Chiedi una foto**. Its menu has the characters that are there,
+  under a line that says what a choice does; the chosen one writes now
+  (`POST /conversations/{id}/members/{character_id}/speak`, `ConversationStore.letSpeak`).
+  - No answer of the server says who can write, so the menu applies the server's rules to the messages on screen
+    ([Messages](api.md#messages)). When nobody can, the line says why: the user has written nothing yet, 12 messages of
+    characters already follow the last one of the user (`MAX_ROUND_REPLIES`), or the chat is archived. A character that
+    is answering says **Sta già rispondendo**, also while the request for it is on its way, so one press asks once. The
+    items stay in the menu and are off (`aria-disabled`).
+  - While a recording waits for its transcript everybody waits with it, and those that its words do not call leave. A
+    choice made then keeps a character there, so those that wait can still be chosen, once.
+  - A refusal is the server's own sentence, in the banner of the chat. After a choice the focus goes to the composer.
+  - Tests: T-GRP-21 in `speak-menu.spec.ts`, `conversation-store.spec.ts`, `conversation-screen.spec.ts` and
+    `chat-cues.spec.ts`.
 - **A chat changed elsewhere (P33.6).** After `conversation.updated` for the open chat `ConversationStore` reads
   `GET /conversations/{id}` again: its characters, title, settings and offer follow another device, and the messages,
   which have events of their own, are not read. The page that makes a change receives its event too, mostly before the
@@ -607,11 +622,12 @@ provides its own `ConversationStore` and opens the chat named by the route.
     Elsewhere a right click keeps the browser's menu (`[obLongPress]` is
     off). On touch screens the floating tools answer only to focus, so a tap never hits an invisible button.
   - **Composer** (`lyr-conversation-composer`): a band on `--ob-bg-list` with a rounded top; the field (radius 14,
-    3:1 boundary, focus ring) holds the textarea, which grows with its text up to 176 px, and **Chiedi una foto**
-    (`image-plus`); **Invia** (`send-horizontal`) is a 48 px round gradient button. While the field is blank and voice
-    messages work, the microphone takes its place (P24.8, below). The counter appears from 7000
-    characters on a pill over the field and turns into the refusal over 8000. Under 640 px the band is transparent over
-    the wallpaper, the field is a 22 px pill, the text is 16 px (no zoom on focus) and both buttons are at least 44 px.
+    3:1 boundary, focus ring) holds the textarea, which grows with its text up to 176 px, in a group **Fai parlare
+    qualcuno** (above), and **Chiedi una foto** (`image-plus`); **Invia** (`send-horizontal`) is a 48 px round
+    gradient button. While the field is blank and voice messages work, the microphone takes its place (P24.8, below).
+    The counter appears from 7000 characters on a pill over the field and turns into the refusal over 8000. Under 640
+    px the band is transparent over the wallpaper, the field is a 22 px pill, the text is 16 px (no zoom on focus) and
+    the buttons are at least 44 px.
   - **Esc** leaves, in order, the selection, the find bar, the editor and a delete confirmation; while a popover menu
     is open the menu takes it.
   - **Not delivered, so no control is drawn:** the per-bubble avatar. **Ricorda questo** came with P25.7.
@@ -849,8 +865,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     the whole app (`VoiceOutbox`), so one that waits or has failed is there before the chat is.
   - In a group the first reply to a message of the user is heard, and the others of that round are not. When the first
     one cannot be heard, for example over a voice message, the next one is; not after a reply that came while the page
-    was hidden on a computer, where `arrived` has said it. A reply that the user asks to write again is heard. Photos
-    and failures always are.
+    was hidden on a computer, where `arrived` has said it. A reply that the user asks to write again is heard, and so is
+    one that came from **Fai parlare** (`ConversationStore.askedReplies`). Photos and failures always are.
   - What ends because the user stopped it is silent. A recording that ends by itself plays `alert` (`voice-input.ts`):
     who speaks does not look at the screen. One that is sent while its preview plays stops the preview first, so its
     `sent` is heard.

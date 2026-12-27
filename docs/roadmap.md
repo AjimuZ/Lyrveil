@@ -1214,8 +1214,8 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   the limit of six, and the choice of who answers ([Conversations](api.md#conversations)).
   The tests without a database passed; waiting on T-GRP-13 and T-GRP-14 in the `integration` level.
 - [ ] P33.3 The user makes one character speak, and a character can answer another one, once.
-  Written: **Fai parlare** in the API ([Messages](api.md#messages)), with its limit of 12 messages, and the answers
-  between characters ([Groups](prompting.md#groups)). The tests without a database passed; waiting on T-GRP-15 and
+  Written: **Fai parlare** ([Messages](api.md#messages)), with its limit of 12 messages, and the answers between
+  characters ([Groups](prompting.md#groups)). The tests without a database passed; waiting on T-GRP-15 and
   T-GRP-16 in the `integration` level.
 - [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
   Written: what each one reads and remembers ([Memory engine](memory-engine.md#written-in-p334)), the names of who left
@@ -1230,8 +1230,9 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   Written: their pictures, names and colours in the list, in the header and in the chat, also of who has left
   ([Conversation](frontend.md#2-conversation)); up to six characters for a new chat, with who will answer
   ([Personas](frontend.md#12-personas)); who is added and removed, and who answers, in the **Chat** tab of the details;
-  a chat that follows what another device changes; the lines of who came and who left among the messages
-  ([Conversation](frontend.md#2-conversation)). Waiting on T-GRP-21 in the `unit` level.
+  a chat that follows what another device changes; the lines of who came and who left among the messages;
+  **Fai parlare** beside the composer ([Conversation](frontend.md#2-conversation)). Waiting on T-GRP-21 in the `unit`
+  level.
 - [ ] P33.7 The owner's PC: three voices kept apart (T-QLT-11), the time of a round and the memory jobs of a group of six.
 
 Exit: T-GRP-13 to T-GRP-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a group of three

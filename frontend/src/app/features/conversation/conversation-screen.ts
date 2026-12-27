@@ -55,6 +55,7 @@ import { ProposalCard } from './proposal-card';
 import { RememberMessage } from './remember-message';
 import { ReplyMemories } from './reply-memories';
 import { PickedDirection, RegenerateMenu } from './regenerate-menu';
+import { SpeakMenu } from './speak-menu';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
 import { VoiceAbilitiesStore } from './voice-abilities';
@@ -213,6 +214,9 @@ export interface LineRow {
  * details page or to another screen (`VoiceInput`). Where the microphone does not open, `lyr-voice-help` says why.
  * **Ascolta** on a written message of the character asks for its sound, which starts once it is there (`VoiceRequest`).
  *
+ * In a group the composer has **Fai parlare** (`lyr-speak-menu`, ADR 0120): the chosen character writes without a message
+ * of the user. The reply comes as any other.
+ *
  * A photo that the character offers (ADR 0117) waits under the last message, in `lyr-proposal-card`, until **Sì** or
  * **No**. It scrolls with the messages and is not one of them.
  *
@@ -259,6 +263,7 @@ export interface LineRow {
     RememberMessage,
     ReplyMemories,
     RegenerateMenu,
+    SpeakMenu,
     VirtualSpacer,
     VoiceHelp,
     VoiceNote,
@@ -921,6 +926,13 @@ export class ConversationScreen {
     this.follow.set(true);
     void this.store.send(text);
     this.returnToComposer();
+  }
+
+  /** **Fai parlare**: the character writes now, at the end of the chat, and answers the last message of the user. */
+  protected letSpeak(characterId: string): void {
+    this.follow.set(true);
+    this.returnToComposer();
+    void this.store.letSpeak(characterId);
   }
 
   /** The microphone of the composer. The second of two quick taps on **Invia** or on the bin starts nothing. */

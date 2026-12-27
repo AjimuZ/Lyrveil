@@ -15,7 +15,8 @@ export const COUNTER_FROM = 7000;
  * round **Invia**, which is disabled while the text is blank or longer than `MAX_MESSAGE_CHARS`. The counter appears
  * from `COUNTER_FROM` characters and turns into the refusal over the limit; the field names it in
  * `aria-describedby`, so a screen reader hears it with the field. With `canRecord` the microphone takes the place of
- * **Invia** while there is nothing to send, and asks for a recording with `record`.
+ * **Invia** while there is nothing to send, and asks for a recording with `record`. What the screen puts inside the
+ * element stands in the field, before **Chiedi una foto**: in a group that is **Fai parlare** (`lyr-speak-menu`).
  *
  * The conversation screen owns the text (`draft`, kept per chat) and what the keys do: Enter emits `send`, Shift+Enter
  * keeps the browser's new line, Enter that confirms an input-method choice does nothing, and ArrowUp in an empty field
