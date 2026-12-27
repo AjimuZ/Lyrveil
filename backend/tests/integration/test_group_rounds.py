@@ -436,6 +436,42 @@ def test_a_retry_queues_every_job_that_a_full_queue_or_a_crash_left_out(migrated
     assert [character for _, _, character in jobs(migrated)] == [group.first, SECOND]
 
 
+def test_a_retry_gives_no_turn_to_who_has_left_since(migrated: Engine) -> None:
+    """T-GRP-17: after a full queue nobody waits, so a member that was called can leave before the message is sent
+    again."""
+    group = Group(migrated, JobQueue(max_active=0))
+    tessa = group.join("Tessa")
+    for content, key in (("Dario, Tessa, ci siete?", "c-1"), ("Tessa, ci sei?", "c-2")):
+        with pytest.raises(ConflictError, match="Troppe richieste in coda"):
+            group.send(content, key)
+    write(migrated, lambda c: conversation_repository.remove_member(c, group.conversation_id, tessa))
+    group.messages = MessageService(migrated)
+
+    [reply] = group.send("Dario, Tessa, ci siete?", "c-1")
+    assert (reply.character_id, reply.status) == (group.first, MessageStatus.QUEUED)
+    with pytest.raises(ConflictError, match="Tessa non è più nel gruppo"):
+        group.send("Tessa, ci sei?", "c-2")
+    assert jobs(migrated) == [("chat_reply", "queued", group.first)]
+    assert group.shown() == [
+        ("Io", "Dario, Tessa, ci siete?"),
+        ("Dario", "…"),
+        ("Tessa", ""),
+        ("Io", "Tessa, ci sei?"),
+        ("Tessa", ""),
+    ]
+
+
+def test_a_repeated_send_still_finds_the_reply_of_who_has_left(migrated: Engine) -> None:
+    group = Group(migrated)
+    group.join("Tessa")
+    [reply] = group.send("Chiara, vieni?", "c-1")
+    group.finish(reply, "Non posso.")
+    leave(group)
+    [again] = group.send("Chiara, vieni?", "c-1")
+    assert (again.id, again.content) == (reply.id, "Non posso.")
+    assert len(jobs(migrated)) == 1
+
+
 def test_only_the_last_reply_is_written_again_and_by_its_own_member(migrated: Engine) -> None:
     group = Group(migrated)
     dario, chiara = group.send("Ciao!")

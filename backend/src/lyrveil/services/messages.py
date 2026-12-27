@@ -70,6 +70,7 @@ from lyrveil.services.rounds import (
     mark_as_chosen,
     queue_reply,
     reply_in_progress,
+    reply_key,
     require_present,
     take_place,
 )
@@ -143,7 +144,8 @@ class MessageService:
         Returns the stored user message, the reply placeholder (status `queued`, empty text, one `streaming` variant
         the job fills), the job and, in a group, the replies after that one. Sending the same `client_message_id` again
         to the conversation returns the first result and writes nothing new; if the first attempt died before queuing
-        its jobs, the retry queues them.
+        its jobs, the retry queues them, except those of the characters that have left the group since: they write no
+        more, and their replies are not returned (ADR 0120).
 
         `intent` `text` always makes a text reply and `image` always an image (ImageService.request, in one
         transaction). `auto` makes an image when `images.auto_detect_requests` is on (the default), the message is at
@@ -153,8 +155,9 @@ class MessageService:
         raises ConflictError and `auto` never detects.
 
         Raises NotFoundError for a missing or deleted conversation, ConflictError for an archived one, for the
-        unavailable `image` intent, and when the queue is full (a text message stays saved and the retry queues it; an
-        image request saves nothing), ValidationFailedError for blank text, PayloadTooLargeError over MAX_MESSAGE_CHARS
+        unavailable `image` intent, for a retry when everybody that was to answer has left the group, and when the queue
+        is full (a text message stays saved and the retry queues it; an image request saves nothing),
+        ValidationFailedError for blank text, PayloadTooLargeError over MAX_MESSAGE_CHARS
         and ContentPolicyBlockedError, saving nothing, for an image request that describes a minor or, as
         RealPersonRefusedError, that asks for the likeness of a real person.
         """
@@ -174,7 +177,7 @@ class MessageService:
                         raise ConflictError(ALREADY_SENT_AS_VOICE)
                     replies = repository.replies_to(connection, conversation_id, stored.seq)
                     assert replies
-                    return stored, replies
+                    return stored, _still_to_come(connection, conversation, replies)
             _require_active(conversation)
             place = take_place(connection, conversation, content, now)
             user = insert_with_variant(
@@ -197,7 +200,7 @@ class MessageService:
                 _Task(
                     reply,
                     JobKind.CHAT_REPLY,
-                    f"chat_reply:{reply.id}",
+                    reply_key(reply),
                     {
                         "user_message_id": user.id,
                         "reply_message_id": reply.id,
@@ -587,6 +590,20 @@ def _require_settled(message: Message) -> None:
 
 def _is_note(message: Message) -> bool:
     return message.voice is not None and message.voice.source is VoiceSource.RECORDED
+
+
+def _still_to_come(connection: Connection, conversation: Conversation, replies: Sequence[Message]) -> list[Message]:
+    """Returns the replies, one at least, without those that never had a job and whose character has left the group
+    since. Raises ConflictError when none is left."""
+    left = {member.character_id for member in conversation.past_members}
+    kept = [
+        reply
+        for reply in replies
+        if reply.character_id not in left or repository.job_exists(connection, reply_key(reply))
+    ]
+    if not kept:
+        require_present(conversation, replies[0])
+    return kept
 
 
 def _require_last_reply(connection: Connection, message: Message) -> None:

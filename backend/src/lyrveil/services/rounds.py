@@ -256,6 +256,11 @@ def answer_question(connection: Connection, queue: JobQueue, message_id: str, no
     return _reload(connection, reply.id)
 
 
+def reply_key(reply: Message) -> str:
+    """Returns the idempotency key of the job that first fills the reply."""
+    return f"chat_reply:{reply.id}"
+
+
 def queue_reply(connection: Connection, queue: JobQueue, reply: Message, user_message_id: str) -> Job:
     """Queues the job that fills `reply`, which answers the user's message `user_message_id`, and returns it, or the job
     that the reply already has. Raises QueueFullError when there is no room for it."""
@@ -272,7 +277,7 @@ def queue_reply(connection: Connection, queue: JobQueue, reply: Message, user_me
         conversation_id=reply.conversation_id,
         character_id=reply.character_id,
         message_id=reply.id,
-        idempotency_key=f"chat_reply:{reply.id}",
+        idempotency_key=reply_key(reply),
     )
 
 

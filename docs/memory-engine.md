@@ -603,6 +603,9 @@ episode or a change of the state of that one. It is a rule of the code and not o
   - Its cursor can stay past its last message: nothing is read twice, and nothing after it.
   - A version that is stopped or fails before its first words leaves the member where it was. When the chat shows the
     old words again, the member weighs them again.
+  - A reply that is written only when the message is sent again, after a full queue, follows the same rule. One limit
+    stays: when the member was there also for a later message that the chat shows, it keeps its place and can read that
+    reply, because one number cannot leave out a message in between.
   - A message edited by the user is not a new version in this sense: it corrects what was said when the member was
     there, so that one weighs it again.
 - **Names.** The prompt of a window, and that of a summary, name the characters that were there for its messages, not

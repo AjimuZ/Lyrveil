@@ -827,28 +827,29 @@ Content-Type: application/json
 
 Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
 
-- **Send** answers `202`. It saves the user message (`complete`, `read_state` `sent`) and the reply placeholder (`queued`,
-  empty text, one `streaming` variant that the job fills) in one transaction, and queues the `chat_reply` job in a second
-  one, so the text is never lost to a full queue. Sending the same `client_message_id` to the same chat again returns the
-  first result and writes nothing, also when a photo that the character offered since then changes what the words ask
-  for; if the first attempt died before queuing its job, the retry queues it. Since P25.9
-  a message sent while the reply to the one before it is queued, or runs and has shown no text, joins that reply
-  ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): `reply` and `job` are the ones the earlier send
-  answered, the message takes the `seq` the reply had, and the reply's `seq` and `created_at` move after it. A client
-  replaces a message by its `id` and orders by `seq`. Since P23.6 the answer also has `others`: in a group
-  ([ADR 0090](decisions/0090-group-conversations.md)) every member that the message calls has a reply and a job of its
-  own, `reply` and `job` are the first, and `others` holds the messages of the next ones in the order in which they
-  will be written, each with its `job_id`. It is empty in a chat with one character. A chat that is
+- **Send** answers `202`. It saves the user message (`complete`, `read_state` `sent`) and the reply placeholder
+  (`queued`, empty text, one `streaming` variant that the job fills) in one transaction, and queues the `chat_reply` job
+  in a second one, so the text is never lost to a full queue. Sending the same `client_message_id` to the same chat
+  again returns the first result and writes nothing, also when a photo that the character offered since then changes
+  what the words ask for; if the first attempt died before queuing its job, the retry queues it. Since P33.4 the retry
+  leaves out the characters that have left the group in the meantime, and answers `409`, with the sentence to show, when
+  nobody is left to answer. Since P25.9 a message sent while the reply to the one before it is queued, or runs and has
+  shown no text, joins that reply ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): `reply` and
+  `job` are the ones the earlier send answered, the message takes the `seq` the reply had, and the reply's `seq` and
+  `created_at` move after it. A client replaces a message by its `id` and orders by `seq`. Since P23.6 the answer also
+  has `others`: in a group ([ADR 0090](decisions/0090-group-conversations.md)) every member that the message calls has a
+  reply and a job of its own, `reply` and `job` are the first, and `others` holds the messages of the next ones in the
+  order in which they will be written, each with its `job_id`. It is empty in a chat with one character. A chat that is
   deleted answers `404`, an archived one `409`, blank text `422` and text over 8000 characters `413`. `queue_position`
   counts the queued and running jobs that run before the job, itself included; since P24.4 the jobs of the speech, which
-  have a worker of their own, are counted apart. Since P05.5a the `image` intent, and an
-  `auto` message of at most 1000 characters that the [request detector](image-generation.md#manual-mode) reads as a
-  request (while `images.auto_detect_requests` is on), save the user's message and an image message (`kind` `image`) and
-  queue an `image_request` job instead, in one transaction: a full queue answers `409` and saves nothing, and an `image`
-  intent over 1000 characters answers `422`. `text` and every other message produce a text reply. Since P30 an `auto`
-  message is a request also when a photo that the character offers waits and the words ask to send that one
-  ([Manual mode](image-generation.md#manual-mode)). Any message that becomes a photo closes the offer: `accepted` when
-  it took it, `expired` when it asked for another photo. No event tells it: the placeholder is in the answer, and
+  have a worker of their own, are counted apart. Since P05.5a the `image` intent, and an `auto` message of at most 1000
+  characters that the [request detector](image-generation.md#manual-mode) reads as a request (while
+  `images.auto_detect_requests` is on), save the user's message and an image message (`kind` `image`) and queue an
+  `image_request` job instead, in one transaction: a full queue answers `409` and saves nothing, and an `image` intent
+  over 1000 characters answers `422`. `text` and every other message produce a text reply. Since P30 an `auto` message
+  is a request also when a photo that the character offers waits and the words ask to send that one ([Manual
+  mode](image-generation.md#manual-mode)). Any message that becomes a photo closes the offer: `accepted` when it took
+  it, `expired` when it asked for another photo. No event tells it: the placeholder is in the answer, and
   `image_proposal` of [the conversation](#conversations) is then null.
 - **Fai parlare** (P33.3, [ADR 0120](decisions/0120-larger-groups.md)) takes no body and answers `202` with `reply`, a
   message as above, and `job`. The reply is new, at the end of the chat, and answers the user's newest message, also
