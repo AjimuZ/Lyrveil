@@ -17,6 +17,9 @@ still not run.
 
 ### Added
 
+- The memory of a character still lists the groups that it has left (P33.6, [ADR
+  0120](docs/decisions/0120-larger-groups.md)): in **Conversazione** they say **non è più nel gruppo**, and what the
+  character remembers of them can be read and corrected as before. Written, not yet run.
 - **Fai parlare qualcuno** beside the composer of a group (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)):
   choose a character and it writes now, without a message of yours. The menu says who is already answering, and why
   nobody can write when you have not written yet or when 12 messages of theirs follow your last one. The sound of a

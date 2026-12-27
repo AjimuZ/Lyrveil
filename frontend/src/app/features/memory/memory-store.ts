@@ -587,9 +587,11 @@ export class MemoryStudioStore {
     }
   }
 
+  /** Reads the chats of the character, also the groups that it has left: it still has its memories of them. */
   private async loadConversations(characterId: string): Promise<void> {
     try {
-      const list = await firstValueFrom(this.api.get<ConversationList>('/conversations', { character_id: characterId }));
+      const query = { character_id: characterId, include_past: true };
+      const list = await firstValueFrom(this.api.get<ConversationList>('/conversations', query));
       if (this.characterState() === characterId) {
         this.conversationsState.set(list.items);
       }

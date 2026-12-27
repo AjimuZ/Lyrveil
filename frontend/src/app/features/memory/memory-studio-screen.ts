@@ -21,6 +21,7 @@ import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { ObIcon } from '../../shared/ui/icon';
+import { Conversation, memberOf } from '../chats/chats.model';
 import {
   DiagnosticGeneration,
   DiagnosticLore,
@@ -332,6 +333,12 @@ export class MemoryStudioScreen {
     this.confirmingIgnore.set(null);
     this.activeTab.set(tab);
     await this.loadTab();
+  }
+
+  /** The title of `chat` in the choice at the top. A group that the character has left has a title without its name. */
+  protected chatTitle(chat: Conversation): string {
+    const gone = typeof memberOf(chat, this.id())?.left_seq === 'number';
+    return gone ? this.translator.t('memory.conversation.left', { title: chat.title }) : chat.title;
   }
 
   protected async chooseConversation(event: Event): Promise<void> {

@@ -1370,6 +1370,7 @@
   "memory.retry": "Riprova",
   "memory.conversation.label": "Conversazione",
   "memory.conversation.all": "Tutte le conversazioni",
+  "memory.conversation.left": "{title} (non è più nel gruppo)",
   "memory.tabs.label": "Sezioni della memoria",
   "memory.tab.memories": "Ricordi",
   "memory.tab.conflicts": "Conflitti",

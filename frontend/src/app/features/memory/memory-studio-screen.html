@@ -10,7 +10,7 @@
       <select id="memory-conversation" (change)="chooseConversation($event)">
         <option value="" [selected]="store.conversationId() === null">{{ 'memory.conversation.all' | t }}</option>
         @for (chat of store.conversations(); track chat.id) {
-          <option [value]="chat.id" [selected]="chat.id === store.conversationId()">{{ chat.title }}</option>
+          <option [value]="chat.id" [selected]="chat.id === store.conversationId()">{{ chatTitle(chat) }}</option>
         }
       </select>
       <ob-icon name="chevron-down" [size]="18" />

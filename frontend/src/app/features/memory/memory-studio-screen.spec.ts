@@ -54,6 +54,8 @@ function older(id: string): Proposal {
 }
 
 const CHAT = { id: 'chat1', title: 'Dario', character_id: 'c1' };
+/** Also the groups that the character has left. */
+const CHATS = '/api/v1/conversations?character_id=c1&include_past=true';
 const isMemories = (request: { url: string }): boolean => request.url === '/api/v1/memories';
 const isConflicts = (request: { url: string }): boolean => request.url === '/api/v1/memories/conflicts';
 const isProposals = (request: { url: string }): boolean => request.url === '/api/v1/memories/proposals';
@@ -144,7 +146,7 @@ describe('MemoryStudioScreen', () => {
   async function open(items: readonly MemoryItem[], diagnosticMode = false): Promise<void> {
     fixture.componentRef.setInput('id', 'c1');
     fixture.detectChanges();
-    backend.expectOne('/api/v1/conversations?character_id=c1').flush({ items: [CHAT] });
+    backend.expectOne(CHATS).flush({ items: [CHAT] });
     backend.expectOne('/api/v1/settings').flush({ 'app.diagnostic_mode': diagnosticMode });
     backend.expectOne(isMemories).flush({ items, next_cursor: null });
     await settle();
@@ -238,11 +240,44 @@ describe('MemoryStudioScreen', () => {
     expect(details).toContain('Diceva: Lavora allo Studio Rossi.');
   });
 
+  it('lists the groups that the character has left, and says so (T-GRP-21)', async () => {
+    const person = (id: string, name: string, place: number, leftSeq: number | null): object => ({
+      character_id: id,
+      first_name: name,
+      name,
+      avatar_url: null,
+      place,
+      joined_seq: 0,
+      left_seq: leftSeq,
+    });
+    const present = [person('c2', 'Alba', 0, null), person('c3', 'Chiara', 1, null)];
+    const mine = person('c1', 'Dario', 2, null);
+    const gone = person('c1', 'Dario', 2, 9);
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+    backend.expectOne(CHATS).flush({
+      items: [
+        CHAT,
+        { id: 'chat2', title: 'Alba, Chiara, Dario', character_id: 'c2', members: [...present, mine], past_members: [] },
+        { id: 'chat3', title: 'Alba, Chiara', character_id: 'c2', members: present, past_members: [gone] },
+      ],
+    });
+    backend.expectOne('/api/v1/settings').flush({ 'app.diagnostic_mode': false });
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    await settle();
+    expect([...root.querySelectorAll('#memory-conversation option')].map((option) => option.textContent?.trim())).toEqual([
+      'Tutte le conversazioni',
+      'Dario',
+      'Alba, Chiara, Dario',
+      'Alba, Chiara (non è più nel gruppo)',
+    ]);
+  });
+
   it('shows only the memory a chat named, and all of them on request (T-MSG-21)', async () => {
     fixture.componentRef.setInput('memory', 'old');
     fixture.componentRef.setInput('id', 'c1');
     fixture.detectChanges();
-    backend.expectOne('/api/v1/conversations?character_id=c1').flush({ items: [CHAT] });
+    backend.expectOne(CHATS).flush({ items: [CHAT] });
     backend.expectOne('/api/v1/settings').flush({ 'app.diagnostic_mode': false });
     backend.expectOne('/api/v1/memories/old').flush({ ...memory('old', { status: 'superseded' }), sources: [], conflict: [] });
     await settle();

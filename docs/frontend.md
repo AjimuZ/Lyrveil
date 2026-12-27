@@ -1235,7 +1235,9 @@ profile's **Memoria** link goes to it. Six tabs are drawn, **Ricordi**, **Confli
 **Rapporto**, **Riassunti** and **Proposte** (since P21.8), and **Diagnostica** while diagnostic mode is on (P04.9b,
 below). A **Conversazione** choice at the top limits the memories, conflicts, events and proposals to one chat (the
 `conversation` query parameter chooses it on entry); **Rapporto** and **Riassunti** need one chat and say so
-otherwise. The state lives in `memory-store.ts`; every action calls the REST API and reads the list again.
+otherwise. Since P33.6 it also has the groups that the character has left (`include_past=true`), marked **non è più nel
+gruppo**, because it still has its memories of them ([ADR 0120](decisions/0120-larger-groups.md)). The state lives in
+`memory-store.ts`; every action calls the REST API and reads the list again.
 
 - **Ricordi.** Search (debounced 250 ms, by stem) and the filters **Stato** (default **In uso**, active and uncertain),
   **Tipo**, **Origine** and **Blocco**; pages of 50 with **Mostra altri ricordi**. A card shows the text, pills for the

@@ -1370,6 +1370,7 @@
   "memory.retry": "Try again",
   "memory.conversation.label": "Conversation",
   "memory.conversation.all": "All conversations",
+  "memory.conversation.left": "{title} (no longer in the group)",
   "memory.tabs.label": "Memory sections",
   "memory.tab.memories": "Memories",
   "memory.tab.conflicts": "Conflicts",
