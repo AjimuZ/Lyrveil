@@ -55,6 +55,19 @@ def jobs(engine: Engine) -> list[tuple[str, str, str]]:
         return [(row[0], row[1], row[2]) for row in rows]
 
 
+def test_who_left_writes_no_other_version(migrated: Engine) -> None:
+    """T-GRP-17: its message stays as it is, and nobody else writes it."""
+    group = Group(migrated)
+    group.join("Tessa")
+    [reply] = group.send("Chiara, vieni?")
+    group.finish(reply, "Non posso.")
+    write(migrated, lambda c: conversation_repository.remove_member(c, group.conversation_id, SECOND))
+    with pytest.raises(ConflictError, match="Chiara non è più nel gruppo"):
+        group.messages.regenerate(reply.id)
+    assert group.shown() == [("Io", "Chiara, vieni?"), ("Chiara", "Non posso.")]
+    assert len(group.messages.variants(reply.id)) == 1
+
+
 def test_a_message_gets_one_reply_and_one_job_for_each_member_it_calls(migrated: Engine) -> None:
     group = Group(migrated)
     replies = group.send("Ciao a tutti!", "c-1")

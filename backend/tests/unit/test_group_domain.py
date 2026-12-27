@@ -62,6 +62,28 @@ def test_a_member_is_there_from_the_message_after_it_came_to_the_last_before_it_
     assert member.was_there(first, last) is there
 
 
+@pytest.mark.parametrize(
+    ("member", "asked", "part"),
+    [
+        (DARIO, (1, 20), (1, 20)),
+        (DARIO, (-3, 4), (1, 4)),
+        (CHIARA, (3, 20), (3, 8)),
+        (TESSA, (3, 20), (9, 20)),
+        (ILARIO, (3, 20), (9, 12)),
+    ],
+)
+def test_the_part_of_the_chat_for_which_a_member_was_there(
+    member: Member, asked: tuple[int, int], part: tuple[int, int]
+) -> None:
+    assert member.present_between(*asked) == part
+
+
+def test_a_member_that_was_not_there_has_no_part_of_the_chat() -> None:
+    for member, asked in ((TESSA, (2, 8)), (CHIARA, (9, 12)), (ILARIO, (1, 8)), (ILARIO, (13, 20))):
+        first, last = member.present_between(*asked)
+        assert first > last, member.first_name
+
+
 def test_who_left_is_no_member_and_stays_among_those_who_wrote_and_remember() -> None:
     group = chat((DARIO, TESSA), (CHIARA, ILARIO))
     assert group.is_group
@@ -69,6 +91,7 @@ def test_who_left_is_no_member_and_stays_among_those_who_wrote_and_remember() ->
     assert group.default_title == "Dario, Tessa"
     assert [member.first_name for member in group.everyone] == ["Dario", "Chiara", "Tessa", "Ilario"]
     assert group.reader_keys == tuple(MemberKey("chat", member) for member in ("d", "c", "t", "i"))
+    assert (group.member("c"), group.member("t"), group.member("nobody")) == (CHIARA, TESSA, None)
     alone = chat((DARIO,))
     assert alone.everyone == alone.members
     assert alone.reader_keys == alone.member_keys

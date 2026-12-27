@@ -84,7 +84,7 @@ from lyrveil.context.direction import directed_length, direction_line
 from lyrveil.context.lore import LoreSource
 from lyrveil.context.photo_context import SentPhoto, photo_lines, proposal_line
 from lyrveil.context.time_context import day_markers, time_lines
-from lyrveil.domain.conversations import Conversation, ConversationStatus, MemberKey
+from lyrveil.domain.conversations import ConversationStatus, Member, MemberKey
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import (
@@ -438,8 +438,9 @@ def load_context_request(
 
     `character_id` is the member of a group that writes (ADR 0090), the first one of the chat when it is None. Its card,
     state, notes, memories, books and last photo are read, and nothing that another member keeps; `company` holds the
-    others' cards. In a group the request has no current message: the history goes on to the newest message before
-    `before_seq`, replies of other members included, and `answered_from` tells where the messages it answers start.
+    others' cards, and `former` those of who left the group. In a group the request has no current message: the history
+    goes on to the newest message before `before_seq`, replies of other members included, and `answered_from` tells
+    where the messages it answers start.
 
     With an `instruction`, also an empty one that the caller fills later, the request is a proactive message's, or that
     of a photo the character offered (ADR 0117): it has no current message, every readable message before `before_seq`
@@ -476,7 +477,8 @@ def load_context_request(
     member = MemberKey(conversation_id, character_id or conversation.character_id)
     stored = character_repository.get_card(connection, member.character_id)
     assert stored is not None, "a conversation's character cannot be removed while the chat exists"
-    company = _company(connection, conversation, member.character_id)
+    company = _companions(connection, conversation.members, member.character_id)
+    reader = conversation.member(member.character_id)
     # One more than the prompt reads: it only tells whether the first message of the history opens its day.
     stored_messages = repository.prompt_messages(connection, conversation_id, before_seq, MAX_HISTORY_MESSAGES + 1)
     messages = stored_messages[-MAX_HISTORY_MESSAGES:]
@@ -579,20 +581,21 @@ def load_context_request(
         dictation=dictation,
         company=company,
         answered_from=answered_from,
+        former=_companions(connection, conversation.past_members, member.character_id),
+        joined_later=reader is not None and reader.joined_seq > 0,
     )
 
 
-def _company(connection: Connection, conversation: Conversation, character_id: str) -> tuple[Companion, ...]:
-    """Returns the members of the chat other than `character_id` with their cards, in the order of the chat, or () in a
-    private one."""
-    company: list[Companion] = []
-    for member_id in conversation.member_ids:
-        if member_id == character_id:
+def _companions(connection: Connection, members: Sequence[Member], character_id: str) -> tuple[Companion, ...]:
+    """Returns those of `members` other than `character_id` with their cards, in their order: () in a private chat."""
+    companions: list[Companion] = []
+    for member in members:
+        if member.character_id == character_id:
             continue
-        stored = character_repository.get_card(connection, member_id)
-        assert stored is not None, "a member of a group cannot be removed while the chat exists"
-        company.append(Companion(member_id, stored.card))
-    return tuple(company)
+        stored = character_repository.get_card(connection, member.character_id)
+        assert stored is not None, "the character of a chat cannot be deleted while the chat exists"
+        companions.append(Companion(member.character_id, stored.card))
+    return tuple(companions)
 
 
 def _log_assembly(job_id: str, conversation_id: str, assembly: Assembly) -> None:

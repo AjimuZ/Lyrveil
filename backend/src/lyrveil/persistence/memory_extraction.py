@@ -192,17 +192,37 @@ def messages_after(
     return [_window_message(row) for row in rows]
 
 
-def context_before(connection: Connection, conversation_id: str, before_seq: int, limit: int) -> list[WindowMessage]:
-    """Returns the newest `limit` messages below `before_seq` that a window could read (not deleted, not a system
-    message, complete or interrupted, with text), oldest first."""
+def unread_messages(connection: Connection, member: MemberKey, limit: int) -> list[WindowMessage]:
+    """Returns up to `limit` messages after the member's cursor, as `messages_after` does. For a member that left the
+    chat they end with the last one written while it was there (ADR 0120)."""
     rows = (
         connection.execute(
             text(
-                f"{_WINDOW_SELECT} WHERE m.conversation_id = :id AND m.seq < :before AND m.deleted_at IS NULL "
-                "AND m.author != 'system' AND m.status IN ('complete', 'interrupted') AND v.content != '' "
-                "ORDER BY m.seq DESC LIMIT :limit"
+                f"{_WINDOW_SELECT} JOIN conversation_members AS cm ON cm.conversation_id = m.conversation_id "
+                "WHERE m.conversation_id = :id AND cm.character_id = :character_id AND m.seq > cm.last_extracted_seq "
+                "AND (cm.left_seq IS NULL OR m.seq <= cm.left_seq) ORDER BY m.seq LIMIT :limit"
             ),
-            {"id": conversation_id, "before": before_seq, "limit": limit},
+            {**_owner(member), "limit": limit},
+        )
+        .mappings()
+        .all()
+    )
+    return [_window_message(row) for row in rows]
+
+
+def context_before(
+    connection: Connection, conversation_id: str, before_seq: int, limit: int, *, after_seq: int = 0
+) -> list[WindowMessage]:
+    """Returns the newest `limit` messages below `before_seq` and above `after_seq` that a window could read (not
+    deleted, not a system message, complete or interrupted, with text), oldest first."""
+    rows = (
+        connection.execute(
+            text(
+                f"{_WINDOW_SELECT} WHERE m.conversation_id = :id AND m.seq < :before AND m.seq > :after "
+                "AND m.deleted_at IS NULL AND m.author != 'system' AND m.status IN ('complete', 'interrupted') "
+                "AND v.content != '' ORDER BY m.seq DESC LIMIT :limit"
+            ),
+            {"id": conversation_id, "before": before_seq, "after": after_seq, "limit": limit},
         )
         .mappings()
         .all()
@@ -873,7 +893,8 @@ def has_active_extraction_job(connection: Connection, member: MemberKey, exclude
 def quiet_members(connection: Connection, quiet_before: str, least: int) -> list[MemberKey]:
     """Returns the members of the chats whose last message is not after `quiet_before` (UTC text) that have at least
     `least` message numbers after their cursor, those of the chat that went quiet last first, each chat's in their
-    order. The caller reads the messages: a number can belong to a deleted, failed or pending one.
+    order. For a member that left, the numbers end where it left. The caller reads the messages: a number can belong to
+    a deleted, failed or pending one.
 
     Leaves out deleted chats, members with an extraction queued or running, and members for whom one that began after
     the last message failed or was cancelled: it had its attempts, and the next message starts another. Archived chats
@@ -884,7 +905,8 @@ def quiet_members(connection: Connection, quiet_before: str, least: int) -> list
         text(
             "SELECT c.id, cm.character_id FROM conversations AS c JOIN conversation_members AS cm "
             "ON cm.conversation_id = c.id WHERE c.status != 'deleted' "
-            "AND c.last_message_at <= :quiet_before AND c.next_seq - 1 - cm.last_extracted_seq >= :least "
+            "AND c.last_message_at <= :quiet_before "
+            "AND coalesce(cm.left_seq, c.next_seq - 1) - cm.last_extracted_seq >= :least "
             "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS i WHERE i.kind = 'image_request' "
             "AND i.status IN ('queued', 'running')) "
             "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS j WHERE j.kind = 'memory_extraction' "

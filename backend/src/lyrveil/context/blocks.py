@@ -158,7 +158,13 @@ def words(value: str) -> str:
 
 
 def global_instructions(
-    card: CharacterCard, persona: ChatPersona, language: str, company: Sequence[CharacterCard] = ()
+    card: CharacterCard,
+    persona: ChatPersona,
+    language: str,
+    company: Sequence[CharacterCard] = (),
+    former: Sequence[CharacterCard] = (),
+    *,
+    joined_later: bool = False,
 ) -> str:
     """Returns block 1, version 4 of `system_global` (docs/prompting.md, Block 1), for a chat with `persona` in
     `language` (a code of LANGUAGE_NAMES, else Italian): the persona's name throughout, and its gender in the address
@@ -171,7 +177,8 @@ def global_instructions(
     user writes (ADR 0074). The fiction frame and the closing limits are the content policy's
     (lyrveil.policy.allowed.FICTION_FRAME, lyrveil.policy.forbidden.CHAT_LIMITS; ADR 0062).
 
-    In a group with `company` it also says who the other members are (lyrveil.context.chat_words.members_section)."""
+    In a group with `company` it also says who the other members are, who of `former` has left and, with `joined_later`,
+    that the character came after the start (lyrveil.context.chat_words.members_section)."""
     first, you, texts = card.identity.first_name, persona.name, words_for(company)
     names = {
         "name": full_name(card),
@@ -186,6 +193,7 @@ def global_instructions(
         if persona.grammatical_gender != NO_GENDER
         else ""
     )
+    members = f"{members_section(card, company, former, joined_later=joined_later)}\n\n" if company else ""
     return (
         f"{texts.opening.format_map(names)}\n"
         f"{FICTION_FRAME.format(character=first)}\n"
@@ -198,7 +206,7 @@ def global_instructions(
         "- Non riassumere quello che ti è appena stato detto e non chiudere sempre con una domanda.\n"
         f"{address}"
         "\n" + "\n".join(line.format_map(names) for line in texts.where_you_are) + "\n"
-        "\n" + (f"{members_section(card, company)}\n\n" if company else "") + "Come funziona questa chat:\n"
+        f"\n{members}Come funziona questa chat:\n"
         f"{texts.frame.format_map(names)}\n"
         "\n"
         "Cosa sai:\n"

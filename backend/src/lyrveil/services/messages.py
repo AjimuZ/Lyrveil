@@ -70,6 +70,7 @@ from lyrveil.services.rounds import (
     mark_as_chosen,
     queue_reply,
     reply_in_progress,
+    require_present,
     take_place,
 )
 from lyrveil.services.shown_jobs import job_ref
@@ -387,8 +388,8 @@ class MessageService:
 
         Raises ValidationFailedError and ContentPolicyBlockedError for a direction that is refused (`_direction`),
         NotFoundError, and ConflictError when the message is not the last visible message of an active
-        conversation, is not a character's, is still being produced, or the queue is full (the new variant is then
-        marked failed and the older ones stay selectable).
+        conversation, is not a character's, is still being produced, was written by a character that has left the group,
+        or the queue is full (the new variant is then marked failed and the older ones stay selectable).
         """
         direction = _direction(choice, text)
         moment = self._clock()
@@ -399,6 +400,7 @@ class MessageService:
             _require_active(conversation)
             _require_last_reply(connection, message)
             _require_settled(message)
+            require_present(conversation, message)
             variant_id = new_id()
             repository.insert_variant(
                 connection,

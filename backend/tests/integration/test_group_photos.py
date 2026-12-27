@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Connection, Engine
 
 from integration.chats import SECOND, add_second_member, write_message
 from integration.test_group_voice import (
@@ -23,12 +23,13 @@ from integration.test_group_voice import (
 from integration.test_image_caption import CARD
 from integration.test_image_job import STAMP, Harness, conversation_of, scalar, scene_prompts
 from lyrveil.domain.card import CharacterCard
-from lyrveil.domain.errors import ValidationFailedError
+from lyrveil.domain.errors import ConflictError, ValidationFailedError
 from lyrveil.domain.messages import MessageStatus
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
 from lyrveil.jobs.scheduler import write
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence import characters as character_repository
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.prompts.image_scene import EXAMPLE_RESULT
 from lyrveil.services.messages import MessageService
@@ -134,6 +135,31 @@ async def test_a_photo_starts_from_the_last_one_of_the_same_member(migrated: Eng
     assert LAST_PHOTO not in second
     [previous] = [line for line in third.split(LAST_PHOTO)[1].splitlines() if line.startswith("{")][:1]
     assert json.loads(previous)["location"] == ["harbor", "pier"]
+
+
+@pytest.mark.anyio
+async def test_who_left_keeps_its_name_in_the_scene_and_its_photo_as_it_is(migrated: Engine, media: MediaStore) -> None:
+    """T-GRP-17: the scene still tells who wrote what, names only who is there, and nobody draws for who left."""
+    group = GroupPhotos(migrated, media)
+    identity = CHIARA.identity.model_copy(update={"first_name": "Tessa"})
+    tessa = CHIARA.model_copy(update={"identity": identity})
+
+    def join(connection: Connection) -> None:
+        character_repository.insert(connection, character_id="tessa", card=tessa, now=STAMP)
+        assert conversation_repository.add_member(connection, group.id, "tessa")
+        write_message(connection, group.id, SECOND, "Sono in spiaggia.", STAMP)
+
+    write(migrated, join)
+    hers = await group.photo("Chiara, mandami una foto")
+    assert hers["character_id"] == SECOND
+    write(migrated, lambda c: conversation_repository.remove_member(c, group.id, SECOND))
+    with pytest.raises(ConflictError, match="Chiara non è più nel gruppo"):
+        group.images.regenerate(hers["id"])
+
+    assert (await group.photo("Nerea, mandami una foto"))["character_id"] == group.first
+    scene = scene_prompts(group)[-1]
+    assert "\nChiara: Sono in spiaggia.\n" in scene
+    assert "Chiunque altro scriva (Tessa)" in scene
 
 
 def test_an_outfit_comes_from_the_wardrobe_of_the_member_that_sends(migrated: Engine, media: MediaStore) -> None:

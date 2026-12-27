@@ -16,7 +16,7 @@ from lyrveil.catalog import TextTemplate
 from lyrveil.consistency.state import RelationshipState
 from lyrveil.context.blocks import anchor, global_instructions, image_caption_line, state_lines
 from lyrveil.context.builder import HISTORY_BELOW_FLOOR, Assembly, ContextBuilder, ContextRequest
-from lyrveil.context.chat_words import IDENTITY_CHARS, Companion, members_section, speakers
+from lyrveil.context.chat_words import IDENTITY_CHARS, JOINED_LATER, Companion, members_section, speakers
 from lyrveil.context.debug_mode import debug_line, debug_note
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.messages import Author, Message
@@ -154,6 +154,24 @@ def test_with_two_companions_an_identity_is_its_first_sentence_and_not_a_long_on
     assert third == "- Ivo, 41 anni."
 
 
+def test_who_left_and_who_came_later_add_one_line_each() -> None:
+    """T-GRP-17: a member knows who reads no more, and one that came later does not claim to remember the start."""
+    nina, giulia, elio = CARDS[NINA], CARDS[GIULIA], CARDS[ELIO]
+    plain = members_section(nina, [giulia])
+    assert members_section(nina, [giulia], [elio]) == (
+        f"{plain}\n- Elio non è più nel gruppo e non legge più i messaggi."
+    )
+    ada = other("Ada", None, "Disegna carte nautiche.")
+    assert members_section(nina, [giulia], [ada, elio], joined_later=True) == (
+        f"{plain}\n- Ada ed Elio non sono più nel gruppo e non leggono più i messaggi.\n{JOINED_LATER}"
+    )
+    assert JOINED_LATER.startswith("- Non eri nel gruppo dall'inizio: ")
+    # Outside a group nobody left and nobody came.
+    assert global_instructions(nina, MARCO, "it", (), [elio], joined_later=True) == global_instructions(
+        nina, MARCO, "it"
+    )
+
+
 def test_the_state_the_photo_and_a_spoken_reply_say_that_it_is_a_group() -> None:
     state = RelationshipState(narrative="siete amici", narrative_changes=("avete fatto pace",))
     lines, details = state_lines(state, MARCO, "it", [CARDS[ELIO]])
@@ -186,6 +204,19 @@ async def test_the_transcript_is_the_same_for_every_member(family: TextTemplate)
             assert assembly.prompt.prefix.count(line) == 1
     # Only this family writes the cards after the history, so another speaker leaves the start as it was.
     assert (_turns_of(first) == _turns_of(second)) is (family == "mistral_v3_tekken")
+
+
+@pytest.mark.anyio
+async def test_who_left_keeps_its_name_in_the_transcript() -> None:
+    """T-GRP-17: the transcript has the same bytes as before it left, and nobody writes for it."""
+    before = await build(request(GIULIA, ROUND, [ELIO, NINA]))
+    gone = request(GIULIA, ROUND, [NINA], former=[Companion(ELIO, CARDS[ELIO])], joined_later=True)
+    after = await build(gone)
+    assert "Elio: Eccomi." in _turns_of(after)
+    assert _turns_of(after) == _turns_of(before)
+    assert "- Elio non è più nel gruppo e non legge più i messaggi.\n- Non eri nel gruppo" in after.prompt.text
+    assert "- Elio Serra, 41 anni." not in after.prompt.text
+    assert gone.stop_names == ("Marco", "Nina", "Elio", "Elio Serra")
 
 
 @pytest.mark.anyio

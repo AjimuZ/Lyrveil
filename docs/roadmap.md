@@ -1218,6 +1218,9 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   between characters ([Groups](prompting.md#groups)). The tests without a database passed; waiting on T-GRP-15 and
   T-GRP-16 in the `integration` level.
 - [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
+  Written: what each one reads and remembers ([Memory engine](memory-engine.md#written-in-p334)), and the names of who
+  left in the prompts, the summaries and the download. The tests without a database passed; waiting on T-GRP-17 in the
+  `integration` level.
 - [ ] P33.5 A scenario can start a group.
 - [ ] P33.6 The app shows and handles up to six characters.
   Written: their pictures, names and colours in the list, in the header and in the chat, also of who has left

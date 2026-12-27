@@ -731,7 +731,8 @@ Delivered in P25.16: the chats as files for reading
 
 - `GET /conversations/{id}/export` answers `text/markdown` with `Content-Disposition: attachment` and `Cache-Control:
   no-store`, sent while it is written. It holds the messages that are `complete` or `interrupted` and not deleted, each in
-  its active version, and since P24.5 every voice note of the user, also without a transcript.
+  its active version, and since P24.5 every voice note of the user, also without a transcript. The heading and the name
+  of the file are of the characters that are in the chat now, and what one that left wrote keeps its name (P33.4).
   `language` is `it` (the default) or `en` and changes only the words around the messages. `404
   NOT_FOUND`, before the file starts, for an unknown or deleted chat; `422` for another language.
 - `GET /conversations/export` answers the same for every chat, archived ones included. A request to the address of the home
@@ -827,14 +828,14 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   ([Delivered in P04.7](memory-engine.md#delivered-in-p047)).
 - **Regenerate** answers `202` with the message, the new `variant_id` and the `chat_regenerate` job. It applies only to
   the last visible message of an active chat when a character wrote it and it is not queued or streaming (`409`
-  otherwise); in a group the same member writes it again. The new `generated` variant is active at once, so the message
-  is `queued` with empty text and the older variants stay as alternatives. If the queue is full the new variant and the
-  message are marked `failed` and the call answers `409`; an older variant can then be activated. Since P25.13 an
-  optional body gives a direction for that version only ([ADR
-  0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): `{"choice": "shorter"}`, or `longer`,
-  `sweeter`, `ironic` or `new_topic`, or else `{"text": "..."}` of at most 200 characters. It answers `422` for a blank
-  or longer text, for both fields at once, and with `CONTENT_POLICY_BLOCKED` for a text the content guard refuses;
-  nothing is queued then. No answer and no event holds the direction.
+  otherwise); in a group the same member writes it again, and since P33.4 it is `409` "Chiara non è più nel gruppo."
+  when that one has left. The new `generated` variant is active at once, so the message is `queued` with empty text and
+  the older variants stay as alternatives. If the queue is full the new variant and the message are marked `failed` and
+  the call answers `409`; an older variant can then be activated. Since P25.13 an optional body gives a direction for
+  that version only ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): `{"choice":
+  "shorter"}`, or `longer`, `sweeter`, `ironic` or `new_topic`, or else `{"text": "..."}` of at most 200 characters. It
+  answers `422` for a blank or longer text, for both fields at once, and with `CONTENT_POLICY_BLOCKED` for a text the
+  content guard refuses; nothing is queued then. No answer and no event holds the direction.
 - **Variants** lists every version in creation order. **Activate** has the same last-character-message rule, copies the
   variant's text and status to the message and refuses a variant that is still `streaming` (`409`).
 
@@ -868,18 +869,18 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   the record itself is always stored. `recorded` is false when nothing is stored for that version: a text written by
   hand, a stopped reply, a photo, a message of the user, or a reply older than the newest 200 of the chat. Another
   version's record never stands in for it. `404` for a message that does not exist or was deleted.
-- `POST /messages/{id}/remember` (P25.7, [Memory engine](memory-engine.md#delivered-in-p257)) takes
-  `{"content": "Marta è allergica alle noci.", "kind": "user_fact"}` and answers `200` with
-  `{"created": true, "memory": {}}`, where `memory` is what `GET /memories/{id}` gives. `created` is false when a memory
-  in use of the chat already has the same content: that one becomes certain and lasting, or stays as it is when its
-  `status` is `uncertain`. Runs of spaces and line breaks become one space. `404` for a message that does not exist or
-  was deleted. `409` for a system message, one still being written, failed or without text, and when the memory with the
-  same words says the opposite, is an `identity_candidate`, or is about the user where this one is about the character or
-  comes from its message, or the other way round. `422` for a text outside 1 to 280 characters, the kind `identity_candidate`, and a `user_fact`,
+- `POST /messages/{id}/remember` (P25.7, [Memory engine](memory-engine.md#delivered-in-p257)) takes `{"content": "Marta
+  è allergica alle noci.", "kind": "user_fact"}` and answers `200` with `{"created": true, "memory": {}}`, where
+  `memory` is what `GET /memories/{id}` gives. `created` is false when a memory in use of the chat already has the same
+  content: that one becomes certain and lasting, or stays as it is when its `status` is `uncertain`. Runs of spaces and
+  line breaks become one space. `404` for a message that does not exist or was deleted. `409` for a system message, one
+  still being written, failed or without text, and when the memory with the same words says the opposite, is an
+  `identity_candidate`, or is about the user where this one is about the character or comes from its message, or the
+  other way round. `422` for a text outside 1 to 280 characters, the kind `identity_candidate`, and a `user_fact`,
   `user_preference` or `boundary` from a message of the character; `422 CONTENT_POLICY_BLOCKED` as for `POST /memories`.
-  A refusal writes nothing. In a group every member remembers a message of the user, and a message of a character is
-  remembered by that one alone; `memory` is that of the first, and `created` is true when it is new for any of them
-  (P23.4).
+  A refusal writes nothing. In a group a message of the user is remembered by every member that was there for it
+  (P33.4), and a message of a character by that one alone, also when it has left; `memory` is that of the first, and
+  `created` is true when it is new for any of them (P23.4).
 - `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
   "proactive.max_per_day_global": 6, "images.auto_detect_requests": true, "images.contextual_enabled": false,
   "voice.enabled": true, "voice.replies": "mirror"}` and `PATCH /settings` takes the
@@ -1150,11 +1151,11 @@ Delivered in P05.6:
   `GET /images/{id}` plus `url` and `thumbnail_url`. `limit` is 1 to 100 (default 40); `next_cursor` is the opaque
   `cursor` of the next page. `character_id`, `conversation_id` and `purpose` narrow the list. `422` for an unknown
   `purpose` or a cursor the server did not issue.
-- `POST /images/{id}/regenerate` takes an optional `{"keep_seed": false}` and answers `202` with `message`,
-  `variant_id` and `job`, like a text regeneration. `404` for an unknown image; `409` for an image with no chat, an
-  archived chat, a message that is not the last or is still being produced, or a full queue. Since P26.2 `422
-  CONTENT_POLICY_BLOCKED`, with no new variant, when the stored prompt holds a tag that
-  [no picture draws](image-generation.md#what-no-picture-draws). Editable prompts are not accepted yet.
+- `POST /images/{id}/regenerate` takes an optional `{"keep_seed": false}` and answers `202` with `message`, `variant_id`
+  and `job`, like a text regeneration. `404` for an unknown image; `409` for an image with no chat, an archived chat, a
+  message that is not the last or is still being produced, a character that has left the group (P33.4), or a full queue.
+  Since P26.2 `422 CONTENT_POLICY_BLOCKED`, with no new variant, when the stored prompt holds a tag that [no picture
+  draws](image-generation.md#what-no-picture-draws). Editable prompts are not accepted yet.
 - `DELETE /images/{id}` answers `204`, marks the image and the assets that share its files as deleted and removes the
   files. `404` for an unknown or deleted image, `409` while a live asset of the image is its character's primary
   image. A message that showed the image keeps its text and its `image_id` becomes null.

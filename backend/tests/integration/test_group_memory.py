@@ -1,30 +1,40 @@
-"""What a group leaves in the memory of its members and in its summaries (T-GRP-06; ADR 0090). On a real database, with
-a scripted in-process text runtime."""
+"""What a group leaves in the memory of its members and in its summaries (T-GRP-06; ADR 0090), and that nobody ever
+remembers what was written before it came or after it left (T-GRP-17; ADR 0120). On a real database, with a scripted
+in-process text runtime."""
 
+import re
+from datetime import timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import Connection, Engine, text
 
 from integration.chats import SECOND, add_second_member, write_message
+from integration.chats import Group as Chat
+from integration.test_conversations import add_character
 from integration.test_memory_invalidation import (
     START,
     SUMMARY,
     ScriptedRuntime,
     memory,
     output,
+    queued,
     run,
     start_chat,
     trust_up,
     values,
 )
 from lyrveil.consistency.state import INITIAL_VALUES
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JobQueue
-from lyrveil.jobs.scheduler import write
+from lyrveil.jobs.scheduler import read, write
+from lyrveil.memory.window import ExtractionSettings
+from lyrveil.persistence import conversations as conversation_repository
+from lyrveil.persistence import memory_extraction as extraction_repository
 from lyrveil.persistence.migrations import upgrade_to_head
-from lyrveil.services.memory_extraction import MemoryExtractionService
+from lyrveil.services.memory_extraction import MemoryExtractionService, idle_flush_due, queue_extraction_if_due
 from lyrveil.services.summaries import SummaryService, queue_resummarize
 
 # Who writes, by the first name that the prompts show, and what.
@@ -167,6 +177,181 @@ async def test_the_one_summary_of_a_group_names_everybody(migrated: Engine) -> N
     assert "Messaggi da riassumere:\n" + "\n".join(shown_lines()) in prompt
     stored = values(migrated, "SELECT prompt_version, from_seq, to_seq FROM conversation_summaries")
     assert stored == [("summary.v1.group.v1", 1, len(TALK))]
+
+
+@pytest.mark.anyio
+async def test_a_summary_names_who_was_there_for_its_messages(migrated: Engine) -> None:
+    group = Group(migrated)
+    tessa = add_character(migrated, "Tessa")
+
+    def change(connection: Connection) -> None:
+        assert conversation_repository.add_member(connection, group.conversation_id, tessa)
+        conversation_repository.remove_member(connection, group.conversation_id, SECOND)
+        write_message(connection, group.conversation_id, tessa, "Ciao, sono Tessa.", to_utc_text(START))
+
+    write(migrated, change)
+
+    async def shown(first: int, last: int) -> str:
+        """Summarizes the range and returns the prompt."""
+        job = write(migrated, lambda c: queue_resummarize(c, group.queue, group.conversation_id, first, last))
+        assert job is not None
+        runtime = ScriptedRuntime(SUMMARY.replace("[1, 3]", f"[{first}]"))
+        await run(SummaryService(migrated, runtime, queue=group.queue, clock=lambda: START), job)
+        return runtime.requests[0].prompt
+
+    before, after = await shown(1, len(TALK)), await shown(len(TALK) + 1, len(TALK) + 1)
+    assert "tra Utente e i personaggi Dario Venturi e Chiara Riva." in before
+    assert "Messaggi da riassumere:\n" + "\n".join(shown_lines()) in before
+    assert "Tessa" not in before
+    assert "Tessa: Ciao, sono Tessa." in after
+    assert "Chiara" not in after
+
+
+def _drop_jobs(connection: Connection) -> None:
+    connection.execute(text("DELETE FROM generation_jobs"))
+
+
+class Changing:
+    """A group of Dario, Chiara and those who come later, where the user and Dario write in turn: every odd message is
+    the user's. Nobody has a job until a test asks."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+        self.chat = Chat(engine, JobQueue(clock=lambda: START))
+        self.runtime = ScriptedRuntime()
+        self.service = MemoryExtractionService(engine, self.runtime, queue=self.chat.queue, clock=lambda: START)
+        self.ids: list[str] = []
+        self.edits = 0
+
+    @property
+    def id(self) -> str:
+        return self.chat.conversation_id
+
+    def talk(self, count: int) -> None:
+        def work(connection: Connection) -> None:
+            for _ in range(count):
+                seq = len(self.ids) + 1
+                member = None if seq % 2 else self.chat.first
+                self.ids.append(write_message(connection, self.id, member, f"Riga {seq}.", to_utc_text(START)))
+
+        write(self.engine, work)
+
+    def leave(self, member: str) -> None:
+        write(self.engine, lambda connection: conversation_repository.remove_member(connection, self.id, member))
+
+    def read_up_to(self, seq: int, *members: str) -> None:
+        """Moves the cursors as extractions that found nothing would."""
+
+        def work(connection: Connection) -> None:
+            for member in members:
+                extraction_repository.advance_cursor(connection, MemberKey(self.id, member), seq)
+
+        write(self.engine, work)
+
+    def edit(self, seq: int) -> list[tuple[str, int, int]]:
+        """Changes the message and returns who weighs it again, with the range that each reads."""
+        self.edits += 1
+        self.chat.messages.edit(self.ids[seq - 1], f"Riga {seq}, versione corretta {self.edits}.")
+        jobs = queued(self.engine, self.chat.queue, JobKind.MEMORY_REEVALUATION)
+        write(self.engine, _drop_jobs)
+        return [(self.chat.names[job.character_id], job.payload["from_seq"], job.payload["to_seq"]) for job in jobs]
+
+    def due(self) -> list[str]:
+        """Returns the names of those that have enough to read while nobody has a job."""
+
+        def work(connection: Connection) -> list[str]:
+            _drop_jobs(connection)
+            jobs = queue_extraction_if_due(connection, self.chat.queue, self.id, ExtractionSettings())
+            _drop_jobs(connection)
+            return [self.chat.names[job.character_id] for job in jobs]
+
+        return write(self.engine, work)
+
+    async def reads(self, member: str, between: tuple[int, int] | None = None) -> tuple[str, list[int]]:
+        """Runs the extraction of the member, or the re-evaluation of a range, and returns its status and the numbers of
+        the messages that the prompt showed. No job is left."""
+        kind = JobKind.MEMORY_EXTRACTION if between is None else JobKind.MEMORY_REEVALUATION
+        payload = {} if between is None else {"from_seq": between[0], "to_seq": between[1]}
+        job = write(
+            self.engine,
+            lambda connection: self.chat.queue.enqueue(
+                connection, kind, payload, conversation_id=self.id, character_id=member
+            ),
+        )
+        asked = len(self.runtime.requests)
+        self.runtime.outputs = [output([])]
+        result = await run(self.service, job)
+        write(self.engine, _drop_jobs)
+        prompts = [request.prompt for request in self.runtime.requests[asked:]]
+        return result["status"], [int(seq) for prompt in prompts for seq in re.findall(r"Riga (\d+)", prompt)]
+
+
+@pytest.mark.anyio
+async def test_who_comes_later_never_reads_what_was_written_before(migrated: Engine) -> None:
+    group = Changing(migrated)
+    group.talk(50)
+    tessa = group.chat.join("Tessa")
+    group.read_up_to(50, group.chat.first, SECOND)
+
+    assert group.edit(5) == [("Dario", 1, 11), ("Chiara", 1, 11)], "she was not there for it"
+    # A job that is there anyway reads nothing for her.
+    assert await group.reads(tessa, (1, 11)) == ("nothing_to_extract", [])
+    assert values(migrated, "SELECT count(*) FROM memory_extraction_runs") == [(0,)]
+
+    group.talk(10)
+    # Neither the messages to read nor those shown before them for context go back beyond her coming.
+    assert await group.reads(tessa) == ("completed", list(range(51, 61)))
+    assert group.edit(52) == [("Tessa", 51, 58)], "the others have not read it yet"
+    group.read_up_to(60, group.chat.first, SECOND)
+    assert group.edit(52) == [("Dario", 46, 58), ("Chiara", 46, 58), ("Tessa", 51, 58)]
+    assert await group.reads(tessa, (46, 58)) == ("completed", list(range(51, 59)))
+
+
+@pytest.mark.anyio
+async def test_who_left_reads_up_to_its_last_message_and_no_further(migrated: Engine) -> None:
+    """It still learns what it was there for, then nothing asks for it again, however long the chat goes on."""
+    group = Changing(migrated)
+    tessa = group.chat.join("Tessa")
+    group.talk(20)
+    group.read_up_to(8, group.chat.first, SECOND, tessa)
+    group.leave(SECOND)
+    group.talk(20)
+
+    assert group.due() == ["Dario", "Chiara", "Tessa"]
+    assert await group.reads(SECOND) == ("completed", list(range(7, 21)))
+    assert await group.reads(SECOND) == ("nothing_to_extract", [])
+    assert group.due() == ["Dario", "Tessa"]
+    group.read_up_to(40, group.chat.first, tessa)
+    later = START + timedelta(hours=1)
+    assert read(migrated, lambda connection: idle_flush_due(connection, ExtractionSettings(), later)) is None
+
+    # What it understood of an older message is weighed again, and only that.
+    assert group.edit(18) == [("Dario", 12, 24), ("Chiara", 12, 20), ("Tessa", 12, 24)]
+    assert await group.reads(SECOND, (12, 24)) == ("completed", list(range(10, 21))), "two more, for context"
+    assert group.edit(25) == [("Dario", 19, 31), ("Tessa", 19, 31)]
+
+
+@pytest.mark.anyio
+async def test_each_window_names_the_group_as_it_was(migrated: Engine) -> None:
+    group = Changing(migrated)
+    group.talk(12)
+    tessa = group.chat.join("Tessa")
+    group.leave(SECOND)
+    group.talk(12)
+
+    for _ in range(2):
+        assert (await group.reads(group.chat.first))[0] == "completed"
+    assert (await group.reads(tessa))[0] == "completed"
+
+    # The last such line, after those of the examples.
+    first, second, hers = [
+        [line for line in request.prompt.splitlines() if line.startswith("Nel gruppo ci sono ")][-1]
+        for request in group.runtime.requests
+    ]
+    assert first == "Nel gruppo ci sono Utente, Dario e Chiara. Estrai i ricordi di Dario."
+    # The two messages before the window, shown for context, are from when Chiara was there.
+    assert second == "Nel gruppo ci sono Utente, Dario, Chiara e Tessa. Estrai i ricordi di Dario."
+    assert hers == "Nel gruppo ci sono Utente, Tessa e Dario. Estrai i ricordi di Tessa."
 
 
 @pytest.mark.anyio

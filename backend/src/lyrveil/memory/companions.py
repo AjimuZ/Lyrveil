@@ -17,8 +17,8 @@ _USER = ""
 
 @dataclass(frozen=True)
 class Reader:
-    """The member that a run remembers for: its id, the first name of every member of the group under its id, in the
-    order of the chat, and the name of the user."""
+    """The member that a run remembers for: its id, the first name of every member that was in the group for the
+    messages of the run, itself included, under its id in the order of the chat, and the name of the user."""
 
     character_id: str
     members: Mapping[str, str]

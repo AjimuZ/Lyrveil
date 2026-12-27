@@ -1,14 +1,17 @@
-"""The replies of a group on a real database (T-GRP-04; ADR 0090): what the prompt of each member is built from."""
+"""The replies of a group on a real database (T-GRP-04; ADR 0090): what the prompt of each member is built from, also
+when one came later or has left (T-GRP-17; ADR 0120)."""
 
 import pytest
 from sqlalchemy import Connection, Engine, text
 
 from integration.chats import SECOND, add_second_member, write_message
 from integration.test_conversation_purge import add_image
+from integration.test_conversations import add_character
 from integration.test_memory_invalidation import START, start_chat, values
 from lyrveil.context.builder import ContextRequest
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.services.chat_inference import load_context_request
 
@@ -99,6 +102,27 @@ def test_a_group_without_a_word_of_the_user_has_nothing_to_answer(migrated: Engi
         return load_context_request(connection, group.conversation_id, 1000, now=START, character_id=SECOND)
 
     assert read(migrated, load) is None
+
+
+def test_who_left_is_still_named_and_who_came_later_reads_what_was_there(migrated: Engine) -> None:
+    group = Group(migrated)
+    group.says(None, "Ciao a tutti.")
+    group.says(SECOND, "Eccomi.")
+    tessa = add_character(migrated, "Tessa")
+
+    def change(connection: Connection) -> None:
+        assert conversation_repository.add_member(connection, group.conversation_id, tessa)
+        conversation_repository.remove_member(connection, group.conversation_id, SECOND)
+
+    write(migrated, change)
+    group.says(None, "Tessa, ci sei?")
+    hers, his = group.request(tessa), group.request(group.first)
+
+    assert [message.seq for message in hers.history] == [message.seq for message in his.history] == [1, 2, 3]
+    assert [other.character_id for other in hers.company] == [group.first]
+    assert [other.character_id for other in his.company] == [tessa]
+    assert [other.card.identity.first_name for other in (*hers.former, *his.former)] == ["Chiara", "Chiara"]
+    assert (hers.joined_later, his.joined_later) == (True, False)
 
 
 def test_the_last_photo_is_the_one_of_the_member(migrated: Engine) -> None:

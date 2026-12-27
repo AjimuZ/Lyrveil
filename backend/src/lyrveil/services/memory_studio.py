@@ -367,8 +367,11 @@ class MemoryStudioService:
                     )
                 return known.id, False
 
-            members = [member for member in conversation.member_keys if member.character_id == message.character_id]
-            kept_ids = [remember_for(member) for member in members or conversation.member_keys]
+            # Who wrote it, also when it has left since; what the user wrote, whoever was there to read it (ADR 0120).
+            members = [member for member in conversation.reader_keys if member.character_id == message.character_id]
+            there = [m for m in conversation.everyone if m.was_there(message.seq, message.seq)]
+            readers = [MemberKey(conversation.id, member.character_id) for member in there]
+            kept_ids = [remember_for(member) for member in members or readers]
             return memory_detail(connection, kept_ids[0][0]), any(created for _, created in kept_ids)
 
         return write(self._engine, work)

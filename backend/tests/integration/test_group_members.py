@@ -1,17 +1,17 @@
 """The members of a group apart from one another (T-GRP-02, T-GRP-03; ADR 0090): each reads the same messages with its
 own cursor and keeps its own memories, episodes and relationship, a changed message is weighed for each of them, the
 Memory Studio names the member it asks about, and a group follows the characters it is made of in the list and in a
-deletion. Then who comes later and who leaves (T-GRP-20; ADR 0120). On a real database, with a scripted in-process text
-runtime.
+deletion. Then who comes later and who leaves (T-GRP-17, T-GRP-20; ADR 0120). On a real database, with a scripted
+in-process text runtime.
 """
 
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
-from integration.chats import SECOND, add_second_member
+from integration.chats import SECOND, add_second_member, write_message
 from integration.test_conversations import add_character
 from integration.test_memory_invalidation import (
     CAT,
@@ -214,6 +214,37 @@ def test_everyone_remembers_what_the_user_wrote_and_a_member_what_it_wrote(
         (group.first, "Ha un gatto di nome Briciola.", "active"),
         (SECOND, "Ha un gatto di nome Briciola.", "active"),
         (group.first, "Porterà un gioco a Briciola.", "active"),
+    }
+
+
+def test_only_who_was_there_remembers_a_message_on_request(migrated: Engine, clock: Clock, settings: Settings) -> None:
+    """T-GRP-17: **Ricorda questo** reaches who has left since, and never who came after the message."""
+    group = Group(migrated, clock)
+    client = TestClient(create_app(settings, migrated), base_url="http://localhost:4200")
+    tessa = add_character(migrated, "Tessa")
+
+    def change(connection: Connection) -> str:
+        assert conversation_repository.add_member(connection, group.conversation_id, tessa)
+        hers = write_message(connection, group.conversation_id, SECOND, "Suono il violino.", to_utc_text(START))
+        conversation_repository.remove_member(connection, group.conversation_id, SECOND)
+        return hers
+
+    of_chiara = write(migrated, change)
+    [after] = add_messages(migrated, group.conversation_id, [(Author.USER, "Parto per Lecco.")])
+    for message_id, content, kind in (
+        (group.message_ids[2], "Ha un gatto di nome Briciola.", "user_fact"),
+        (of_chiara, "Suona il violino.", "character_fact"),
+        (after, "Va a Lecco.", "user_fact"),
+    ):
+        body = {"content": content, "kind": kind}
+        assert client.post(f"{API}/messages/{message_id}/remember", json=body).status_code == 200
+
+    assert group.remembered() == {
+        (group.first, "Ha un gatto di nome Briciola.", "active"),
+        (SECOND, "Ha un gatto di nome Briciola.", "active"),
+        (SECOND, "Suona il violino.", "active"),
+        (group.first, "Va a Lecco.", "active"),
+        (tessa, "Va a Lecco.", "active"),
     }
 
 

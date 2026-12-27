@@ -224,6 +224,9 @@ class ContextRequest:
     readable message before it, the ones it answers and those that other members wrote after them included, and
     `answered_from` is the number of the first message of the user that it answers. The budget never takes the user's
     messages from that number on, and takes what characters wrote after it last of all.
+
+    `former` holds those who left the group, in the same order: the transcript still needs their names, and the reply
+    never writes for them. `joined_later` tells that the character itself came after the chat had begun (ADR 0120).
     """
 
     character_id: str
@@ -256,6 +259,8 @@ class ContextRequest:
     spoken: bool = False
     company: Sequence[Companion] = ()
     answered_from: int | None = None
+    former: Sequence[Companion] = ()
+    joined_later: bool = False
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -290,7 +295,7 @@ class ContextRequest:
     @property
     def stop_names(self) -> tuple[str, ...]:
         """The names under which the reply would write for somebody else (lyrveil.context.chat_words.speakers)."""
-        return speakers(self.persona.name, [other.card for other in self.company])
+        return speakers(self.persona.name, [other.card for other in (*self.company, *self.former)])
 
     @property
     def next_seq_floor(self) -> int:
@@ -462,6 +467,7 @@ class _Run:
             request,
             card=render_card(request.card, user_name),
             company=[replace(other, card=render_card(other.card, user_name)) for other in request.company],
+            former=[replace(other, card=render_card(other.card, user_name)) for other in request.former],
         )
         first_name = request.card.identity.first_name
         company = [other.card for other in request.company]
@@ -470,7 +476,7 @@ class _Run:
             {
                 None: user_name,
                 request.character_id: first_name,
-                **{other.character_id: other.card.identity.first_name for other in request.company},
+                **{other.character_id: other.card.identity.first_name for other in (*request.company, *request.former)},
             }
             if company
             else {}
@@ -487,7 +493,14 @@ class _Run:
         self._boundary = max(
             (item.checkpoint.to_seq for item in request.summaries if item.checkpoint.status == ACTIVE), default=0
         )
-        self._global = global_instructions(request.card, request.persona, request.language, company)
+        self._global = global_instructions(
+            request.card,
+            request.persona,
+            request.language,
+            company,
+            [other.card for other in request.former],
+            joined_later=request.joined_later,
+        )
         self._scenario = render_text(scenario_block(request.scenario), first_name, user_name)
         # docs/prompting.md (Placeholders): an entry's title and content are rendered as card texts, before the line
         # is counted, so its count and its bytes are the prompt's.

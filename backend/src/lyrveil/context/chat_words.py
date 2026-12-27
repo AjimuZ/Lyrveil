@@ -99,6 +99,11 @@ GROUP = ChatWords(
 )
 
 MEMBERS_HEADER = "Chi c'è nel gruppo:"
+# ADR 0120: a character that came later reads the older messages too, and must not claim to remember them.
+JOINED_LATER = (
+    "- Non eri nel gruppo dall'inizio: la parte più vecchia della chat l'hai letta dopo, non c'eri quando è stata "
+    "scritta."
+)
 # ADR 0120: with two companions or more, block 1 holds the first sentence of each identity, up to this many characters,
 # so that it does not grow with a paragraph for each member of a larger group.
 IDENTITY_CHARS = 200
@@ -158,13 +163,22 @@ def speakers(user: str, company: Sequence[CharacterCard]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(names))
 
 
-def members_section(card: CharacterCard, company: Sequence[CharacterCard]) -> str:
+def members_section(
+    card: CharacterCard,
+    company: Sequence[CharacterCard],
+    former: Sequence[CharacterCard] = (),
+    *,
+    joined_later: bool = False,
+) -> str:
     """Returns the section of block 1 that tells `card` who else is in the group: name, age and narrative identity,
     whole for one companion and in short for more (IDENTITY_CHARS), and nothing else of their cards. A member never
     reads what another one remembers, so the section says that it knows of the others only this and what they write in
-    the chat."""
+    the chat. Then it names those of `former`, who left and whose messages are still in the transcript, and says with
+    `joined_later` that `card` itself was not there from the start (ADR 0120)."""
     names = [other.identity.first_name for other in company]
     them = listed(names, "e")
+    gone = [other.identity.first_name for other in former]
+    left = "non è più nel gruppo e non legge più" if len(gone) == 1 else "non sono più nel gruppo e non leggono più"
     return "\n".join(
         [
             MEMBERS_HEADER,
@@ -174,6 +188,8 @@ def members_section(card: CharacterCard, company: Sequence[CharacterCard]) -> st
             ),
             f"- Di {them} sai solo questo e quello che {'scrive' if len(names) == 1 else 'scrivono'} qui.",
             f"- Dai del {card.communication.address_form} anche a {them}.",
+            *([f"- {listed(gone, 'e')} {left} i messaggi."] if gone else []),
+            *([JOINED_LATER] if joined_later else []),
         ]
     )
 

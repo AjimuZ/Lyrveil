@@ -52,7 +52,7 @@ from lyrveil.prompts.image_scene import outfit_choices
 from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
 from lyrveil.services.image_generation import STAGE_RENDER, random_seed
 from lyrveil.services.image_proposal_rules import asked_photo, close_asked, takes_waiting, waiting_proposal
-from lyrveil.services.rounds import photo_key, who_sends_photo
+from lyrveil.services.rounds import photo_key, require_present, who_sends_photo
 
 MAX_REQUEST_CHARS = 1000
 GALLERY_PAGE_SIZE = 40
@@ -378,9 +378,9 @@ class ImageService:
 
         The caption of the image stays the variant's text. The older variants stay selectable. Raises NotFoundError
         for an unknown or deleted image or message, and ConflictError when the image belongs to no conversation, the
-        conversation is archived or the message is not its last visible one, the message is still being produced, or
-        the queue is full. Raises ContentPolicyBlockedError, adding nothing, when the stored prompt holds a tag that no
-        picture draws.
+        conversation is archived or the message is not its last visible one, the message is still being produced, its
+        character has left the group, or the queue is full. Raises ContentPolicyBlockedError, adding nothing, when the
+        stored prompt holds a tag that no picture draws.
         """
         now = to_utc_text(self._clock())
 
@@ -393,12 +393,13 @@ class ImageService:
             message = repository.get_message(connection, row["message_id"])
             if message is None or message.deleted_at is not None:
                 raise NotFoundError(_NO_IMAGE)
-            _active_conversation(connection, message.conversation_id)
+            conversation = _active_conversation(connection, message.conversation_id)
             last = repository.last_visible(connection, message.conversation_id)
             if last is None or last.id != message.id:
                 raise ConflictError(_ONLY_LAST)
             if message.status in PENDING:
                 raise ConflictError(_BUSY)
+            require_present(conversation, message)
             negative = check_stored_prompt(row["prompt_positive"], row["prompt_negative"])
             variant_id = new_id()
             repository.insert_variant(

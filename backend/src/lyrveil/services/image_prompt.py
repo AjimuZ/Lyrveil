@@ -120,10 +120,10 @@ class PreparedImage:
 
 def _recent(chat: ContextRequest | None) -> list[RecentMessage]:
     """The chat's history and current message, oldest first, as the scene prompt reads them. Those of another member
-    of a group carry its first name."""
+    of a group carry its first name, also when it has left."""
     if chat is None:
         return []
-    names = {other.character_id: other.card.identity.first_name for other in chat.company}
+    names = {other.character_id: other.card.identity.first_name for other in (*chat.company, *chat.former)}
     recent: list[RecentMessage] = []
     for message in chat.messages:
         author: Literal["user", "character"] = "user" if message.author is Author.USER else "character"

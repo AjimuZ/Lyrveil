@@ -95,9 +95,10 @@ class ChatExportService:
         return read(self._engine, work)
 
     def _written(self, chat: Conversation, language: FileLanguage, *, level: int, note: str = "") -> Iterator[str]:
-        """Yields the heading of `chat`, at `level`, with the `note` under it, then a part for each page of messages."""
-        names = {member.character_id: member.name for member in chat.members}
-        everybody = tuple(names.values())
+        """Yields the heading of `chat`, at `level`, with the `note` under it, then a part for each page of messages.
+        The heading names who is in the chat now, and each message whoever wrote it, also a character that left."""
+        names = {member.character_id: member.name for member in chat.everyone}
+        everybody = tuple(member.name for member in chat.members)
         yield markdown.chat_heading(chat.title, everybody, chat.persona_name, language, level=level) + note
         day: date | None = None
         page = self._page(chat.id, 0)

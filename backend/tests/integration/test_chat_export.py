@@ -5,8 +5,10 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import Connection, Engine, text
 
+from integration.chats import SECOND, Group
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.services import chat_export
 from lyrveil.settings import Settings
@@ -122,6 +124,22 @@ def test_a_chat_is_downloaded_with_its_days_authors_and_captions(
     english = client.get(f"{API}/k1/export", params={"language": "en"}).text
     assert "## Saturday 7 November 2026" in english
     assert client.get(f"{API}/k1/export", params={"language": "fr"}).status_code == 422
+
+
+def test_who_left_a_group_keeps_its_name_on_its_messages(client: TestClient, migrated: Engine) -> None:
+    """T-GRP-17: the heading and the name of the file are of who is there now."""
+    group = Group(migrated)
+    group.join("Tessa")
+    [reply] = group.send("Chiara, vieni?")
+    group.finish(reply, "Non posso.")
+    write(migrated, lambda c: conversation_repository.remove_member(c, group.conversation_id, SECOND))
+
+    answer = client.get(f"{API}/{group.conversation_id}/export")
+
+    assert answer.headers["content-disposition"].startswith('attachment; filename="chat-dario-tessa-')
+    assert "\n\nChat con Dario Venturi e Tessa Neri. Tu sei Marco.\n\n" in answer.text
+    [line] = [line for line in answer.text.splitlines() if line.startswith("**Chiara Riva**, ")]
+    assert answer.text.endswith(f"{line}\n\nNon posso.\n\n")
 
 
 def test_every_chat_is_in_one_file_by_character(client: TestClient, migrated: Engine) -> None:

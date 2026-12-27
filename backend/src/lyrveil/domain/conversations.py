@@ -64,6 +64,12 @@ class Member:
         """Tells whether the member was in the chat for one at least of the messages from `first_seq` to `last_seq`."""
         return self.joined_seq < last_seq and (self.left_seq is None or first_seq <= self.left_seq)
 
+    def present_between(self, first_seq: int, last_seq: int) -> tuple[int, int]:
+        """Returns the part of the messages from `first_seq` to `last_seq` for which the member was in the chat, as its
+        first and its last number. The last comes before the first when the member was there for none (`was_there`)."""
+        last = last_seq if self.left_seq is None else min(last_seq, self.left_seq)
+        return max(first_seq, self.joined_seq + 1), last
+
 
 def names_as_title(members: Sequence[CharacterRef | Member]) -> str:
     """Returns the title of a chat of `members`, one at least, to which the user gave none: the name of its character,
@@ -185,6 +191,10 @@ class Conversation:
     def everyone(self) -> tuple[Member, ...]:
         """Who is in the chat and who was, in the order in which they came: whoever can have written its messages."""
         return tuple(sorted((*self.members, *self.past_members), key=lambda member: member.position))
+
+    def member(self, character_id: str) -> Member | None:
+        """Returns the character of the chat with this id, also one that left, or None for one that was never in it."""
+        return next((member for member in self.everyone if member.character_id == character_id), None)
 
     @property
     def reader_keys(self) -> tuple[MemberKey, ...]:

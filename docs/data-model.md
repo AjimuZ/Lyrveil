@@ -226,7 +226,7 @@ The characters of a chat and those that left it, one row each, one-to-one chats 
 | `conversation_id` | TEXT | PK, FK, CASCADE |
 | `character_id` | TEXT | PK, FK, RESTRICT |
 | `position` | INTEGER | From 0, unique in the chat. 0 is `conversations.character_id`. Nobody else takes the place of one that left. How many characters a group can have is a rule of the application, `MAX_MEMBERS` |
-| `last_extracted_seq` | INTEGER | Up to which message extraction has read the chat for this member. Default 0 |
+| `last_extracted_seq` | INTEGER | Up to which message extraction has read the chat for this member. Default 0; the same as `joined_seq` when the member comes later |
 | `joined_seq` | INTEGER | Number of the last message written before the member came. 0, the default, for one that is there from the start |
 | `left_seq` | INTEGER | Number of the last message written before the member left, not below `joined_seq`. NULL while it is in the chat |
 

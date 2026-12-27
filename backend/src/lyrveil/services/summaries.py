@@ -294,10 +294,12 @@ class SummaryService:
             assert character is not None, "a conversation's character cannot be removed while the chat exists"
             language = conversation.effective_language
             user_name = persona_repository.chat_persona(connection, conversation_id).name
-            names = {member.character_id: member.first_name for member in conversation.members}
-            companions = [m.name for m in conversation.members if m.character_id != conversation.character_id]
+            names = {member.character_id: member.first_name for member in conversation.everyone}
 
-            def prompt(messages: Sequence[WindowMessage] = (), **parts: Any) -> SummaryPrompt:
+            def prompt(first: int, last: int, messages: Sequence[WindowMessage] = (), **parts: Any) -> SummaryPrompt:
+                """The prompt of the range `first` to `last`, with the characters that were there for it."""
+                there = [member for member in conversation.everyone if member.was_there(first, last)]
+                companions = [member.name for member in there if member.character_id != conversation.character_id]
                 shown = prompt_messages(messages, user_name, character.first_name, names)
                 return SummaryPrompt(
                     user_name, character.full_name, language, messages=shown, companions=companions, **parts
@@ -331,7 +333,7 @@ class SummaryService:
                 from_seq=rollup.from_seq,
                 to_seq=rollup.to_seq,
                 source_hash=rollup.hash,
-                prompt=prompt(parts=parts),
+                prompt=prompt(rollup.from_seq, rollup.to_seq, parts=parts),
                 rollup=rollup,
             )
 
@@ -363,7 +365,7 @@ class SummaryService:
             from_seq=span[0],
             to_seq=span[1],
             source_hash=window_hash(messages),
-            prompt=prompt(messages=messages),
+            prompt=prompt(*span, messages=messages),
             messages=tuple(messages),
             resummarize=resummarize,
         )

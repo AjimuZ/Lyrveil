@@ -135,7 +135,8 @@ flowchart TD
 | Idle flush | The conversation is idle for `memory.idle_flush_minutes` (15) with at least 4 unprocessed messages and no reply still to come ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)). |
 | Re-evaluation | A source message changed. See [Invalidation](#invalidation-after-message-changes). |
 
-In a group each member is checked apart and has its own job ([Delivered in P23.4](#delivered-in-p234)).
+In a group each member is checked apart and has its own job ([Delivered in P23.4](#delivered-in-p234)). It never reads
+a message from before it came or from after it left ([Written in P33.4](#written-in-p334)).
 
 Extraction uses the already loaded model. Its jobs are eligible only in `LLM_READY`, never
 cause a mode change and yield to any foreground job
@@ -575,6 +576,33 @@ How a member of a group reads the messages of the others. No real model has read
   what; its version is `summary.v1.group.v1`.
 - **Tests.** T-GRP-06, which passed on 2026-12-25. [T-QLT-06 with `group`](consistency-engine.md#in-a-group), for the
   models, has not run yet.
+
+### Written in P33.4
+
+What a character remembers when it came later or has left ([ADR 0120](decisions/0120-larger-groups.md)). A character was
+there from the message after its `joined_seq` to its `left_seq`
+([`conversation_members`](data-model.md#conversation_members)), and nothing of the rest of the chat becomes a memory, an
+episode or a change of the state of that one. It is a rule of the code and not of the prompt.
+
+- **Extraction.** The cursor of a member starts where it came. For one that left the messages end where it left
+  (`unread_messages`): it still reads what it was there for, when it is due or when the chat goes quiet, and then
+  nothing asks for it again (`quiet_members`). The two messages that a window shows for context begin where the member
+  came too.
+- **Re-evaluation.** An edited message is weighed again only for who was there when it was written, and the range is cut
+  to the messages that the member was there for (`Member.present_between`). The run cuts it a second time, because a job
+  can be older than the last change of who is in the group. So a message from before a member came stays out also when
+  it is edited months later, although the member's cursor is past it.
+- **Names.** The prompt of a window, and that of a summary, name the characters that were there for its messages, not
+  those of today.
+- **Invalidation.** It reaches the memories, the episodes and the state of a member that left, as those of the others.
+- **Ricorda questo.** What the user wrote is remembered by the members that were there for that message, and what a
+  character wrote by that one alone, also when it has left.
+- **What it reads.** A member that came later has the whole chat and its summaries in the prompt, and one line that says
+  that it was not there at the start ([Groups](prompting.md#groups)). Its memories and its relationship start when it
+  comes.
+- **Shared memory.** Whoever joins a chat that shares its memories brings what it remembers of its other chats that
+  share them and have the same persona, as in any chat with that switch on.
+- **Tests.** T-GRP-17. Those without a database passed; the others wait for the `integration` level.
 
 ## Retrieval
 

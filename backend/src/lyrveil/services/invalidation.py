@@ -119,7 +119,7 @@ class InvalidationService:
                 repository.invalidate_episode(connection, episode.id, stamp)
                 episodes_invalidated += 1
         state_rows = 0
-        for member in conversation.member_keys:
+        for member in conversation.reader_keys:
             changed = self._state.invalidate(connection, member, [message.id], now)
             state_rows += changed
             if not changed and episodes_invalidated and self._state.current(connection, member) is not None:

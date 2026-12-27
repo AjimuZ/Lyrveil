@@ -17,6 +17,7 @@ from sqlalchemy import Connection
 
 from lyrveil.context.turn_order import SOME, asked, called, calls_everyone, who_answers
 from lyrveil.domain.conversations import Conversation, ConversationStatus
+from lyrveil.domain.errors import ConflictError
 from lyrveil.domain.identifiers import new_id
 from lyrveil.domain.messages import (
     PENDING,
@@ -379,6 +380,13 @@ def _mark(connection: Connection, reply: Message, turn: Turn | None, chosen_afte
     record |= turn_record(turn, chosen_after)
     kept = json.dumps(record, ensure_ascii=False) if record else None
     repository.update_variant(connection, reply.active_variant_id, generation_params_json=kept)
+
+
+def require_present(conversation: Conversation, message: Message) -> None:
+    """Raises ConflictError when the character that wrote `message` has left the chat: it writes no other version."""
+    for member in conversation.past_members:
+        if member.character_id == message.character_id:
+            raise ConflictError(f"{member.first_name} non è più nel gruppo.")
 
 
 def _first_names(conversation: Conversation) -> dict[str, str]:

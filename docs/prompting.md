@@ -689,10 +689,19 @@ With two companions or more (P33.2) each identity is only its first sentence, cu
 (`IDENTITY_CHARS`), so the block does not grow with a paragraph for each character. A group of two keeps the whole
 identity.
 
+When somebody has left the group, the section ends with a line about them, and a character that came after the first
+message reads one about itself (P33.4). A group that never changed has neither:
+
+```text
+- Ilario non è più nel gruppo e non legge più i messaggi.
+- Non eri nel gruppo dall'inizio: la parte più vecchia della chat l'hai letta dopo, non c'eri quando è stata scritta.
+```
+
 - **The history is one transcript.** Every message is `Nome: testo`, the replies of every member are character turns and
   the user's messages user turns. A day marker and `(vocale)` stand where they do in a private chat. The bytes do not
   depend on who answers, so with `mistral_v3_tekken`, which writes the history first, a change of speaker costs no more
-  than another reply.
+  than another reply. What a character wrote keeps its name after it has left, so a removal does not change the bytes of
+  the transcript.
 - **There is no current message.** The user's message is in the history, because another member may have answered it
   already. The frame has no `[Messaggio di …]` line and ends with the turn: `Adesso tocca a te, Tessa: scrivi il tuo
   prossimo messaggio nel gruppo, senza mettere il nome davanti.` A voice message is asked for with its own sentence, and
@@ -736,8 +745,9 @@ identity.
   Its caption
   is a reply of that member, and its scene knows who is in the image
   ([scene prompt](image-generation.md#input-to-the-model)).
-- **What ends a reply.** The stop sequences and the V3 cut have one name more for each other member, and one for its
-  full name: `\n{first}:` and `\n{first} {last}:`. The reply checks compare a reply with those of its own member.
+- **What ends a reply.** The stop sequences and the V3 cut have one name more for each other member, also one that left,
+  and one for its full name: `\n{first}:` and `\n{first} {last}:`. The reply checks compare a reply with those of its
+  own member.
 
 ## Structured tasks
 
