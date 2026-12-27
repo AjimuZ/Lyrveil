@@ -8,7 +8,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
 import { ChatsStore } from '../chats/chats-store';
-import { ChatMember, ChatVoiceReplies, Conversation, groupMembers, memberOf } from '../chats/chats.model';
+import { ChatMember, ChatVoiceReplies, Conversation, everyoneIn, groupMembers, memberOf } from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
 import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
@@ -83,9 +83,13 @@ export interface ShownCharacter {
   readonly name: string;
   readonly fullName: string;
   readonly avatarUrl: string | null;
+  /** Its number in the chat, from 0, which it keeps when others come and leave; null for one that is not known. */
+  readonly place: number | null;
 }
 
-const NOBODY: ShownCharacter = { id: '', name: '', fullName: '', avatarUrl: null };
+const NOBODY: ShownCharacter = { id: '', name: '', fullName: '', avatarUrl: null, place: null };
+/** Stands for the name of a character that the chat, as it was read, does not hold: another device just added it. */
+const UNKNOWN_NAME = '?';
 
 /** The `label_key`s of `gpu.state` that mean the GPU is busy with an image (docs/gpu-orchestration.md, Labels). */
 const IMAGE_WORK_LABELS: ReadonlySet<string> = new Set(['gpu.state.waiting', 'gpu.state.drawing']);
@@ -191,23 +195,26 @@ export class ConversationStore {
   private readonly gpuImageWorkState = signal(false);
 
   readonly conversation = this.conversationState.asReadonly();
-  /** The characters of a group, in their order; none in a chat with one character. */
+  /** The characters that are in the group, in their order; none in a chat with one character. */
   readonly group = computed(() => groupMembers(this.conversationState()));
-  /** Every character of the chat, in their order; none while it loads. */
-  readonly characters = computed<readonly ShownCharacter[]>(() => {
+  /** Every character that is or was in the chat, those that are there first; none while it loads. */
+  readonly everyone = computed<readonly ShownCharacter[]>(() => {
     const chat = this.conversationState();
     if (chat === null) {
       return [];
     }
     const { character_id: id, character_name: name, avatar_url: avatarUrl = null } = chat;
-    const group = this.group().map((member) => ({
+    const group = everyoneIn(chat).map((member, index) => ({
       id: member.character_id,
       name: member.first_name,
       fullName: member.name,
       avatarUrl: member.avatar_url,
+      place: member.place ?? index,
     }));
-    return group.length > 0 ? group : [{ id, name, fullName: name, avatarUrl }];
+    return group.length > 0 ? group : [{ id, name, fullName: name, avatarUrl, place: 0 }];
   });
+  /** Every character that is in the chat, in their order; none while it loads. */
+  readonly characters = computed(() => this.everyone().slice(0, Math.max(this.group().length, 1)));
   /** The loaded messages, ascending by `seq`. Text of a reply still being produced is in `streams`. */
   readonly messages = this.messagesState.asReadonly();
   /** True until the first page arrives. */
@@ -332,10 +339,17 @@ export class ConversationStore {
     });
   }
 
-  /** The character `id` of the chat, or the first one for an id that is not in it. */
+  /**
+   * The character `id` of the chat, also one that has left it. For no id it is the first one, which in a chat with one
+   * character answers to every id. An id that a group does not know has no name: nobody else is shown in its place.
+   */
   character(id: string | null | undefined): ShownCharacter {
-    const characters = this.characters();
-    return characters.find((character) => character.id === id) ?? characters[0] ?? NOBODY;
+    const everyone = this.everyone();
+    if (id === null || id === undefined || everyone.length < 2) {
+      return everyone[0] ?? NOBODY;
+    }
+    const known = everyone.find((character) => character.id === id);
+    return known ?? { ...NOBODY, id, name: UNKNOWN_NAME, fullName: UNKNOWN_NAME };
   }
 
   /** The character that writes or wrote `message`; the first one for a message of the user. */

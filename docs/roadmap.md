@@ -1211,6 +1211,8 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
 - [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
 - [ ] P33.5 A scenario can start a group.
 - [ ] P33.6 The app shows and handles up to six characters.
+  Written: their pictures, names and colours in the list, in the header and in the chat, also of who has left
+  ([Conversation](frontend.md#2-conversation)). Waiting on T-GRP-21 in the `unit` level.
 - [ ] P33.7 The owner's PC: three voices kept apart (T-QLT-11), the time of a round and the memory jobs of a group of six.
 
 Exit: T-GRP-13 to T-GRP-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a group of three

@@ -22,7 +22,7 @@ import { SECURE_PAGE } from '../../core/lan/secure-page';
 import { Announcer } from '../../core/shell/announcer';
 import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
-import { Conversation } from '../chats/chats.model';
+import { ChatMember, Conversation } from '../chats/chats.model';
 import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { downloadable, overview } from '../models/model-downloads.testing';
 import { FIND_DELAY_MS } from './chat-find-store';
@@ -503,6 +503,51 @@ describe('ConversationScreen', () => {
       receive('message.completed', { message: from('ch2', 'd1', 2, { content: 'Eccomi.' }) });
       await settle();
       expect(announce).toHaveBeenLastCalledWith('Dario ha risposto: Eccomi.');
+    });
+
+    it('keeps the name and the colour of each character when another one has left (T-GRP-21)', async () => {
+      const person = (id: string, name: string, place: number): ChatMember => ({
+        character_id: id,
+        first_name: name,
+        name,
+        avatar_url: null,
+        place,
+      });
+      await open(['ch1', 'ch2', 'ch3', 'ch7', 'ch9'].map((id, index) => from(id, id, index + 1)), {
+        ...group,
+        title: 'Alba, Chiara, Gino',
+        members: [person('ch1', 'Alba', 0), person('ch3', 'Chiara', 2), person('ch7', 'Gino', 6)],
+        past_members: [person('ch2', 'Dario', 1)],
+      });
+      const authors = Array.from(root().querySelectorAll('li.message .author'));
+      // The seventh character of a chat has the colour of the first, and one that the chat does not know has none.
+      expect(authors.map((item) => [item.textContent?.trim(), item.getAttribute('data-color')])).toEqual([
+        ['Alba', '0'],
+        ['Dario', '1'],
+        ['Chiara', '2'],
+        ['Gino', '0'],
+        ['?', null],
+      ]);
+    });
+
+    it('says who is in the group under a title of its own, until somebody writes (T-GRP-21)', async () => {
+      const line = (selector: string): string | undefined =>
+        root().querySelector(`lyr-conversation-header ${selector}`)?.textContent?.trim();
+      await open([from('ch2', 'd1', 1)], { ...group, title: 'Cena di sabato' });
+      expect(root().querySelector('h1')?.textContent?.trim()).toBe('Cena di sabato');
+      expect([line('.people'), line('[role="status"]')]).toEqual(['Alba, Dario', '']);
+
+      receive('message.created', { message: from('ch1', 'a1', 2, { status: 'streaming', content: '' }) });
+      await settle();
+      expect([line('.people'), line('[role="status"]')]).toEqual([undefined, 'Alba sta scrivendo…']);
+    });
+
+    it('counts the characters of a larger group under a title made of their names (T-GRP-21)', async () => {
+      const chiara: ChatMember = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null };
+      const members = [...(group.members ?? []), chiara];
+      await open([from('ch3', 'c1', 1)], { ...group, title: 'Alba, Dario, Chiara', members });
+      expect(root().querySelector('lyr-conversation-header .people')?.textContent?.trim()).toBe('3 personaggi');
+      expect(root().querySelector('lyr-conversation-header .more')?.textContent).toBe('+1');
     });
   });
 

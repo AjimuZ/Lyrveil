@@ -35,7 +35,7 @@ import { activityText } from './activity-text';
 import { formatActivity } from './activity-time';
 import { ChatAvatar } from './chat-avatar';
 import { ChatsStore } from './chats-store';
-import { Conversation, ConversationStatus, groupMembers, memberOf } from './chats.model';
+import { Conversation, ConversationStatus, memberOf, namesBesideTitle } from './chats.model';
 import { DeleteChatDialog } from './delete-chat-dialog';
 import { NewChatDialog } from './new-chat-dialog';
 import { WorldFilter } from './world-filter-storage';
@@ -55,10 +55,10 @@ type RowAction = 'pin' | 'archive' | 'delete';
  * to its chat and shows the primary avatar (the initial while it has none), the title, a pin for a pinned chat (with
  * the word **Fissata** for assistive technology), the time of the last activity, a one-line preview of the newest
  * finished message (the user's own prefixed with **Tu:**) or, while the character types, draws or waits in the queue,
- * that hint in lavender, and the unread count. A group shows the pictures of two characters (`lyr-chat-avatar`), and
- * who wrote the message or does the work is named. The open chat's row (`openId`) has `aria-current="page"`. Loading,
- * empty and error states are shown; an empty list says when a world filters it, and **Togli il filtro** brings every
- * chat back.
+ * that hint in lavender, and the unread count. A group shows the pictures of two characters and how many more it has
+ * (`lyr-chat-avatar`), and who wrote the message or does the work is named, also a character that has left. The open
+ * chat's row (`openId`) has `aria-current="page"`. Loading, empty and error states are shown; an empty list says when a
+ * world filters it, and **Togli il filtro** brings every chat back.
  *
  * Each row has a menu with pin, archive and delete: a native `popover` inside the row's `li`, opened by **Azioni
  * per…** (revealed by opacity on hover and keyboard focus, never removed from the tab order), by a long press or a
@@ -123,6 +123,7 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
   /** Phones show 52 px avatars, wider layouts 60 px (the prototype's rows). */
   private readonly narrow = signal(matchesMedia(NARROW_QUERY));
   protected readonly avatarSize = computed(() => (this.narrow() ? 52 : 60));
+  protected readonly namesBesideTitle = namesBesideTitle;
   /** Where the next menu that opens is placed: the row after a long press, else its **Azioni per…** button. */
   private menuAnchor: HTMLElement | null = null;
 
@@ -305,13 +306,6 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
 
   protected time(conversation: Conversation): string {
     return formatActivity(conversation.last_message_at ?? conversation.created_at, new Date(), this.translator.locale());
-  }
-
-  /** The names of the characters where the title does not say them; empty when it does. */
-  protected whoIsIn(conversation: Conversation): string {
-    const members = groupMembers(conversation);
-    const names = members.length > 0 ? members.map((member) => member.first_name).join(', ') : conversation.character_name;
-    return names === conversation.title ? '' : names;
   }
 
   /** The one-line preview of the newest finished message: the user's own and those of a group say who wrote them, an image

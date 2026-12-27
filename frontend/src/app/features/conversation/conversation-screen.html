@@ -5,6 +5,7 @@
     [selection]="selectionTools()"
     (find)="openFind()"
     (togglePanel)="details.toggle()"
+    (openPeople)="showPeople()"
     (selectionAction)="runSelection($event)"
     (selectionDirection)="directSelection($event)"
     (selectionClosed)="clearSelection()"
@@ -95,7 +96,7 @@
                     <div class="bubble" [class.pictured]="row.image !== null && !editingThis" [class.edited]="row.message.edited_at !== null">
                       <span class="ob-sr-only">{{ row.name }}:</span>
                       @if (shownMember !== null) {
-                        <p class="author" aria-hidden="true" [attr.data-place]="shownMember.place">{{ row.name }}</p>
+                        <p class="author" aria-hidden="true" [attr.data-color]="shownMember.color">{{ row.name }}</p>
                       }
                       @if (row.sound; as sound) {
                         <lyr-voice-note [note]="sound" />

@@ -25,6 +25,8 @@ export interface ChatMember {
   /** First and last name. */
   readonly name: string;
   readonly avatar_url: string | null;
+  /** Its number in the chat, from 0, which nobody else ever takes. Absent, it is its place among the members. */
+  readonly place?: number;
 }
 
 /** What the character is doing in a chat: producing text, drawing an image, or waiting in the queue. */
@@ -39,8 +41,10 @@ export interface Conversation {
   /** The character of the chat, the first of a group. */
   readonly character_id: string;
   readonly character_name: string;
-  /** Every character of the chat, in their order. Read them through `groupMembers`. */
+  /** Every character that is in the chat, in their order. Read them through `groupMembers`. */
   readonly members?: readonly ChatMember[];
+  /** The characters that left the group, whose messages stay (ADR 0120). Read them through `memberOf`. */
+  readonly past_members?: readonly ChatMember[];
   readonly title: string;
   readonly language: string | null;
   readonly effective_language: string;
@@ -89,20 +93,36 @@ export interface Conversation {
 
 const NOBODY: readonly ChatMember[] = [];
 
-/** The characters of a group (ADR 0090); none for a chat with one, where `character_name` says who it is. */
+/** The characters that are in a group (ADR 0090); none for a chat with one, where `character_name` says who it is. */
 export function groupMembers(chat: Conversation | null): readonly ChatMember[] {
   const members = chat?.members ?? NOBODY;
   return members.length > 1 ? members : NOBODY;
 }
 
-/** The character `id` of a group; null for no id, for one that is not in it, and in a chat with one character. */
+/** Who is in a group, then who left it (ADR 0120); nobody for a chat with one character. */
+export function everyoneIn(chat: Conversation | null): readonly ChatMember[] {
+  const members = groupMembers(chat);
+  return members.length > 0 ? [...members, ...(chat?.past_members ?? NOBODY)] : NOBODY;
+}
+
+/**
+ * The character `id` of a group, also one that left it, because it wrote its messages all the same. Null for no id, for
+ * one that was never in it, and in a chat with one character.
+ */
 export function memberOf(chat: Conversation | null, id: string | null | undefined): ChatMember | null {
-  return groupMembers(chat).find((member) => member.character_id === id) ?? null;
+  return everyoneIn(chat).find((member) => member.character_id === id) ?? null;
 }
 
 /** The name of an open chat: the title of a group, else its character; empty while there is no chat. */
 export function chatName(chat: Conversation | null): string {
   return (groupMembers(chat).length > 0 ? chat?.title : chat?.character_name) ?? '';
+}
+
+/** The names of the characters of a chat where its title does not say them; empty where it does. */
+export function namesBesideTitle(chat: Conversation): string {
+  const members = groupMembers(chat);
+  const names = members.length > 0 ? members.map((member) => member.first_name).join(', ') : chat.character_name;
+  return names === chat.title ? '' : names;
 }
 
 export interface ConversationList {

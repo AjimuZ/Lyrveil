@@ -55,7 +55,7 @@
     </header>
 
     @if (conversation.group().length > 0) {
-      <div class="ob-chip-row people" role="group" [attr.aria-label]="'conv.details.people' | t">
+      <div #people class="ob-chip-row people" role="group" [attr.aria-label]="'conv.details.people' | t">
         @for (character of conversation.characters(); track character.id) {
           <button type="button" class="ob-chip" [attr.aria-pressed]="character.id === person().id" (click)="details.choose(character.id)">
             {{ character.name }}

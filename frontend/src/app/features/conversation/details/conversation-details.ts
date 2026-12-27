@@ -76,6 +76,7 @@ export class ConversationDetails {
   private readonly head = viewChild<ElementRef<HTMLElement>>('head');
   private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
   private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('close');
+  private readonly people = viewChild<ElementRef<HTMLElement>>('people');
   private readonly injector = inject(Injector);
 
   /** The name has scrolled under the top bar: the bar turns solid and shows the name. */
@@ -122,6 +123,11 @@ export class ConversationDetails {
         afterNextRender(() => this.closeButton()?.nativeElement.focus(), { injector: this.injector });
       }
     });
+  }
+
+  /** Moves the focus to the character that the details are about, in the row that lists those of the group. */
+  focusPeople(): void {
+    this.people()?.nativeElement.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   }
 
   protected onScroll(event: Event): void {

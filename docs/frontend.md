@@ -362,7 +362,9 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
   character's name when it differs, a pin icon for a pinned chat with the hidden word **Fissata**, the time (lavender
   while replies are unread), the preview or the lavender activity hint, and the unread badge.
   A group (P23.10) has the pictures of two characters, its names beside a title that does not say them, and the name
-  of who wrote the last message or is doing something: **Dario: Arrivo!**, **Dario sta scrivendo…**.
+  of who wrote the last message or is doing something: **Dario: Arrivo!**, **Dario sta scrivendo…**. Since P33.6 the
+  picture of a larger group says how many characters it does not show (**+4**), and a message keeps the name of a
+  character that has left (`memberOf`). The names give way before the title.
 - **Row menu.** **Azioni per ‹titolo›** sits at the row's end, revealed by opacity on hover and keyboard focus but
   never removed from the tab order. It opens a native popover inside the row's `li` with **Fissa in alto** or
   **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and **Elimina**; Up, Down, Home and End move
@@ -526,6 +528,15 @@ provides its own `ConversationStore` and opens the chat named by the route.
   announcement of a finished reply, in the photo and in its link to the gallery (`characterOf`). The header has the
   title of the chat and the pictures of two characters, one over the other (`lyr-chat-avatar`), and its line says who
   writes or draws (`busyMember`). In a chat with one character nothing changes.
+- **Larger groups (P33.6, [ADR 0120](decisions/0120-larger-groups.md)).** Up to six characters have a colour each:
+  `--ob-lavender`, `--ob-teal`, `--ob-blue`, `--ob-amber`, `--ob-green` and `--ob-pink`, all at least 5.7:1 on the
+  bubble. The colour follows the `place` that the server gives, so nobody changes it when another character leaves, and
+  a seventh one takes the first again (`NAME_COLORS`). The messages of who left keep its name, picture and colour
+  (`ConversationStore.everyone`, `past_members`). A character that the chat does not hold, because another device has
+  just added it, is shown as **?** and never as somebody else. While nobody writes, the line under the title has the
+  names that the title does not say, or from three characters on how many they are (**3 personaggi**). It is not part
+  of the status region, so no screen reader hears it after every reply. Tests: T-GRP-21 in `chats.model.spec.ts`,
+  `chat-avatar.spec.ts`, `conversation-store.spec.ts`, `conversation-screen.spec.ts` and `details.spec.ts`.
 - **The look of ADR 0057 (P13.8)** (`conversation-header.*`, `conversation-composer.*`, `chat-find.*`,
   `conversation-screen.*`, `message-group.ts`, `day-label.ts`), after the prototype's conversation, adapted:
   - **Header** (`lyr-conversation-header`): 72 px with a 56 px avatar (the photo, or the initial on the profile
@@ -662,7 +673,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     picture, **Chi è**, the state, the events, the memories, the relationship and every link are of that character. The
     photos are those of the whole chat, each named after who sent it, and the **Chat** tab is the same for everybody,
     without **Messaggi spontanei**, because nobody writes first in a group. The header's **Altre azioni** has **Profilo
-    di ‹nome›** and **Memoria di ‹nome›** for each one.
+    di ‹nome›** and **Memoria di ‹nome›** for each one. From three characters on (P33.6) it has **Personaggi del
+    gruppo** instead, which opens the details on **Profilo**, where the row of the names is.
   - **Loading:** the parts are read when the details are shown and again after each finished reply; the backend
     publishes no `memory.updated`, so nothing refreshes them while the chat is idle. A drawer that stays mounted while
     closed reads nothing.

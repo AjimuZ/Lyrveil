@@ -13,3 +13,21 @@
   right: -3px;
   bottom: -3px;
 }
+
+// How many more: at the top right, where neither face is.
+.more {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 18px;
+  padding: 0 var(--ob-sp-1);
+  border-radius: var(--ob-r-full);
+  background: var(--ob-surface-3-strong);
+  box-shadow: 0 0 0 2px var(--ob-bg);
+  color: var(--ob-text);
+  font-size: var(--ob-fs-micro);
+  font-weight: var(--ob-fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}

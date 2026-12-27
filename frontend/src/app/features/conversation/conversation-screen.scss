@@ -167,7 +167,7 @@
 }
 
 // In a group the bubbles of the characters leave room for the picture that stands beside the first of a run. The name
-// above its text has the colour of the character's place in the chat; each is at least 6.4:1 on the bubble.
+// above its text has the colour of the character's place in the chat (NAME_COLORS), at least 5.7:1 on the bubble.
 .message.member {
   padding-inline-start: 44px;
 
@@ -185,19 +185,35 @@
 .author {
   margin: 0 0 2px;
   overflow: hidden;
-  color: var(--ob-lavender);
+  color: var(--ob-text-muted);
   font-size: var(--ob-fs-small);
   font-weight: var(--ob-fw-semibold);
   line-height: var(--ob-lh-snug);
   text-overflow: ellipsis;
   white-space: nowrap;
 
-  &[data-place="1"] {
+  &[data-color="0"] {
+    color: var(--ob-lavender);
+  }
+
+  &[data-color="1"] {
     color: var(--ob-teal);
   }
 
-  &[data-place="2"] {
+  &[data-color="2"] {
     color: var(--ob-blue);
+  }
+
+  &[data-color="3"] {
+    color: var(--ob-amber);
+  }
+
+  &[data-color="4"] {
+    color: var(--ob-green);
+  }
+
+  &[data-color="5"] {
+    color: var(--ob-pink);
   }
 }
 

@@ -82,15 +82,24 @@
   white-space: nowrap;
 }
 
-// Empty while idle: a block with no content takes no height, so the name is centered alone.
-.status {
+// What is going on in the chat and, while nothing is, who is in a group: one line, whose place both take.
+.status,
+.people {
   margin: 3px 0 0;
   overflow: hidden;
-  color: var(--ob-lavender);
   font-size: var(--ob-fs-ui);
   line-height: var(--ob-lh-snug);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.people {
+  color: var(--ob-text-muted);
+}
+
+// Empty while idle: a block with no content takes no height, so the name is centered alone, or the line of a group is.
+.status {
+  color: var(--ob-lavender);
 
   &:empty {
     margin: 0;
@@ -164,7 +173,8 @@
     font-size: var(--ob-fs-phone-title);
   }
 
-  .status {
+  .status,
+  .people {
     margin-top: 1px;
     font-size: var(--ob-fs-phone-caption);
   }

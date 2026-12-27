@@ -831,6 +831,28 @@ describe('ConversationStore', () => {
       expect(store.group()).toEqual([]);
       expect([store.queued(), store.busyMember()]).toEqual([true, null]);
     });
+
+    it('knows who wrote a message after it left, and shows nobody for an unknown one (T-GRP-21)', async () => {
+      const [alba, dario] = group.members;
+      const chiara = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null, place: 2 };
+      await openWith([], null, {
+        ...group,
+        members: [{ ...alba, place: 0 }, chiara],
+        past_members: [{ ...dario, place: 1 }],
+      } as Conversation);
+      expect(store.characters().map(({ name }) => name)).toEqual(['Alba', 'Chiara']);
+      expect(store.everyone().map(({ name, place }) => `${name} ${place}`)).toEqual(['Alba 0', 'Chiara 2', 'Dario 1']);
+      expect(store.characterOf(from('ch2', 'r1', 1))).toMatchObject({ name: 'Dario', fullName: 'Dario Conti' });
+      expect(store.character('ch9')).toMatchObject({ id: 'ch9', name: '?', place: null });
+      expect(store.character(null).name).toBe('Alba');
+    });
+
+    it('gives the one character of a chat for every id (T-GRP-21)', async () => {
+      expect(store.character('ch1').name).toBe('');
+      await openWith([]);
+      expect([store.character('ch9').id, store.character(undefined).id]).toEqual(['ch1', 'ch1']);
+      expect(store.everyone()).toEqual(store.characters());
+    });
   });
 
   describe('image requests (T-IMG-07)', () => {

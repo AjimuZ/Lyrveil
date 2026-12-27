@@ -92,7 +92,7 @@
               <span class="body">
                 <span class="line">
                   <span class="name">{{ conversation.title }}</span>
-                  @if (whoIsIn(conversation); as names) {
+                  @if (namesBesideTitle(conversation); as names) {
                     <span class="meta">{{ names }}</span>
                   }
                   @if (conversation.pinned) {

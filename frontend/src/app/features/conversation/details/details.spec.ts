@@ -473,6 +473,25 @@ describe('details in the conversation screen', () => {
     expect(menu).toEqual(['Profilo di Alba', 'Memoria di Alba', 'Profilo di Dario', 'Memoria di Dario']);
   });
 
+  it('is where the menu of a larger group leads, with the focus on one of its characters (T-GRP-21)', async () => {
+    const chiara = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null };
+    opened = { ...group, title: 'Alba, Dario, Chiara', members: [...(group.members ?? []), chiara] };
+    await open(1440, '/chats/c1');
+    detailsButton()?.click();
+    await flushAll();
+    expect(root().querySelector('aside#context-panel')).toBeNull();
+
+    expect(root().querySelectorAll('#conversation-menu a')).toHaveLength(0);
+    Array.from(root().querySelectorAll<HTMLButtonElement>('#conversation-menu button'))
+      .find((item) => item.textContent?.trim() === 'Personaggi del gruppo')
+      ?.click();
+    await flushAll();
+    const people = root().querySelector('aside#context-panel [aria-label="Di chi sono i dettagli"]');
+    const names = Array.from(people?.querySelectorAll('button') ?? []);
+    expect(names.map((button) => button.textContent?.trim())).toEqual(['Alba', 'Dario', 'Chiara']);
+    expect(document.activeElement).toBe(names[0]);
+  });
+
   it('opens an image of the Profilo tab full screen, with a link to it in the gallery (T-IMG-20)', async () => {
     images = [{ id: 'i1', url: '/media/images/i1/original', thumbnail_url: '/t', user_request: 'al mare', created_at: new Date().toISOString() }];
     await open(1440, '/chats/c1');

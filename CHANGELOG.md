@@ -17,6 +17,10 @@ still not run.
 
 ### Added
 
+- The app shows groups of up to six characters (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)). Each has a
+  colour of its own, the picture of the chat says how many are not in it, and the line under the title says who is there
+  while nobody writes. Who leaves a group keeps the name on its messages. In the menu of a larger group **Personaggi del
+  gruppo** leads to the profile and the memory of each. Written, not yet run.
 - Sound effects (P34, [ADR 0121](docs/decisions/0121-sound-effects.md)). In the open chat a short sound says that your
   message left, that a reply or a photo is there, or that something went wrong. A message in another chat has its own
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a

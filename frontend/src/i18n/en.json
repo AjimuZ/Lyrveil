@@ -1666,6 +1666,8 @@
   "conv.menu.memory": "Memory",
   "conv.menu.profileOf": "Profile of {name}",
   "conv.menu.memoryOf": "Memory of {name}",
+  "conv.menu.people": "Characters in the group",
+  "conv.group.count": "{count} characters",
   "conv.menu.proactiveOff": "Don't write to me first",
   "conv.menu.proactiveOffDone": "No more spontaneous messages will arrive in this chat.",
   "conv.menu.download": "Download chat",

@@ -88,6 +88,9 @@
           {{ text }}
         }
       </p>
+      @if (people(); as line) {
+        <p class="people">{{ line }}</p>
+      }
     </div>
     @if (conversation !== null) {
       <a class="open" [routerLink]="['/chats', conversation.id, 'details']" [attr.aria-label]="'conv.details.of' | t: { name: name() }"></a>
@@ -140,22 +143,28 @@
       (toggle)="toggled($event)"
       (keydown)="menuKey($event)"
     >
-      @let group = store.group().length > 0;
-      @for (character of store.characters(); track character.id) {
-        <a class="ob-menu__item" role="menuitem" tabindex="-1" [routerLink]="['/characters', character.id]" (click)="closeMenu()">
-          <ob-icon name="user-round" [size]="18" />
-          {{ (group ? 'conv.menu.profileOf' : 'conv.context.profile') | t: { name: character.name } }}
-        </a>
-        <a
-          class="ob-menu__item"
-          role="menuitem"
-          tabindex="-1"
-          [routerLink]="['/characters', character.id, 'memory']"
-          (click)="closeMenu()"
-        >
-          <ob-icon name="brain" [size]="18" />
-          {{ (group ? 'conv.menu.memoryOf' : 'conv.menu.memory') | t: { name: character.name } }}
-        </a>
+      @if (many()) {
+        <button type="button" class="ob-menu__item" role="menuitem" tabindex="-1" (click)="showPeople()">
+          <ob-icon name="users-round" [size]="18" />{{ 'conv.menu.people' | t }}
+        </button>
+      } @else {
+        @let group = store.group().length > 0;
+        @for (character of store.characters(); track character.id) {
+          <a class="ob-menu__item" role="menuitem" tabindex="-1" [routerLink]="['/characters', character.id]" (click)="closeMenu()">
+            <ob-icon name="user-round" [size]="18" />
+            {{ (group ? 'conv.menu.profileOf' : 'conv.context.profile') | t: { name: character.name } }}
+          </a>
+          <a
+            class="ob-menu__item"
+            role="menuitem"
+            tabindex="-1"
+            [routerLink]="['/characters', character.id, 'memory']"
+            (click)="closeMenu()"
+          >
+            <ob-icon name="brain" [size]="18" />
+            {{ (group ? 'conv.menu.memoryOf' : 'conv.menu.memory') | t: { name: character.name } }}
+          </a>
+        }
       }
       <div class="ob-menu__sep" role="separator"></div>
       <button type="button" class="ob-menu__item" role="menuitem" tabindex="-1" (click)="pin()">

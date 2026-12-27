@@ -115,6 +115,13 @@ const REMEMBERED_MS = 6000;
 /** The statuses of a character message that count as "the character has started answering". */
 const STARTED: ReadonlySet<string> = new Set(['streaming', 'complete', 'interrupted']);
 
+/**
+ * How many colours the names of a group have (`.author`), one for each character that it can hold. The place of a
+ * character gives its colour, so nobody changes colour when another one leaves. A colour comes back only for the
+ * seventh character of the same chat, and the name is always written.
+ */
+const NAME_COLORS = 6;
+
 /** What the template draws for one message: its text, state and which actions apply. */
 export interface MessageRow {
   readonly kind: 'message';
@@ -126,8 +133,8 @@ export interface MessageRow {
   readonly mine: boolean;
   /** Who wrote it, in words. */
   readonly name: string;
-  /** In a group, the character that wrote it: its picture, and its place in the chat, which gives its name a colour. */
-  readonly member: { readonly avatarUrl: string | null; readonly place: number } | null;
+  /** In a group, the character that wrote it: its picture, and the colour of its name, null for one not known yet. */
+  readonly member: { readonly avatarUrl: string | null; readonly color: number | null } | null;
   /** The reply is produced but nothing has arrived: show the typing indicator or the queue note. */
   readonly waiting: boolean;
   /** The reply is queued behind image work: the queue note says it answers once the image is done. */
@@ -271,6 +278,7 @@ export class ConversationScreen {
   protected readonly speech = inject(VoiceRequest);
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
+  private readonly detailsShown = viewChild(ConversationDetails);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly composer = viewChild(ConversationComposer);
@@ -350,7 +358,7 @@ export class ConversationScreen {
     const imageProgress = this.store.imageProgress();
     const waitingForImage = this.store.waitingForImage();
     const stopping = this.store.stopping();
-    const places = this.store.group().map((member) => member.character_id);
+    const group = this.store.group().length > 0;
     const transcriptionMissing = this.transcriptionMissing();
     const locale = this.translator.locale();
     const now = new Date();
@@ -374,7 +382,7 @@ export class ConversationScreen {
       previous = message;
       const mine = message.author === 'user';
       const author = this.store.characterOf(message);
-      const place = message.author === 'character' ? places.indexOf(author.id) : -1;
+      const color = author.place === null ? null : author.place % NAME_COLORS;
       const active = isActive(message);
       const text = active ? (streams[message.id] ?? message.content) : message.content;
       const drawing = isDrawing(message);
@@ -391,7 +399,7 @@ export class ConversationScreen {
         clock,
         mine,
         name: mine ? this.translator.t('conv.you') : author.name,
-        member: place < 0 ? null : { avatarUrl: author.avatarUrl, place },
+        member: group && message.author === 'character' ? { avatarUrl: author.avatarUrl, color } : null,
         waiting,
         afterImage: waitingForImage.has(message.id),
         // A recording without a text has none to correct: it is typed, which is another request (`saveEdit`).
@@ -769,6 +777,17 @@ export class ConversationScreen {
         afterNextRender(() => this.scrollToBottom(), { injector: this.injector });
       }
     });
+  }
+
+  /**
+   * **Personaggi del gruppo** in the header's menu: the details, where every character of the group has a button. A
+   * drawer and the page of a phone take the focus as they open; a docked column, maybe there already, gets it here.
+   */
+  protected showPeople(): void {
+    this.details.open('profile');
+    if (this.details.mode() === 'docked') {
+      afterNextRender(() => this.detailsShown()?.focusPeople(), { injector: this.injector });
+    }
   }
 
   /**
