@@ -67,6 +67,12 @@ def _source_json(source: dict[str, Any]) -> str:
     return json.dumps(source, ensure_ascii=True)
 
 
+def _guard_entry(entry: LoreEntry) -> None:
+    """Raises ContentPolicyBlockedError when the content guard refuses the title or the content of a stored entry."""
+    guard_text(entry.title, "titolo")
+    guard_text(entry.content, "contenuto")
+
+
 def _insert_entries(connection: Any, book_id: str, imported: ImportedBook, now: str) -> None:
     for entry in imported.entries:
         repository.insert_entry(connection, new_id(), book_id, entry.columns, now, _source_json(entry.source))
@@ -157,8 +163,15 @@ class LoreService:
         The entries are copied as they are stored, so a key that today's rules refuse does not stop the copy. The name,
         the titles and the contents pass the content guard again: ContentPolicyBlockedError when it now refuses one.
         Raises NotFoundError for an unknown book and ConflictError for an own book, which follows its character; an
-        archived world can be copied. Nothing is stored when it raises."""
+        archived world can be copied. Nothing is stored when it raises.
+
+        The guard reads the texts before the write transaction opens: on a full world it takes seconds, and every other
+        write of the app would wait for them. Inside, it reads only the texts that changed in the meantime."""
         now = to_utc_text(self._clock())
+        accepted: set[tuple[str, str]] = set()
+        for entry in read(self._engine, lambda connection: repository.list_entries(connection, book_id)):
+            _guard_entry(entry)
+            accepted.add((entry.title, entry.content))
 
         def work(connection: Any) -> LoreBook:
             source = self._book(connection, book_id)
@@ -176,8 +189,8 @@ class LoreService:
             repository.insert_book(connection, copy_id, BookKind.WORLD, None, fields, now, _source_json(source.source))
             # Entries of one `insertion_order` are read by id, and new ids only grow, so the copies keep the order.
             for entry in repository.list_entries(connection, book_id):
-                guard_text(entry.title, "titolo")
-                guard_text(entry.content, "contenuto")
+                if (entry.title, entry.content) not in accepted:
+                    _guard_entry(entry)
                 repository.copy_entry(connection, entry.id, new_id(), copy_id, now)
             return self._book(connection, copy_id)
 

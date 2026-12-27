@@ -272,6 +272,27 @@ def test_a_copy_of_a_full_world_with_a_long_name_keeps_the_limits(service: LoreS
     assert [entry.content for entry in service.list_entries(copy.id)] == contents
 
 
+def test_the_texts_of_a_copied_world_are_judged_before_its_write_begins_and_a_change_meanwhile_is_judged_too(
+    service: LoreService, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-LOR-13: the guard is slow on a full world, and while a write transaction is open no other write goes on."""
+    world = service.create_world({"name": "Aldara"})
+    service.create_entry(world.id, {"title": "Il faro", "content": "Un faro bianco.", "constant": True})
+    judged: list[tuple[str, str]] = []
+
+    def judge(value: str, label: str) -> None:
+        judged.append((label, value))
+        if label == "contenuto" and value == "Un faro bianco.":
+            # Fails with "database is locked" if the copy already holds the write lock.
+            change = text("UPDATE lore_entries SET content = 'Un faro rosso.' WHERE book_id = :id")
+            write(engine, lambda connection: connection.execute(change, {"id": world.id}))
+
+    monkeypatch.setattr("lyrveil.services.lore.guard_text", judge)
+    copy = service.duplicate_world(world.id)
+    assert [entry.content for entry in service.list_entries(copy.id)] == ["Un faro rosso."]
+    assert [value for label, value in judged if label == "contenuto"] == ["Un faro bianco.", "Un faro rosso."]
+
+
 def test_a_world_that_the_content_guard_now_refuses_and_an_own_book_are_not_copied(
     service: LoreService, engine: Engine
 ) -> None:
