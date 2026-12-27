@@ -1775,6 +1775,32 @@ describe('ConversationScreen', () => {
       expect(why).toContain('Per questa risposta Dario non aveva davanti nessun ricordo.');
     });
 
+    it('does not promise a message of the user to who came to the group after it (T-GRP-21)', async () => {
+      const group: Conversation = {
+        ...named,
+        title: 'Alba, Dario',
+        members: [
+          { character_id: 'ch1', first_name: 'Alba', name: 'Alba Neri', avatar_url: null },
+          { character_id: 'ch2', first_name: 'Dario', name: 'Dario Conti', avatar_url: null, joined_seq: 1 },
+        ],
+      };
+      const said = () => root().querySelector('[data-testid="remembered"]')?.textContent;
+      await open([message('u1', 1, now, { author: 'user' }), message('u2', 2, now, { author: 'user' })], group);
+
+      await remember('u1');
+      expect(words()).toContain('Per chi era già nel gruppo è un fatto sicuro');
+      expect(words()).toContain('Chi hai aggiunto dopo non lo ricorderà.');
+      button('Ricorda').click();
+      await answer('u1', { content: 'Marta: «Testo u1»', kind: 'user_fact' }, { created: true, memory: { status: 'active' } });
+      expect(said()).toBe('Lo ricorderà chi era già nel gruppo.');
+
+      await remember('u2');
+      expect(words()).toContain('Per tutti nel gruppo è un fatto sicuro');
+      button('Ricorda').click();
+      await answer('u2', { content: 'Marta: «Testo u2»', kind: 'user_fact' }, { created: true, memory: { status: 'active' } });
+      expect(said()).toBe('Nel gruppo lo ricorderanno tutti.');
+    });
+
     it('is offered on every finished text', async () => {
       await open([
         message('m1', 1, now, { author: 'user' }),

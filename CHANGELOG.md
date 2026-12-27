@@ -17,6 +17,8 @@ still not run.
 
 ### Added
 
+- **Ricorda questo** on a message of yours says who will remember it when you have added a character after writing it
+  (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)): those who were already in the group. Written, not yet run.
 - A measurement for groups of three (P33.7, [ADR 0120](docs/decisions/0120-larger-groups.md)):
   `scripts\lyrveil.cmd test quality GroupChat three` says whether one text model keeps three characters apart in the
   same chat, with the targets of two. Its result decides whether larger groups stay. Written, not yet run.

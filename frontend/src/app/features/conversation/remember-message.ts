@@ -52,8 +52,9 @@ export function excerpt(text: string, room: number): string {
  * remembered twice: **Tieni questo** remembers one with its own words, and one in doubt, or of a kind this message
  * cannot give, has a link to its place in the Memory Studio. The dialog works without that list when it cannot be read.
  *
- * In a group a message of a character is remembered by that one alone, and a message of the user by everybody: the list
- * is then that of the first character, like the memory in the answer.
+ * In a group a message of a character is remembered by that one alone, and a message of the user by everybody that was in
+ * the chat when it was written: the list is then that of the first character, like the memory in the answer, and the
+ * texts do not promise it of who came later (ADR 0120).
  *
  * `remembered` gives the sentence that tells what happened, also when the dialog was closed before the answer arrived.
  */
@@ -82,8 +83,10 @@ export class RememberMessage {
    * open then.
    */
   protected readonly who = signal(this.store.character(null));
-  /** Every character of a group will remember it. */
+  /** It is a message of the user in a group: every character that was there will remember it. */
   protected readonly all = signal(false);
+  /** With `all`, a character of the group came after the message and will not remember it. */
+  protected readonly late = signal(false);
   protected readonly content = signal('');
   protected readonly kind = signal<MemoryKind>('user_fact');
   protected readonly kinds = signal<readonly MemoryKind[]>(USER_KINDS);
@@ -112,6 +115,7 @@ export class RememberMessage {
     this.messageId = message.id;
     this.who.set(who);
     this.all.set(mine && this.store.group().length > 0);
+    this.late.set(this.all() && this.store.group().some((member) => (member.joined_seq ?? 0) >= message.seq));
     this.content.set(this.translator.t('conv.remember.quote', { name: author, text }));
     this.kinds.set(mine ? USER_KINDS : CHARACTER_KINDS);
     this.kind.set(mine ? 'user_fact' : 'character_fact');
@@ -121,6 +125,13 @@ export class RememberMessage {
     this.given.set([]);
     this.isOpen.set(true);
     void this.readGiven(++this.ticket, who.id);
+  }
+
+  protected note(): TextKey {
+    if (!this.all()) {
+      return 'conv.remember.note';
+    }
+    return this.late() ? 'conv.remember.noteThere' : 'conv.remember.noteAll';
   }
 
   protected kindLabel(kind: MemoryKind): TextKey {
@@ -151,6 +162,7 @@ export class RememberMessage {
     const ticket = this.ticket;
     const { name } = this.who();
     const all = this.all();
+    const late = this.late();
     this.busy.set(true);
     this.error.set(null);
     try {
@@ -159,7 +171,7 @@ export class RememberMessage {
       if (ticket === this.ticket) {
         this.isOpen.set(false);
       }
-      this.remembered.emit(this.translator.t(outcome(answer, all), { name }));
+      this.remembered.emit(this.translator.t(outcome(answer, all, late), { name }));
     } catch (failure) {
       if (ticket === this.ticket) {
         this.error.set(toApiError(failure));
@@ -184,10 +196,16 @@ export class RememberMessage {
   }
 }
 
-/** `all`: everybody in a group was asked, not one character. A memory in doubt is the first one's in both cases. */
-function outcome(answer: Remembered, all: boolean): TextKey {
+/**
+ * `all`: everybody in a group was asked, not one character, but for who came after the message when `late`. A memory in
+ * doubt is the first one's in both cases.
+ */
+function outcome(answer: Remembered, all: boolean, late: boolean): TextKey {
   if (answer.created) {
-    return all ? 'conv.remember.done.newAll' : 'conv.remember.done.new';
+    if (!all) {
+      return 'conv.remember.done.new';
+    }
+    return late ? 'conv.remember.done.newThere' : 'conv.remember.done.newAll';
   }
   if (answer.memory.status === 'uncertain') {
     return 'conv.remember.done.doubt';

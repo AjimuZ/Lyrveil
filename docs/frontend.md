@@ -790,11 +790,12 @@ provides its own `ConversationStore` and opens the chat named by the route.
   **Tieni questo**, or **Apri nella memoria** when it is in doubt or of a kind the message cannot give; the sheet works
   without them when they cannot be read. The newest reply now has up to eight buttons and the directions in the
   selection bar. In a group (P23.11) a message of a character is remembered by that one alone, and the sheet and the
-  banner name it; a message of the user is remembered by everybody, and they say so, while the memories under the fields
-  are those of the first character. On a phone the buttons stay on one line: the directions are narrower, on the
-  narrowest phones all shrink a little in width and none in height, and under 375 px the number beside them is not
-  drawn. Tests: `conversation-screen.spec.ts` and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and
-  `phone.spec.mjs` in `tests/e2e/specs` (end to end).
+  banner name it; a message of the user is remembered by everybody that was there when it was written, and they say so,
+  also that who was added later will not remember it (P33.6), while the memories under the fields are those of the first
+  character. On a phone the buttons stay on one line: the directions are narrower, on the narrowest phones all shrink a
+  little in width and none in height, and under 375 px the number beside them is not drawn. Tests:
+  `conversation-screen.spec.ts` and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and `phone.spec.mjs` in
+  `tests/e2e/specs` (end to end).
 - **Voice messages (P24.8, T-VOC-12, [ADR 0094](decisions/0094-voice-notes-in-the-chat.md))** (`voice-note.ts`,
   `voice-message.ts`). A message with a sound shows its player above its text:
   - **The player** (`lyr-voice-note`): **Riproduci** or **Pausa**, the waveform, the speed and the time. Nothing plays by

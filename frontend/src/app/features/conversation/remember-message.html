@@ -1,7 +1,7 @@
 <ob-dialog [label]="'conv.remember.title' | t" [(open)]="isOpen">
   @if (isOpen()) {
     <h2 class="title">{{ 'conv.remember.title' | t }}</h2>
-    <p class="text">{{ (all() ? 'conv.remember.noteAll' : 'conv.remember.note') | t: { name: who().name } }}</p>
+    <p class="text">{{ note() | t: { name: who().name } }}</p>
     <form novalidate (submit)="submit($event)">
       <div class="field">
         <label for="remember-text">{{ 'memory.edit.text' | t }}</label>
