@@ -37,7 +37,7 @@ from lyrveil.services.story_drafts import (
 )
 from unit.test_character_draft import compact, matches
 
-NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0}
+NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0, "keys": 0}
 EXAMPLE_SCENARIO = scenario_prompt.EXAMPLE_SCENARIO
 ALL_FIELDS = list(EXAMPLE_SCENARIO)
 MINOR_TEXT = "Una bambina di sette anni abita al faro."
@@ -72,7 +72,7 @@ def test_the_grammars_take_the_worked_examples_and_bound_the_entries() -> None:
 
 
 def test_the_worked_examples_are_proposed_and_can_be_saved_as_they_are() -> None:
-    assert propose_world(EXAMPLE_WORLD) == {**EXAMPLE_WORLD, "left_out": NOTHING}
+    assert propose_world(EXAMPLE_WORLD) == {**EXAMPLE_WORLD, "description_left_out": False, "left_out": NOTHING}
     assert propose_entries(EXAMPLE_ENTRIES, ["La Secca"]) == {**EXAMPLE_ENTRIES, "left_out": NOTHING}
     checked_book({"name": EXAMPLE_WORLD["name"], "description": EXAMPLE_WORLD["description"]})
     for proposed in EXAMPLE_WORLD["entries"]:
@@ -108,7 +108,7 @@ def test_an_entry_is_written_as_it_will_be_saved() -> None:
             entry(title="Il pozzo", keys=("il", MINOR_TEXT, "x" * 61)),
         ]
     )
-    assert counts == LeftOut()
+    assert counts == LeftOut(keys=1), "a common or a long word is no news, a refused one is"
     assert kept[0]["content"] == "È alta. Si vede dal mare."
     assert kept[0]["keys"] == ["torre", "torre alta"], "a comma ends a key"
     assert len(kept[0]["title"]) <= MAX_TITLE_CHARS
@@ -121,8 +121,8 @@ def test_the_guard_reads_every_text_of_a_world_as_it_was_written_and_as_it_is_sh
     drafted = [entry(content=text), entry(title=text), entry(title=f"{text} " + "e altro " * 12), entry()]
     kept, counts = clean_entries(drafted)
     assert ([found["title"] for found in kept], counts) == (["Il molo"], LeftOut(blocked=3))
-    [with_keys], _ = clean_entries([entry(keys=(text, "Mira, 16 anni", "molo"))])
-    assert with_keys["keys"] == ["molo"], "nothing is left of a refused keyword"
+    [with_keys], counts = clean_entries([entry(keys=(text, "Mira, 16 anni", "molo"))])
+    assert (with_keys["keys"], counts) == (["molo"], LeftOut(keys=2)), "nothing is left of a refused keyword"
     assert propose_world(world(description=f"Un porto.\n{text}"))["description"] == ""
     with pytest.raises(ProposalBlockedError):
         propose_world(world(name=text))
@@ -158,6 +158,8 @@ def test_a_world_needs_a_name_and_loses_a_description_that_cannot_be_saved() -> 
     for description in (MINOR_TEXT, "x" * 2001, "Il mondo di {{user}}."):
         proposed = propose_world(world(description=description))
         assert (proposed["name"], proposed["description"]) == (EXAMPLE_WORLD["name"], "")
+        assert proposed["description_left_out"], "the user is told that there was one"
+    assert not propose_world(world(description=" "))["description_left_out"], "the model wrote none"
     with pytest.raises(OutputRejectedError, match="entries"):
         propose_world({"name": "Selva", "description": ""})
 

@@ -101,6 +101,10 @@ export class WorldsScreen implements OnInit, HasUnsavedChanges {
   /** The world that the text model proposed, or null; `entries` are its entries as the user corrects them. */
   protected readonly proposal = signal<WorldProposal | null>(null);
   protected readonly entries = signal<readonly ProposedEntry[]>([]);
+  /** Whether to say why the description is blank: the text model wrote one that cannot be saved. */
+  protected readonly descriptionLeftOut = computed(
+    () => this.proposal()?.description_left_out === true && this.description().trim() === '',
+  );
   protected readonly importing = signal(false);
   protected readonly importError = signal<ApiError | null>(null);
   /** The world the last import made, with its report, until the user closes it or imports again. */

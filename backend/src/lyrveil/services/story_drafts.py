@@ -129,11 +129,13 @@ class ProposalBlockedError(OutputRejectedError):
 @dataclass(frozen=True)
 class LeftOut:
     """How many entries of an answer are not in the proposal, by reason: refused by the content guard, with the title of
-    another one, or without a text or a keyword that can be saved."""
+    another one, or without a text or a keyword that can be saved. `keys` counts the keywords that the guard refused in
+    the entries that are there."""
 
     blocked: int = 0
     repeated: int = 0
     unusable: int = 0
+    keys: int = 0
 
 
 @dataclass(frozen=True)
@@ -161,21 +163,26 @@ def _refused(text: str, *shown: str) -> bool:
     return any(find_joined_violation(reading) is not None for reading in (text, *shown))
 
 
-def _usable_keys(candidates: Iterable[str]) -> list[str]:
-    """Returns the keys that an entry of a world can be saved with. One that the content guard or `checked_keys`
-    refuses is left out. A comma ends a key, as it does where the user corrects them; the guard reads the whole first,
-    so that no part of a refused text is left."""
+def _usable_keys(candidates: Sequence[str]) -> tuple[list[str], int]:
+    """Returns the keys that an entry of a world can be saved with, and how many of `candidates` the content guard
+    refused. One that `checked_keys` refuses is left out too. A comma ends a key, as it does where the user corrects
+    them; the guard reads the whole, so that no part of a refused text is left."""
+    accepted: list[str] = []
+    refused = 0
+    for text in candidates:
+        parts = [" ".join(part.split()) for part in text.split(",")]
+        if _refused(text, *parts):
+            refused += 1
+        else:
+            accepted.extend(part for part in parts if part)
     usable: list[str] = []
-    accepted = [text for text in candidates if not _refused(text)]
-    for key in dict.fromkeys(" ".join(part.split()) for text in accepted for part in text.split(",")):
-        if not key or find_violation(key) is not None:
-            continue
+    for key in dict.fromkeys(accepted):
         try:
             checked_keys([key], "parole chiave", WORLD_KEY_LANGUAGE)
         except ValidationFailedError:
             continue
         usable.append(key)
-    return usable[:MAX_DRAFT_KEYS]
+    return usable[:MAX_DRAFT_KEYS], refused
 
 
 def clean_entries(
@@ -190,7 +197,7 @@ def clean_entries(
     """
     seen = {normalize(title) for title in known_titles}
     kept: list[dict[str, Any]] = []
-    blocked = repeated = unusable = 0
+    blocked = repeated = unusable = refused_keys = 0
     for entry in drafted:
         title, content = _one_line(entry.title, MAX_TITLE_CHARS), " ".join(entry.content.split())
         name = normalize(title)
@@ -199,13 +206,15 @@ def clean_entries(
         elif name and name in seen:
             repeated += 1
         else:
-            keys = _usable_keys(entry.keys) or _usable_keys([title])
+            keys, refused = _usable_keys(entry.keys)
+            keys = keys or _usable_keys([title])[0]
             if not keys or not content or len(content) > MAX_CONTENT_CHARS or "{{" in title + content:
                 unusable += 1
                 continue
             seen.add(name)
+            refused_keys += refused
             kept.append({"title": title, "content": content, "keys": keys})
-    return kept, LeftOut(blocked, repeated, unusable)
+    return kept, LeftOut(blocked, repeated, unusable, refused_keys)
 
 
 def _parsed[Model: BaseModel](model: type[Model], raw: dict[str, Any]) -> Model:
@@ -228,7 +237,7 @@ def _entries_of(drafted: Sequence[DraftEntry], known_titles: Iterable[str], leas
 
 def propose_world(raw: dict[str, Any]) -> dict[str, Any]:
     """Returns the world that `raw`, a parsed answer, proposes: `name`, `description`, `entries` and `left_out`. A
-    description that could not be saved is blank.
+    description that could not be saved is blank, and `description_left_out` says so.
 
     Raises OutputRejectedError, with an Italian reason that quotes no text, for an answer without a name or with fewer
     than MIN_WORLD_ENTRIES usable entries, and ProposalBlockedError when the content guard is the cause."""
@@ -238,10 +247,9 @@ def propose_world(raw: dict[str, Any]) -> dict[str, Any]:
         raise OutputRejectedError(_NO_NAME)
     if _refused(draft.name, name):
         raise ProposalBlockedError(_BLOCKED_NAME)
-    if len(description) > MAX_DESCRIPTION_CHARS or "{{" in description or _refused(draft.description):
-        description = ""
+    left_out = len(description) > MAX_DESCRIPTION_CHARS or "{{" in description or _refused(draft.description)
     entries = _entries_of(draft.entries, (), MIN_WORLD_ENTRIES, _FEW_IN_WORLD)
-    return {"name": name, "description": description, **entries}
+    return {"name": name, "description": "" if left_out else description, "description_left_out": left_out, **entries}
 
 
 def propose_entries(raw: dict[str, Any], known_titles: Iterable[str]) -> dict[str, Any]:
@@ -418,7 +426,7 @@ class StoryDraftService:
     async def __call__(self, job: Job, context: RunContext) -> JobOutcome:
         """Generates the proposal of `job` and returns JobDone with `task`, `attempts` and the proposal: `fields`, the
         texts that were missing, for a scenario; `entries` and `left_out` (the counts of LeftOut) for a world, with
-        `name` and `description` for a new one.
+        `name`, `description` and `description_left_out` for a new one.
 
         The world and the character are read now, not when the job was queued, and every text passes the content guard
         again, since a queued job may predate a list entry. Raises JobFailedError, never retried: CONTENT_POLICY_BLOCKED

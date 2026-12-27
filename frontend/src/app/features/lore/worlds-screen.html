@@ -110,6 +110,7 @@
           }
         </div>
         <div class="ob-field">
+          @let descriptionWrong = !descriptionValid() || serverField() === 'description';
           <label class="ob-field__label" for="world-description">{{ 'worlds.description' | t }}</label>
           <textarea
             id="world-description"
@@ -117,14 +118,18 @@
             rows="3"
             [attr.maxlength]="limits.description"
             [value]="description()"
-            [attr.aria-invalid]="!descriptionValid() || serverField() === 'description'"
-            [attr.aria-describedby]="!descriptionValid() || serverField() === 'description' ? 'world-description-error' : null"
+            [attr.aria-invalid]="descriptionWrong"
+            [attr.aria-describedby]="
+              descriptionWrong ? 'world-description-error' : descriptionLeftOut() ? 'world-description-left-out' : null
+            "
             (input)="description.set(valueOf($event))"
           ></textarea>
           @if (!descriptionValid()) {
             <p class="ob-field__error" id="world-description-error">{{ 'worlds.error.description' | t }}</p>
           } @else if (serverField() === 'description') {
             <p class="ob-field__error" id="world-description-error">{{ store.actionError()?.detail }}</p>
+          } @else if (descriptionLeftOut()) {
+            <p class="ob-field__hint" id="world-description-left-out">{{ 'story.world.descriptionLeftOut' | t }}</p>
           }
         </div>
         @if (proposal(); as proposed) {

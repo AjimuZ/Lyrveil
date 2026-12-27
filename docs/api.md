@@ -1391,11 +1391,13 @@ have not run yet.
   - A blank or over-long description is `422 VALIDATION_ERROR`; one that describes a minor, or a world whose name or
     description does, is `422 CONTENT_POLICY_BLOCKED`. An unknown world is `404`. An own book, a world with 500 entries
     and a full queue are `409 CONFLICT`. No job is queued then.
-  - The `result` of the job is `{"task", "name", "description", "entries", "left_out", "attempts"}`, with `task` as
-    `world`, or as `entries`, without `name` and `description`, for a world that exists. Each of the entries, 8 at most,
-    has `title`, `content` and `keys`, ready for the two routes below.
+  - The `result` of the job is `{"task", "name", "description", "description_left_out", "entries", "left_out",
+    "attempts"}`, with `task` as `world`, or as `entries`, without the name and the description, for a world that
+    exists. Each of the entries, 8 at most, has `title`, `content` and `keys`, ready for the two routes below.
+    `description_left_out` is true when the model wrote a description that could not be saved; the field is blank then.
   - `left_out` counts the entries that are not there: `blocked` by the content policy, `repeated` when the title is that
-    of another one or of an entry of the world, and `unusable` without a text or a keyword that can be saved.
+    of another one or of an entry of the world, and `unusable` without a text or a keyword that can be saved. Its `keys`
+    counts the keywords that the content policy refused in the entries that are there.
   - A new world needs 3 entries that are left, more entries need 1. An answer with fewer is asked once more; then the
     job fails with `STRUCTURED_OUTPUT_INVALID`, or with `CONTENT_POLICY_BLOCKED` when the content policy is the cause.
     When the world is gone or full in the meantime, the job fails with `INTERNAL` and a detail that says so.

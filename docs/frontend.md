@@ -1680,7 +1680,8 @@ Written in P31.7 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)), 
 - **The proposal** fills **Nome** and **Descrizione**, unless the user wrote them, and its entries stand below them
   (`entry-proposals.ts`, `lyr-entry-proposals`): **Titolo**, **Contenuto**, **Parole chiave** and **Togli** for each,
   then **Aggiungi una voce** and **Scarta la proposta**, which brings the question back with its text. A line counts the
-  entries that the server left out. **Crea mondo** saves the world and the entries in one request.
+  entries that the server left out and another the keywords that are not allowed; one under **Descrizione** says that
+  the model wrote a description that cannot be saved. **Crea mondo** saves the world and the entries in one request.
 - **Aggiungi voci da una descrizione** (`more-entries.ts`, `lyr-more-entries`), closed at first, stands above the
   entries of a world, not of an own book. It asks and shows in the same way, and **Salva N voci** saves all of them or
   none.

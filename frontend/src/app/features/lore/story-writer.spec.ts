@@ -10,7 +10,7 @@ import { StoryWriter } from './story-writer';
 const PROPOSAL: StoryProposal = {
   task: 'entries',
   entries: [{ title: 'La locanda', content: 'La gestisce Oreste.', keys: ['locanda'] }],
-  left_out: { blocked: 0, repeated: 0, unusable: 0 },
+  left_out: { blocked: 0, repeated: 0, unusable: 0, keys: 0 },
 };
 
 function job(status: string, overrides: object = {}): object {

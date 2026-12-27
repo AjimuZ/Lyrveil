@@ -49,12 +49,13 @@ describe('EntryProposals', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(EntryProposals);
     root = fixture.nativeElement as HTMLElement;
-    show({ entries: ENTRIES, leftOut: { blocked: 1, repeated: 0, unusable: 1 }, attempted: false, error: null });
+    show({ entries: ENTRIES, leftOut: { blocked: 1, repeated: 0, unusable: 1, keys: 1 }, attempted: false, error: null });
   });
 
   it('shows every entry in fields of its own, says how many were left out and takes the corrections', () => {
     expect(title()).toBe('3 voci proposte, non ancora salvate. Controllale e correggile.');
     expect(root.textContent).toContain('2 voci sono state scartate');
+    expect(root.textContent).toContain('1 parola chiave è stata scartata');
     expect(cards()).toHaveLength(3);
     expect(root.querySelector<HTMLInputElement>('#proposal-0-keys')?.value).toBe('porto, moli');
     for (const control of root.querySelectorAll('input, textarea')) {
@@ -66,7 +67,7 @@ describe('EntryProposals', () => {
     expect(entries()[1]).toEqual({ id: 1, title: 'Il faro', content: 'La luce del faro è accesa.', keys: 'faro, lanterna' });
     expect(entries()[0]).toBe(ENTRIES[0]);
 
-    show({ leftOut: { blocked: 0, repeated: 0, unusable: 0 } });
+    show({ leftOut: { blocked: 0, repeated: 0, unusable: 0, keys: 0 } });
     expect(root.textContent).not.toContain('scartat');
   });
 

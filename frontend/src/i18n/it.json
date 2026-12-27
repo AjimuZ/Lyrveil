@@ -320,8 +320,9 @@
   "lore.test.reason.secondaryNotMatched": "Compare «{key}», ma nessuna parola secondaria.",
   "lore.test.reason.excluded": "Esclusa: compare la parola «{key}».",
   "story.world.label": "Fallo scrivere al modello",
-  "story.world.hint": "Racconta com'è il mondo in poche frasi: luoghi, gente, usanze, segreti. Il modello propone il nome e da 5 a 8 voci. Nulla viene salvato finché non premi «Crea mondo».",
+  "story.world.hint": "Racconta com'è il mondo in poche frasi: luoghi, gente, usanze, segreti. Il modello propone il nome e fino a 8 voci. Nulla viene salvato finché non premi «Crea mondo».",
   "story.world.ask": "Proponi il mondo",
+  "story.world.descriptionLeftOut": "Il modello ha scritto una descrizione che non si può salvare, quindi il campo è vuoto.",
   "story.entries.title": "Aggiungi voci da una descrizione",
   "story.entries.label": "Che cosa manca",
   "story.entries.hint": "Per esempio «la locanda del porto e chi la gestisce». Il modello conosce il nome, la descrizione e i titoli delle voci di questo mondo, e propone fino a 8 voci nuove.",
@@ -343,6 +344,10 @@
   "story.leftOut": {
     "one": "{count} voce è stata scartata perché ripetuta, incompleta o non consentita.",
     "other": "{count} voci sono state scartate perché ripetute, incomplete o non consentite."
+  },
+  "story.leftOutKeys": {
+    "one": "{count} parola chiave è stata scartata perché non consentita.",
+    "other": "{count} parole chiave sono state scartate perché non consentite."
   },
   "story.entry": "Voce {number}",
   "story.entry.remove": "Togli",

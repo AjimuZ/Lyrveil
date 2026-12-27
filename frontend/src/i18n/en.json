@@ -320,8 +320,9 @@
   "lore.test.reason.secondaryNotMatched": "“{key}” appears, but no secondary word does.",
   "lore.test.reason.excluded": "Excluded: the word “{key}” appears.",
   "story.world.label": "Have the model write it",
-  "story.world.hint": "Tell what the world is like in a few sentences: places, people, customs, secrets. The model suggests a name and 5 to 8 entries. Nothing is saved until you press “Create world”.",
+  "story.world.hint": "Tell what the world is like in a few sentences: places, people, customs, secrets. The model suggests a name and up to 8 entries. Nothing is saved until you press “Create world”.",
   "story.world.ask": "Suggest the world",
+  "story.world.descriptionLeftOut": "The model wrote a description that cannot be saved, so the field is empty.",
   "story.entries.title": "Add entries from a description",
   "story.entries.label": "What is missing",
   "story.entries.hint": "For example “the inn by the harbour and who runs it”. The model knows the name, the description and the entry titles of this world, and suggests up to 8 new entries.",
@@ -343,6 +344,10 @@
   "story.leftOut": {
     "one": "{count} entry was left out because it was repeated, incomplete or not allowed.",
     "other": "{count} entries were left out because they were repeated, incomplete or not allowed."
+  },
+  "story.leftOutKeys": {
+    "one": "{count} keyword was left out because it was not allowed.",
+    "other": "{count} keywords were left out because they were not allowed."
   },
   "story.entry": "Entry {number}",
   "story.entry.remove": "Remove",

@@ -53,7 +53,7 @@ const PROPOSAL: EntriesProposal = {
     { title: 'La locanda', content: 'La gestisce Oreste.', keys: ['locanda', 'oste'] },
     { title: 'Il mercato', content: 'Si tiene ogni sabato.', keys: ['mercato'] },
   ],
-  left_out: { blocked: 0, repeated: 0, unusable: 0 },
+  left_out: { blocked: 0, repeated: 0, unusable: 0, keys: 0 },
 };
 
 const unprocessable = { status: 422, statusText: 'Unprocessable Entity' };

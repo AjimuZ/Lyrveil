@@ -38,7 +38,8 @@ const PROPOSAL: WorldProposal = {
     { title: 'Il faro', content: 'La luce del faro è spenta.', keys: ['faro'] },
     { title: 'Le campane', content: 'Suonano quando la nebbia si alza.', keys: ['campane'] },
   ],
-  left_out: { blocked: 0, repeated: 1, unusable: 0 },
+  description_left_out: false,
+  left_out: { blocked: 0, repeated: 1, unusable: 0, keys: 0 },
 };
 
 const isList = (request: { url: string }): boolean => request.url === '/api/v1/lore/worlds';
@@ -99,8 +100,8 @@ describe('WorldsScreen', () => {
   }
 
   /** The writer of the open form gets its proposal. */
-  function receive(): void {
-    (fixture.debugElement.query(By.directive(StoryWriter)).componentInstance as StoryWriter).written.emit(PROPOSAL);
+  function receive(proposal = PROPOSAL): void {
+    (fixture.debugElement.query(By.directive(StoryWriter)).componentInstance as StoryWriter).written.emit(proposal);
     fixture.detectChanges();
   }
 
@@ -216,6 +217,17 @@ describe('WorldsScreen', () => {
     expect([valueOf('world-name'), valueOf('world-description')]).toEqual(['Il mio mondo', PROPOSAL.description]);
     // The user is writing there.
     expect(document.activeElement?.id).toBe('world-name');
+  });
+
+  it('says why the description is blank when the text model wrote one that cannot be saved', () => {
+    button('Nuovo mondo').click();
+    fixture.detectChanges();
+    receive({ ...PROPOSAL, description: '', description_left_out: true });
+    const field = root.querySelector('#world-description');
+    expect(root.querySelector(`#${field?.getAttribute('aria-describedby') ?? ''}`)?.textContent).toContain('non si può salvare');
+    type('world-description', 'Scritta da me.');
+    expect(field?.hasAttribute('aria-describedby')).toBe(false);
+    expect(root.querySelector('#world-description-left-out')).toBeNull();
   });
 
   it('marks the proposed entry that cannot be saved, before the request and after a refusal', async () => {

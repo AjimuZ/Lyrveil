@@ -38,7 +38,7 @@ NOW = "2026-12-27T10:00:00.000Z"
 DESCRIPTION = "Un arcipelago di pescatori dove il mare si ritira ogni sette anni."
 MINOR_TEXT = "Una bambina di sette anni abita al faro."
 AGE_ON_ITS_LINE = "Mira\n16 anni\nserve ai tavoli della locanda e balla per i marinai."
-NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0}
+NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0, "keys": 0}
 IN_PERSON = "Siediti qui accanto a me, ti verso un bicchiere."
 
 
@@ -133,7 +133,13 @@ async def test_a_world_is_proposed_from_a_description_and_nothing_is_saved(
     assert (request["grammar"], request["max_length"]) == (WORLD_GRAMMAR, MAX_LENGTH)
     assert "Scrivi tutti i testi in inglese." in request["prompt"]
     result = result_of(client, job_id)
-    assert result == {"task": "world", **EXAMPLE_WORLD, "left_out": NOTHING, "attempts": 1}
+    assert result == {
+        "task": "world",
+        **EXAMPLE_WORLD,
+        "description_left_out": False,
+        "left_out": NOTHING,
+        "attempts": 1,
+    }
     assert client.get(f"{API}/lore/worlds").json() == {"items": []}, "a proposal is never a saved world"
 
     body = {key: result[key] for key in ("name", "description", "entries")}

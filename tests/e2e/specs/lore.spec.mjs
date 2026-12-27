@@ -227,7 +227,7 @@ test('a world is copied with its entries and without its links, and the copy ope
 
 test('the text model proposes a world and more entries, and the user corrects and saves them (T-LOR-16)', async ({ page }) => {
   const world = uniqueName('Brumora');
-  const nothing = { blocked: 0, repeated: 0, unusable: 0 };
+  const nothing = { blocked: 0, repeated: 0, unusable: 0, keys: 0 };
   const inn = { title: 'La locanda', content: 'La locanda del porto la gestisce Oreste.', keys: ['locanda', 'oste'] };
   const market = { title: 'Il mercato', content: 'Il mercato si tiene ogni sabato.', keys: ['mercato'] };
   const asked = await playStories(page, '/lore/drafts', [
@@ -235,6 +235,7 @@ test('the text model proposes a world and more entries, and the user corrects an
       task: 'world',
       name: 'Brumora',
       description: 'Una città di mare avvolta dalla nebbia.',
+      description_left_out: false,
       entries: [
         { title: 'Il porto', content: 'Il porto dorme sotto la nebbia.', keys: ['porto', 'moli'] },
         { title: 'Il faro', content: 'La luce del faro è spenta da anni.', keys: ['faro'] },

@@ -70,10 +70,14 @@ export class EntryProposals {
     const count = this.entries().length;
     return count === 0 ? this.translator.t('story.none') : this.translator.plural('story.ready', count);
   });
+  /** What the server left out of the proposal, one line for the entries and one for the keywords. */
   protected readonly missing = computed(() => {
-    const { blocked, repeated, unusable } = this.leftOut();
-    const count = blocked + repeated + unusable;
-    return count === 0 ? '' : this.translator.plural('story.leftOut', count);
+    const { blocked, repeated, unusable, keys } = this.leftOut();
+    const entries = blocked + repeated + unusable;
+    return [
+      ...(entries > 0 ? [this.translator.plural('story.leftOut', entries)] : []),
+      ...(keys > 0 ? [this.translator.plural('story.leftOutKeys', keys)] : []),
+    ];
   });
 
   /** The entry that the server refused, found when the refusal arrives, with the detail of the refusal. */

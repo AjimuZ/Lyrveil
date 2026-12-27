@@ -110,14 +110,24 @@ export interface WorldFields extends BookFields {
 export interface EntriesProposal {
   readonly task: 'entries';
   readonly entries: readonly EntryTexts[];
-  /** How many entries the server left out: refused by the content policy, repeated, or without a text or a keyword. */
-  readonly left_out: { readonly blocked: number; readonly repeated: number; readonly unusable: number };
+  /**
+   * How many entries the server left out: refused by the content policy, repeated, or without a text or a keyword. `keys`
+   * counts the keywords that the content policy refused in the entries that are there.
+   */
+  readonly left_out: {
+    readonly blocked: number;
+    readonly repeated: number;
+    readonly unusable: number;
+    readonly keys: number;
+  };
 }
 
 export interface WorldProposal extends Omit<EntriesProposal, 'task'> {
   readonly task: 'world';
   readonly name: string;
   readonly description: string;
+  /** Whether the model wrote a description that cannot be saved; `description` is blank then. */
+  readonly description_left_out: boolean;
 }
 
 /** The texts of a scenario that were blank when the job was asked for, by the names of `POST /scenarios`. */

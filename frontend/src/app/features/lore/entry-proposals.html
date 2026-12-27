@@ -1,7 +1,7 @@
 <section aria-labelledby="proposals-title">
   <h3 #title class="title" id="proposals-title" tabindex="-1">{{ summary() }}</h3>
-  @if (missing() !== '') {
-    <p class="note">{{ missing() }}</p>
+  @for (line of missing(); track line) {
+    <p class="note">{{ line }}</p>
   }
 
   @for (entry of entries(); track entry.id) {
