@@ -640,8 +640,9 @@ listed oldest first, with their bytes when `include_assets` is true. A character
 
 [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md), phase P32. A Character Card V1, V2 or V3 of
 SillyTavern and similar applications is no import: it is the text that a new character is written from. So far the file
-is read and judged (P32.1), the text model writes a character from it (P32.2), and a route adds its lore to a saved
-character (P32.4); the screen follows. In the code such a card is `ai_card`, because `card` is Lyrveil's own.
+is read and judged (P32.1), the text model writes a character from it (P32.2), the
+[Creator](frontend.md#3-character-creator) starts from it (P32.3), and a route adds its lore to a saved character
+(P32.4), which the Creator does not call yet. In the code such a card is `ai_card`, because `card` is Lyrveil's own.
 
 - **Files** (`lyrveil.media.ai_card_file`). A JSON file, or a PNG with the card in a text chunk `ccv3` or `chara`, the
   first before the second; a broken chunk does not spoil a good one. No address in a card is opened, and a `.charx` file
@@ -703,6 +704,10 @@ entries in the character's [own book](#lorebooks). They stay in the language of 
 - The rest is that of every [lorebook](#lorebooks): the other decorators, `selective`, and an entry with regular
   expressions or without a usable keyword, which comes in disabled.
 
+The picture of a card (P32.3) becomes the portrait when the user ticks it and the character kept the name of the card.
+It goes to the character without the card inside, as an image that the user uploads. No image model sees it: later
+photos follow the look that the card of the character describes.
+
 What refuses a card is in [Security](security.md#cards-of-other-applications), and the routes in the
 [API](api.md#a-card-of-another-application).
 
@@ -713,7 +718,7 @@ Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replace
 V2 or V3, as JSON, PNG or APNG: the import, its preview, the `card_conversion` job, the view of the original card and
 the export as a card are gone, and so are their routes ([API](api.md#character-cards-removed)). Files of SillyTavern and
 similar applications no longer import; their characters have to be written again, for example with the Forgia personaggi
-app from their text; in P32 [such a card starts a new character](#a-card-of-another-application). Migration `0025`
+app from their text; since P32 [such a card starts a new character](#a-card-of-another-application). Migration `0025`
 dropped `card_imports` and `character_sources` ([Data model](data-model.md#version-11-tables-planned)). The characters
 that came from a card stay as they are; only the stored copy of their original card is deleted, so they export only in
 Lyrveil's format.

@@ -1,0 +1,111 @@
+@if (start.card(); as card) {
+  <h3 #title class="title" id="ai-card-title" tabindex="-1">{{ 'aiCard.title' | t: { name: card.name } }}</h3>
+  <p class="note">{{ 'aiCard.known' | t }}</p>
+  @if (warnings().length > 0) {
+    <div class="warning" role="alert">
+      @for (warning of warnings(); track $index) {
+        <p>{{ warning }}</p>
+      }
+    </div>
+  }
+  @if (shortened() !== '') {
+    <p class="note">{{ 'aiCard.shortened' | t: { sections: shortened() } }}</p>
+  }
+  @if (leftOut() !== '') {
+    <p class="note">{{ 'aiCard.leftOut' | t: { parts: leftOut() } }}</p>
+  }
+
+  <details class="text" [open]="card.warnings.length > 0">
+    <summary>
+      <span id="ai-card-text-title">{{ 'aiCard.text' | t }}</span>
+      <ob-icon class="chevron" name="chevron-down" [size]="18" />
+    </summary>
+    <div class="text-body">
+      <p class="note" id="ai-card-text-hint">{{ 'aiCard.text.hint' | t }}</p>
+      <textarea
+        class="ob-textarea"
+        rows="14"
+        aria-labelledby="ai-card-text-title"
+        aria-describedby="ai-card-text-hint"
+        [attr.maxlength]="limit"
+        [value]="card.text"
+        [disabled]="disabled()"
+        (input)="write($event)"
+      ></textarea>
+    </div>
+  </details>
+
+  @if (start.picture(); as picture) {
+    @if (picture.state === 'refused') {
+      <p class="note">{{ 'aiCard.picture.refused' | t }}</p>
+    } @else if (picture.state !== 'checking') {
+      <div class="picture">
+        <img class="preview" [src]="picture.url" [alt]="'aiCard.picture.alt' | t" />
+        <div class="choices">
+          <label class="check">
+            <input
+              type="checkbox"
+              aria-describedby="ai-card-picture-note ai-card-rights"
+              [checked]="card.usePicture"
+              [disabled]="disabled()"
+              (change)="tickPicture($event)"
+            />
+            <span>{{ 'aiCard.picture.use' | t }}</span>
+          </label>
+          @if (picture.look; as look) {
+            <button type="button" class="ob-btn ob-btn--ghost wide" [disabled]="disabled()" (click)="lookAsked.emit(look)">
+              {{ 'aiCard.picture.look' | t }}
+            </button>
+          }
+        </div>
+      </div>
+      <p class="note" id="ai-card-picture-note">
+        {{ 'aiCard.picture.note' | t }}
+        @if (picture.state === 'unchecked') {
+          {{ 'aiCard.picture.unchecked' | t }}
+        }
+      </p>
+      <p class="note" id="ai-card-rights">{{ 'picture.rights' | t }}</p>
+    }
+  } @else if (card.picture_state === 'unusable') {
+    <p class="note">{{ 'aiCard.picture.unusable' | t }}</p>
+  }
+  @if (fileGone()) {
+    <p class="note">{{ 'aiCard.fileGone' | t }}</p>
+  }
+}
+
+<div class="actions">
+  <button
+    #choose
+    type="button"
+    class="ob-btn ob-btn--secondary wide"
+    [attr.aria-describedby]="start.card() === null ? 'ai-card-note' : null"
+    [disabled]="disabled()"
+    (click)="file.click()"
+  >
+    <ob-icon name="upload" [size]="18" />
+    {{ chooseText() | t }}
+  </button>
+  @if (start.card() !== null) {
+    <button type="button" class="ob-btn ob-btn--ghost" [disabled]="disabled()" (click)="remove()">
+      {{ 'aiCard.remove' | t }}
+    </button>
+  }
+  <!-- WebP and JPEG hold no card: the server says why, and what to download instead. -->
+  <input
+    #file
+    type="file"
+    accept=".json,.png,application/json,image/png,image/webp,image/jpeg"
+    hidden
+    (change)="pick($event)"
+  />
+</div>
+<!-- Always there, so that a screen reader hears what changes in it. -->
+<p class="state" role="status" data-testid="ai-card-state">{{ state() }}</p>
+@if (failure() !== '') {
+  <p class="failure" role="alert">{{ failure() }}</p>
+}
+@if (start.card() === null) {
+  <p class="note" id="ai-card-note">{{ 'aiCard.note' | t }}</p>
+}

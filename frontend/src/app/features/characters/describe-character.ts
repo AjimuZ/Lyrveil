@@ -1,5 +1,5 @@
-// The question that opens the making of a character: a description in the user's own words, the look read in a picture,
-// and the style of the pictures.
+// The question that opens the making of a character: a description in the user's own words, or the card of another
+// application, the look read in a picture, and the style of the pictures.
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,6 +15,8 @@ import {
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { RenderStyle } from '../chats/chats.model';
+import { AiCardPanel } from './ai-card-panel';
+import { AiCardStart } from './ai-card-start';
 import { QueuedJob } from './card.model';
 import { LookFromPicture } from './look-from-picture';
 import { LookReading, lookWords } from './look-reading';
@@ -32,13 +34,16 @@ const EXAMPLES: readonly { readonly label: TextKey; readonly text: TextKey }[] =
  * only shows them and tells what the user asked. The examples go away once the user has written something of their own,
  * so that a tap never replaces it.
  *
+ * With a card of another application (`AiCardPanel`, ADR 0119) the character is written from the text of the card. The
+ * description then says only what the user wants different, and can stay empty.
+ *
  * A look read in a picture is shown in words, to keep or to take off. The last one read counts, and a picture that
  * gives nothing leaves it. It is for the card that a description gives: one that is already written stays as it is, and
- * the words say so. The buttons that leave the question wait while a picture is being read.
+ * the words say so. The buttons that leave the question wait while a picture or a card is being read.
  */
 @Component({
   selector: 'lyr-describe-character',
-  imports: [LookFromPicture, StyleChoice, TranslatePipe],
+  imports: [AiCardPanel, LookFromPicture, StyleChoice, TranslatePipe],
   templateUrl: './describe-character.html',
   styleUrl: './describe-character.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,6 +51,7 @@ const EXAMPLES: readonly { readonly label: TextKey; readonly text: TextKey }[] =
 export class DescribeCharacter {
   private readonly translator = inject(Translator);
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
+  protected readonly aiCard = inject(AiCardStart);
 
   readonly description = model.required<string>();
   readonly renderStyle = model.required<RenderStyle>();
@@ -67,11 +73,14 @@ export class DescribeCharacter {
   readonly formAsked = output();
 
   protected readonly examples = EXAMPLES;
-  protected readonly blank = computed(() => this.description().trim() === '');
+  private readonly undescribed = computed(() => this.description().trim() === '');
+  /** True while there is nothing to write a character from. */
+  protected readonly blank = computed(() => this.undescribed() && (this.aiCard.card()?.text ?? '').trim() === '');
   protected readonly showsExamples = computed(
     () =>
       !this.waiting() &&
-      (this.blank() || this.examples.some(({ text }) => this.translator.t(text) === this.description())),
+      this.aiCard.card() === null &&
+      (this.undescribed() || this.examples.some(({ text }) => this.translator.t(text) === this.description())),
   );
 
   protected readonly kept = computed(() => {

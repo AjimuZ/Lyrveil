@@ -194,6 +194,11 @@ export interface DraftResult {
   readonly attempts: number;
   /** Null, or `STRUCTURED_OUTPUT_INVALID` when the model could not write the English tags: they are missing then. */
   readonly tags_error: string | null;
+  /**
+   * Only in a draft from the card of another application (ADR 0119): true when the loaded model had no room for its
+   * whole text.
+   */
+  readonly card_shortened?: boolean;
 }
 
 /** `GET /jobs/{id}`; `error_detail` is an Italian reason that never holds private text. */

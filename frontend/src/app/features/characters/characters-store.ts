@@ -1,7 +1,7 @@
 // Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
 // character's card, create and save, the draft of a card, its tags, its portraits and its job, the look in a picture,
-// versions with diff and restore, duplicate, archive and purge, the import and export of a character file, its voice,
-// and the avatar drawings and the translations of a look still running.
+// the card of another application, versions with diff and restore, duplicate, archive and purge, the import and export
+// of a character file, its voice, and the avatar drawings and the translations of a look still running.
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, firstValueFrom, map } from 'rxjs';
 
@@ -10,6 +10,7 @@ import { DownloadedFile, downloadedFile } from '../../core/files/downloaded-file
 import { InterfaceLanguage } from '../../core/i18n/language';
 import { Character, CharacterList, Conversation, ConversationList } from '../chats/chats.model';
 import { ChatsStore } from '../chats/chats-store';
+import { AiCardReading } from './ai-card.model';
 import { AssetList, CharacterAsset, CropRect } from './asset.model';
 import {
   DraftResult,
@@ -40,12 +41,14 @@ interface WithTagsJob {
 }
 
 /**
- * What a draft starts from (`POST /characters/drafts`): nothing, a stored character, or a card not saved yet with the
- * job of the draft it was edited from. Over a card the description says only what to change.
+ * What a draft starts from (`POST /characters/drafts`): nothing, a stored character, a card not saved yet with the job
+ * of the draft it was edited from, or the text of the card of another application with the language to write in. Beside
+ * any of them the description says only what to change.
  */
 export type DraftBase =
   | { readonly character_id?: string }
-  | { readonly card: Record<string, unknown>; readonly draft_job_id: string | null };
+  | { readonly card: Record<string, unknown>; readonly draft_job_id: string | null }
+  | { readonly ai_card_text: string; readonly language: InterfaceLanguage };
 
 /** `POST /characters/demo`: the demo characters it added; those already loaded, archived ones too, are skipped. */
 interface DemoLoad {
@@ -224,6 +227,16 @@ export class CharactersStore {
     body.append('picture', picture, 'picture');
     body.append('language', language);
     return this.api.post<LookReading>('/look', body);
+  }
+
+  /**
+   * Reads the Character Card of another application (`POST /characters/ai-card`, ADR 0119). The server keeps nothing of
+   * it, so the name of the file stays here.
+   */
+  readAiCard(file: File): Promise<AiCardReading> {
+    const body = new FormData();
+    body.append('file', file, 'card');
+    return firstValueFrom(this.api.post<AiCardReading>('/characters/ai-card', body));
   }
 
   /** Remembers that character `id` was saved without the picture chosen for it. */

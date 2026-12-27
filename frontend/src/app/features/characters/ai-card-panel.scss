@@ -1,0 +1,132 @@
+:host {
+  display: block;
+  margin: 0 0 var(--ob-sp-4);
+  padding: var(--ob-sp-3);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.warning,
+.failure {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-danger);
+
+  p {
+    margin: 0;
+  }
+
+  p + p {
+    margin-top: var(--ob-sp-2);
+  }
+}
+
+.text {
+  margin: 0 0 var(--ob-sp-3);
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  min-height: 48px;
+  padding: 0 var(--ob-sp-3);
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  span {
+    flex: 1;
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+.chevron {
+  color: var(--ob-text-muted);
+  transition: transform var(--ob-dur-base) var(--ob-ease-standard);
+}
+
+.text[open] .chevron {
+  transform: rotate(180deg);
+}
+
+.text-body {
+  padding: 0 var(--ob-sp-3) var(--ob-sp-3);
+}
+
+.picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  margin: 0 0 var(--ob-sp-2);
+}
+
+.preview {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  background: var(--ob-surface-2);
+  border-radius: var(--ob-r-md);
+}
+
+.choices {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  min-height: var(--ob-target);
+  cursor: pointer;
+
+  > input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--ob-primary);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-sp-3);
+}
+
+// The words wrap inside the button on a narrow phone instead of leaving the screen.
+.wide {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: var(--ob-sp-1);
+  white-space: normal;
+}
+
+.state {
+  margin: var(--ob-sp-2) 0;
+}

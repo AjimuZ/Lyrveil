@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { Translator } from '../../core/i18n/translator';
+import { AiCardReading } from './ai-card.model';
 import { emptyModel } from './card-form';
 import { CharacterCard } from './card.model';
 import { CharactersStore } from './characters-store';
@@ -140,6 +141,19 @@ const KEPT = `Nella scheda metterò: ${LOOK_WORDS}`;
 const FILLED = 'Ho compilato: capelli, occhi, vestiti. Controlla che vada bene.';
 const RESTORE = 'Torna alla scheda di prima';
 
+/** The card of another application, with a picture, as `POST /characters/ai-card` answers it. */
+const AI_CARD: AiCardReading = {
+  name: 'Dario Venturi',
+  first_name: 'Dario',
+  text: 'Name: Dario Venturi\n\nDescription:\nDario is 34, a night barista.',
+  shortened: [],
+  warnings: [],
+  left_out: { instructions: false, notes: false, greetings: 0 },
+  lore_entries: 0,
+  picture_state: 'ready',
+  picture: { media_type: 'image/png', data_base64: btoa('pixel') },
+};
+
 const RED_HAIR = { hair: 'Capelli rossi.', identity_en: { ...DRAFT_CARD.visual.identity_en, hair_color: 'red hair' } };
 
 /** A job as the request that queued it answers. */
@@ -190,14 +204,45 @@ describe('CharacterCreatorScreen', () => {
       .forEach((request) => request.flush({ state: 'ready' }));
   }
 
-  /** Picks a picture to read the look from. Returns the request, still without an answer. */
-  async function pickPicture(): Promise<TestRequest> {
-    const chooser = input('lyr-look-from-picture input[type="file"]');
-    const file = new File(['x'], 'disegno.png', { type: 'image/png' });
+  const lookAsked = (): TestRequest => backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/look');
+
+  /** Chooses a picture called `name` in the file dialog of the element `host`. */
+  async function choosePicture(host: string, name: string): Promise<void> {
+    const chooser = input(`${host} input[type="file"]`);
+    const file = new File(['x'], name, { type: 'image/png' });
     Object.defineProperty(chooser, 'files', { configurable: true, value: { length: 1, item: () => file } });
     chooser.dispatchEvent(new Event('change', { bubbles: true }));
     await settle();
-    return backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/look');
+  }
+
+  /** Picks a picture to read the look from. Returns the request, still without an answer. */
+  async function pickPicture(): Promise<TestRequest> {
+    await choosePicture('lyr-look-from-picture', 'disegno.png');
+    return lookAsked();
+  }
+
+  /** Picks the file of `AI_CARD` at the opening question, whose picture then passes its check. */
+  async function pickCard(): Promise<void> {
+    await choosePicture('lyr-ai-card-panel', 'dario.png');
+    backend.expectOne('/api/v1/characters/ai-card').flush(AI_CARD);
+    await arrive();
+    await arrive();
+    lookAsked().flush(LOOK);
+    await arrive();
+  }
+
+  async function usePictureOfCard(): Promise<void> {
+    input('lyr-ai-card-panel input[type="checkbox"]').click();
+    await settle();
+  }
+
+  /** Writes a character from the card at the opening question. The job `id` answers with `result`. */
+  async function writeFromCard(id: string, result: object): Promise<void> {
+    press('Crea personaggio');
+    await settle();
+    backend.expectOne('/api/v1/characters/drafts').flush(queued(id, 'character_draft'));
+    await arrive();
+    await endJob(id, ended(id, 'character_draft', 'completed', result));
   }
 
   async function readPicture(): Promise<void> {
@@ -1132,6 +1177,119 @@ describe('CharacterCreatorScreen', () => {
     expect(root.textContent).toContain('questo ritratto mostra quello di prima');
   });
 
+  it('writes a character from the card of another application, with nothing to describe (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard();
+    expect(root.querySelector('label[for="describe-text"]')?.textContent).toBe('Vuoi qualcosa di diverso dalla card?');
+    expect(root.textContent).not.toContain('Una fotografa sempre in viaggio');
+    press('Crea personaggio');
+    await settle();
+    const start = backend.expectOne('/api/v1/characters/drafts');
+    expect(start.request.body).toEqual({ description: '', ai_card_text: AI_CARD.text, language: 'it' });
+    start.flush(queued('j1', 'character_draft'));
+    await arrive();
+    expect(input('lyr-ai-card-panel textarea').disabled).toBe(true);
+    await endJob('j1', ended('j1', 'character_draft', 'completed', written({ opening: null, card_shortened: true })));
+
+    // The picture was not chosen, so the portrait is drawn as always.
+    await refusePortrait();
+    expect(input('#creator-first-name').value).toBe('Dario');
+    expect(root.textContent).toContain('il modello ne ha letto solo la prima parte');
+
+    // The next character comes from a description alone, once the card is off.
+    press('Parti da una descrizione');
+    await settle();
+    press('Togli la card');
+    await settle();
+    await describeWith('Un cuoco di 45 anni.', 'j2');
+    await endJob('j2', ended('j2', 'character_draft', 'completed', written()));
+    await refusePortrait();
+    expect(root.textContent).not.toContain('il modello ne ha letto solo la prima parte');
+  });
+
+  it('makes the picture of the card the portrait when the user chose it (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard();
+    await usePictureOfCard();
+    await type('#describe-text', 'Un carattere più dolce.');
+    await writeFromCard('j1', written({ opening: null, card_shortened: false }));
+
+    backend.expectNone('/api/v1/characters/portraits');
+    expect(root.querySelector('[data-testid="portrait"]')?.getAttribute('src')).toBe('blob:test');
+    expect(root.querySelector('lyr-ai-card-outcome')?.textContent?.trim()).toBe('');
+    await save();
+    const created = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+    expect(created.request.params.has('portrait_job_id')).toBe(false);
+    created.flush({ id: 'c1', avatar_url: null, tags_job: null });
+    await arrive();
+    const upload = backend.expectOne('/api/v1/characters/c1/assets');
+    expect(((upload.request.body as FormData).get('file') as File).size).toBe('pixel'.length);
+    // A page that is left during the upload does not bring back a character that is saved.
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+    upload.flush({ id: 'a1' });
+    await arrive();
+  });
+
+  it('draws the portrait of a character with another name than the card, and says why (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard();
+    await usePictureOfCard();
+    const card = { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, first_name: 'Sandro' } };
+    await writeFromCard('j1', written({ card, opening: null, card_shortened: false }));
+    expect(portraitAsked().request.body).toMatchObject({ card: { identity: { first_name: 'Sandro' } } });
+    expect(root.querySelector('lyr-ai-card-outcome')?.textContent).toContain(
+      'Il personaggio non ha lo stesso nome della card (Dario Venturi)',
+    );
+  });
+
+  it('keeps the corrected text of the card over a reload, without its picture (T-CHR-30)', async () => {
+    await openNew();
+    await pickCard();
+    await usePictureOfCard();
+    const text = 'Name: Dario Venturi\n\nCorretto.';
+    await type('lyr-ai-card-panel textarea', text);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+
+    await openNew();
+    expect(input('lyr-ai-card-panel textarea').value).toBe(text);
+    expect(button('Scegli di nuovo la card').disabled).toBe(false);
+    press('Crea personaggio');
+    await settle();
+    const start = backend.expectOne('/api/v1/characters/drafts');
+    expect(start.request.body).toMatchObject({ ai_card_text: text });
+    start.flush(queued('j1', 'character_draft'));
+    await arrive();
+    await endJob('j1', ended('j1', 'character_draft', 'completed', written({ opening: null, card_shortened: false })));
+    await refusePortrait();
+    expect(root.textContent).toContain("L'immagine della card non c'è più");
+  });
+
+  it('puts back the image of the user that the picture of a card replaced (T-CHR-30)', async () => {
+    await type('#creator-first-name', 'Alba');
+    await type('#creator-age', '27');
+    await choosePicture('lyr-portrait-panel', 'mia.png');
+    press('Parti da una descrizione');
+    await settle();
+    await pickCard();
+    await usePictureOfCard();
+    await writeFromCard('j1', written({ opening: null, card_shortened: true }));
+    expect(input('#creator-first-name').value).toBe('Dario');
+
+    press(RESTORE);
+    await settle();
+    expect(input('#creator-first-name').value).toBe('Alba');
+    expect(root.textContent).not.toContain('il modello ne ha letto solo la prima parte');
+    await save();
+    backend
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters')
+      .flush({ id: 'c1', avatar_url: null, tags_job: null });
+    await arrive();
+    const upload = backend.expectOne('/api/v1/characters/c1/assets');
+    expect(((upload.request.body as FormData).get('file') as File).name).toBe('mia.png');
+    upload.flush({ id: 'a1' });
+    await arrive();
+  });
+
   it('keeps a local draft of a new character until it is saved', async () => {
     await type('#creator-first-name', 'Alba');
     expect(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')).toMatchObject({
@@ -1150,6 +1308,8 @@ describe('CharacterCreatorScreen', () => {
       opening: false,
       description: '',
       pictureLook: null,
+      aiCard: null,
+      aiCardOrigin: null,
       cardJobId: null,
       portraits: NO_PORTRAITS,
     });
@@ -1163,6 +1323,21 @@ describe('CharacterCreatorScreen', () => {
     for (const broken of ['Capelli rossi.', {}, { ...LOOK, fields: 'hair' }, { ...LOOK, visual: null }]) {
       keep(broken);
       expect(readDraft()?.pictureLook, JSON.stringify(broken)).toBeNull();
+    }
+  });
+
+  it('reads the card of another application kept in a draft, and none from a value that is not one (T-CHR-30)', () => {
+    const { picture, ...reading } = AI_CARD;
+    expect(picture).not.toBeNull();
+    const aiCard = { ...reading, original: AI_CARD.text, usePicture: true };
+    const keep = (kept: object): void =>
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, model: emptyModel(), ...kept }));
+    const aiCardOrigin = { name: 'Dario Venturi', sameName: true, shortened: false, pictureLeft: null };
+    keep({ aiCard, aiCardOrigin });
+    expect(readDraft()).toMatchObject({ aiCard, aiCardOrigin });
+    for (const broken of ['Name: Mia', {}, { ...aiCard, text: 3 }, { ...aiCard, warnings: null }]) {
+      keep({ aiCard: broken, aiCardOrigin: { name: 3 } });
+      expect(readDraft(), JSON.stringify(broken)).toMatchObject({ aiCard: null, aiCardOrigin: null });
     }
   });
 });

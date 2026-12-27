@@ -409,6 +409,10 @@ the rule on real people judge it unchanged; around them:
 - **Others.** In the five texts that are used, `kids`, `children`, `bambini` and `bambine` alone are a warning, not a
   refusal: `since they were kids`. A greeting that only shows a child, and an entry of the lore that the guard refuses,
   are left out. When a greeting or an entry says that the character itself is a minor, the card is refused.
+- **Its picture** is a choice of the user, off at first. Before it can be made, the model that reads a look from a
+  picture ([below](#real-people), P29.5) looks at it when it is ready: an explicit picture, or one with a sign of a
+  child, is not offered. That model is optional, so without it the page says that nobody looked at the picture and what
+  it must not show. The notice on uploads is beside the tick.
 - **Its lore**, asked for after the save, comes with the file, so the whole card is judged again. The entries are judged
   with the names of the card and with that of the character that gets them, which the user can have changed.
 - **Real people.** The name or the nickname of somebody famous refuses the card. The character's own name is nobody's

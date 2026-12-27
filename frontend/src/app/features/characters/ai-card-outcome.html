@@ -1,0 +1,10 @@
+@if (start.origin(); as origin) {
+  @if (origin.shortened) {
+    <p class="notice" role="status">{{ 'aiCard.done.shortened' | t }}</p>
+  }
+  @if (origin.pictureLeft === 'otherName') {
+    <p class="notice" role="status">{{ 'aiCard.done.otherName' | t: { name: origin.name } }}</p>
+  } @else if (origin.pictureLeft === 'gone') {
+    <p class="notice" role="status">{{ 'aiCard.done.pictureGone' | t }}</p>
+  }
+}

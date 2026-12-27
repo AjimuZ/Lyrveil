@@ -51,7 +51,8 @@ frontend/
                               chat, ADR 0121); details/ holds the details (P13.9)
         characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
                               the import of a character file or picture (character-import.ts, ADR 0073), the look
-                              read in a picture (look-from-picture.ts, look-reading.ts, look-face.ts, ADR 0116)
+                              read in a picture (look-from-picture.ts, look-reading.ts, look-face.ts, ADR 0116),
+                              the start from a card of another application (ai-card-*.ts, ADR 0119)
         memory-studio/        Memories, events, relationship, summaries, diagnostics
         gallery/              Gallery, photo-viewer.ts (the photo viewer of the gallery and of a chat, P25.14)
         scenarios/
@@ -922,8 +923,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   Italian alias, ignoring case and accents. The chip control (`tag-picker.ts`) is a Signal Forms custom control.
 - **The opening question** (P28.3, `describe-character.ts`). `/characters/new` opens on **Descrivi il personaggio**: a
   field of up to 2000 characters, less those that the look of a picture takes, three examples that fill it until the
-  user has written something, the look from a picture, the choice **Anime** or **Realistico**, **Crea personaggio** and
-  the quieter **Compila a mano**.
+  user has written something, **Parti da una character card**, the look from a picture, the choice **Anime** or
+  **Realistico**, **Crea personaggio** and the quieter **Compila a mano**.
   `POST /characters/drafts` queues the card, and the screen reads `GET /jobs/{id}` every second and shows the two steps,
   **Scrivo la scheda** with the place in the queue, then the portrait. **Annulla** stops the job and keeps the
   description. A refusal shows the server's Italian reason, such as "L'età deve essere almeno 18.".
@@ -968,6 +969,25 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
     a picture is being read.
   - **Known limit.** For a card written by hand, the free tags that only the job of its portrait holds are not in the
     form: the line does not name them, and the next portrait and the save still take them.
+- **A card of another application** (P32.3,
+  [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)). `AiCardStart` (`ai-card-start.ts`)
+  holds it for the Creator, and `ai-card-panel.ts` shows it. **Parti da una character card** sends a PNG or JSON file to
+  `POST /characters/ai-card`, without its name, and the last file picked wins. A file that is refused changes nothing
+  and says why. JPEG and WebP can be chosen too, because the server then says what to download instead.
+  - **The text** that the model will read is under **Il testo che leggerà il modello**, where up to 30,000 characters
+    can be corrected. A part that must change first is named, and the text is then already open. The panel also says
+    what was cut and what is not used.
+  - **The question** becomes **Vuoi qualcosa di diverso dalla card?** and can stay empty. **Crea personaggio** sends the
+    text of the card with the language of the interface (`ai_card_text`, `language`), and the answer is shown as that of
+    a description.
+  - **The picture** is looked at first by `POST /api/v1/look`, when its model is ready. One that is refused there is not
+    offered, and one that nobody could look at says so beside its tick. **Usa l'immagine della card come ritratto** is
+    off. When it is on, the picture takes the place of the portrait as a file of the user does, but only for a character
+    that kept a word of the card's name (`keepsTheName`). Otherwise the portrait is drawn, and `ai-card-outcome.ts`
+    says why above the form. **Ricava l'aspetto dall'immagine della card** keeps the look that the check read, as
+    **Ricava l'aspetto da un'immagine** does.
+  - **What the form was written from** (`origin`) is not what is at the question: a draft from a description and
+    **Compila a mano** clear it, and **Torna alla scheda di prima** puts back the one of that form.
 - **The card.** It fills every field and gets its portrait. Nothing is saved: only **Salva personaggio** creates the
   character. A note lists the fields the model wrote (`proposed_fields`), and each has the mark **proposto**.
 - **The portrait** (P28.3, `portrait-draft.ts` and `portrait-panel.ts`, the routes of
@@ -983,9 +1003,10 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   character saved without the picture chosen for it says so, with **Vai all'avatar**. The screen then moves to the
   character's edit address.
 - **Draft and leaving.** The browser keeps one new character in `localStorage` (`lyrveil.character-draft`): the form, the
-  description, the words and tags read in a picture (never the picture), the job that writes the card, the ids of the
-  portraits and the one being drawn. Reopening
-  `/characters/new`, also after a reload or a locked phone, goes on from there. A portrait the server no longer has is
+  description, the words and tags read in a picture (never the picture), the text of a card of another application with
+  its corrections (never its file or its picture), the job that writes the card, the ids of the portraits and the one
+  being drawn. Reopening `/characters/new`, also after a reload or a locked phone, goes on from there. The same card
+  picked again then brings back its picture and leaves the corrected text. A portrait the server no longer has is
   dropped without a word, and a file the user chose is gone. **Scarta la bozza** removes the portraits too. Leaving a form
   with unsaved changes asks for confirmation (`leave-guard.ts`); leaving the question does not. Up to four reads in a row
   without an answer do not end a wait.
@@ -1020,7 +1041,9 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   [Testing](testing.md#character-creator). The look from a picture (T-CHR-25) has `look-reading.spec.ts`,
   `look-face.spec.ts`, `look-from-picture.spec.ts`, cases in `character-creator-screen.spec.ts` and
   `tests/e2e/specs/look-from-picture.spec.mjs`, which [passed on
-  2026-12-26](verification/2026-12-26-look-from-a-picture.md).
+  2026-12-26](verification/2026-12-26-look-from-a-picture.md). The card of another application (T-CHR-30) has
+  `ai-card.model.spec.ts`, `ai-card-start.spec.ts`, `ai-card-panel.spec.ts` and cases in
+  `character-creator-screen.spec.ts`, which wait for GitHub.
 
 Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
 reduced to Lyrveil's own format on 2026-12-17 by

@@ -1,8 +1,8 @@
 <section aria-labelledby="describe-title">
   <h2 class="title" id="describe-title">
-    <label for="describe-text">{{ 'describe.title' | t }}</label>
+    <label for="describe-text">{{ (aiCard.card() === null ? 'describe.title' : 'aiCard.wishes') | t }}</label>
   </h2>
-  <p class="note" id="describe-hint">{{ 'describe.hint' | t }}</p>
+  <p class="note" id="describe-hint">{{ (aiCard.card() === null ? 'describe.hint' : 'aiCard.wishes.hint') | t }}</p>
   <textarea
     #field
     id="describe-text"
@@ -23,6 +23,8 @@
       }
     </div>
   }
+
+  <lyr-ai-card-panel class="ai-card" [disabled]="waiting()" (lookAsked)="pictureLook.set($event)" />
 
   <lyr-look-from-picture
     #picture
@@ -65,14 +67,19 @@
     @if (waiting()) {
       <button type="button" class="ob-btn ob-btn--secondary" (click)="cancelAsked.emit()">{{ 'describe.cancel' | t }}</button>
     } @else {
-      <button type="button" class="ob-btn ob-btn--secondary" [disabled]="picture.reading()" (click)="formAsked.emit()">
+      <button
+        type="button"
+        class="ob-btn ob-btn--secondary"
+        [disabled]="picture.reading() || aiCard.reading()"
+        (click)="formAsked.emit()"
+      >
         {{ (hasCard() ? 'describe.back' : 'describe.byHand') | t }}
       </button>
     }
     <button
       type="button"
       class="ob-btn ob-btn--primary"
-      [disabled]="waiting() || blank() || picture.reading()"
+      [disabled]="waiting() || blank() || picture.reading() || aiCard.reading()"
       (click)="createAsked.emit()"
     >
       {{ 'describe.create' | t }}

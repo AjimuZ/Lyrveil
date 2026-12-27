@@ -21,6 +21,9 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { ObIcon } from '../../shared/ui/icon';
+import { AiCardOutcome } from './ai-card-outcome';
+import { AiCardStart } from './ai-card-start';
+import { AiCardOrigin } from './ai-card.model';
 import { AvatarTools } from './avatar-tools';
 import { CardActions } from './card-actions';
 import { creatorSchema, emptyModel, renderIdentity, toCard, toModel, CreatorModel } from './card-form';
@@ -59,7 +62,7 @@ import { FieldMark, FieldShell } from './field-shell';
 import { HasUnsavedChanges } from './leave-guard';
 import { LookFromPicture } from './look-from-picture';
 import { LookReading, appliedText, lookWords, stillProposed, withLook } from './look-reading';
-import { MAX_LOST_READS, PortraitDraft, RunningPortrait, portraitLook } from './portrait-draft';
+import { MAX_LOST_READS, OWN_IMAGE, PortraitDraft, RunningPortrait, portraitLook } from './portrait-draft';
 import { PortraitPanel } from './portrait-panel';
 import { StyleChoice } from './style-choice';
 import { TagPicker } from './tag-picker';
@@ -81,6 +84,10 @@ interface PreviousForm {
   readonly proposed: readonly string[];
   readonly tagsMissing: boolean;
   readonly portrait: string | null;
+  /** The user's own image: another one, or the picture of a card, can take its place meanwhile. */
+  readonly ownImage: File | null;
+  /** The card of another application that this form was written from. */
+  readonly aiCardOrigin: AiCardOrigin | null;
   readonly followGender: boolean;
   readonly followRegister: boolean;
 }
@@ -113,6 +120,10 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
  * **Salva personaggio** stores the character, with the portrait on show. The draft in the browser also keeps the
  * description, the portraits and a job that still runs, so a page that is left or reloaded goes on from there.
  *
+ * The character can start from the card of another application (`AiCardStart`, ADR 0119): the text of the card then takes
+ * the place of the description, which can say what the user wants different. The picture of that card is the portrait
+ * when the user chose it and the model kept the name. Everything else is as for a description.
+ *
  * The look can come from a picture (`LookFromPicture`, ADR 0116), whose words and tags `withLook` lays over the form.
  * At the opening question the screen keeps them for the card that comes: the model that writes it is told the words, so
  * that the rest of the card agrees with them, and they go over it before its portrait is asked for. At the top of
@@ -140,6 +151,7 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
 @Component({
   selector: 'lyr-character-creator',
   imports: [
+    AiCardOutcome,
     FormField,
     FieldShell,
     StyleChoice,
@@ -157,6 +169,7 @@ const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purp
   styleUrl: './character-creator-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [
+    AiCardStart,
     PortraitDraft,
     // A touched, invalid control gets the class that draws its red border; the message comes from `lyr-field`.
     provideSignalFormsConfig({
@@ -174,6 +187,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   private readonly question = viewChild(DescribeCharacter);
   private readonly portraitPanel = viewChild(PortraitPanel);
   protected readonly portraits = inject(PortraitDraft);
+  private readonly aiCard = inject(AiCardStart);
 
   /** The character to edit, from the route; absent on `/characters/new`. */
   readonly id = input<string>();
@@ -362,14 +376,16 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         opening: this.opening(),
         description: this.description(),
         pictureLook: this.pictureLook(),
+        aiCard: this.aiCard.card(),
+        aiCardOrigin: this.aiCard.origin(),
         cardJobId: this.cardJobId(),
         portraits: this.portraits.state(),
       };
       if (this.phase() !== 'ready' || this.id() !== undefined) {
         return;
       }
-      const asked = draft.description.trim() !== '' || draft.pictureLook !== null || draft.cardJobId !== null;
-      if (this.dirty() || asked) {
+      const asked = [draft.pictureLook, draft.aiCard, draft.cardJobId].some((kept) => kept !== null);
+      if (this.dirty() || asked || draft.description.trim() !== '') {
         writeDraft(draft);
       } else {
         clearDraft();
@@ -424,6 +440,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.model.set(draft.model);
     this.description.set(draft.description);
     this.pictureLook.set(draft.pictureLook);
+    this.aiCard.restore(draft.aiCard, draft.aiCardOrigin);
     this.opening.set(draft.opening);
     this.notice.set(draft.opening ? null : 'draft');
     await this.portraits.restore(draft.portraits);
@@ -631,15 +648,21 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.assistText.set((event.target as HTMLTextAreaElement).value);
   }
 
-  /** Asks for the card of a new character from its description. The form shows it when it is ready. */
+  /**
+   * Asks for the card of a new character from its description, or from the card of another application that is here. The
+   * form shows it when it is ready.
+   */
   protected async requestCard(): Promise<void> {
     const description = this.description().trim();
-    if (description === '' || this.assistState() === 'waiting') {
+    const cardText = this.aiCard.card()?.text.trim() ?? '';
+    if ((description === '' && cardText === '') || this.assistState() === 'waiting') {
       return;
     }
+    const base: DraftBase =
+      cardText === '' ? {} : { ai_card_text: cardText, language: this.translator.language() };
     this.assistTask.set('draft');
     await this.ask(
-      () => this.store.startDraft(this.withKeptLook(description), {}),
+      () => this.store.startDraft(this.withKeptLook(description), base),
       (result, jobId) => this.showDraft(result, jobId),
     );
   }
@@ -679,8 +702,11 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected showForm(): void {
     const byHand = !this.written();
     const kept = this.pictureLook();
-    if (byHand && kept !== null) {
-      this.layLook(kept);
+    if (byHand) {
+      this.aiCard.setOrigin(null);
+      if (kept !== null) {
+        this.layLook(kept);
+      }
     }
     this.assistState.set('idle');
     this.opening.set(false);
@@ -729,6 +755,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       proposed: this.proposed(),
       tagsMissing: this.tagsMissing(),
       portrait: this.portraits.state().chosen,
+      ownImage: this.portraits.own()?.file ?? null,
+      aiCardOrigin: this.aiCard.origin(),
       followGender: this.followGender,
       followRegister: this.followRegister,
     };
@@ -863,8 +891,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
    * Fills the form with a card without taking it as the saved state, so it stays unsaved until the user saves. The form
    * it replaces is kept for `restorePrevious`. A change that changed nothing leaves the form as it is. The style of the
    * pictures is not the model's to change, so the one in the form stays, saved or not. A card written from a description
-   * is another character: its look is the one of the picture, if one was read for it, its own portrait is drawn, and
-   * the earlier ones stay only to go back to.
+   * or from the card of another application, is another character: its look is the one of the picture, if one was read
+   * for it, its own portrait is drawn, or is the picture of that card, and the earlier ones stay only to go back to.
    */
   private showDraft(result: DraftResult, jobId: string): void {
     this.assistState.set('ready');
@@ -892,9 +920,15 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       }
       this.opening.set(false);
       this.tab.set('identity');
+      // A portrait that is still being drawn would take the place of the picture when it ends.
       this.portraits.cancel();
       this.portraits.choose(null);
-      void this.drawPortrait();
+      const picture = this.aiCard.takeDraft(result);
+      if (picture === null) {
+        void this.drawPortrait();
+      } else {
+        this.portraits.takeFile(picture);
+      }
       this.focusAfterRender(() => this.portraitPanel()?.focusTitle());
     }
   }
@@ -913,7 +947,12 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     const look = portraitLook(previous.model);
     const { drawn, running } = this.portraits.state();
     const ofLook = drawn.filter((portrait) => portrait.look === look).at(-1)?.jobId;
-    this.portraits.choose(previous.portrait ?? ofLook ?? null);
+    if (previous.portrait === OWN_IMAGE && previous.ownImage !== null) {
+      this.portraits.takeFile(previous.ownImage);
+    } else {
+      this.portraits.choose(previous.portrait ?? ofLook ?? null);
+    }
+    this.aiCard.setOrigin(previous.aiCardOrigin);
     this.draftJobId.set(previous.portrait === null && ofLook !== undefined ? ofLook : previous.draftJobId);
     if (running?.look !== look) {
       this.portraits.cancel();
@@ -1033,6 +1072,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.portraits.discardAll();
     this.description.set('');
     this.pictureLook.set(null);
+    this.aiCard.clear();
     this.followGender = true;
     this.followRegister = true;
     this.adopt(emptyModel(this.translator.language()));
@@ -1066,6 +1106,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         this.baseline.set(this.model());
         this.description.set('');
         this.pictureLook.set(null);
+        this.aiCard.clear();
         clearDraft();
         await this.portraits.handOver(created);
         await this.router.navigate(['/characters', created.id, 'edit']);
