@@ -1232,7 +1232,8 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   ([Personas](frontend.md#12-personas)); who is added and removed, and who answers, in the **Chat** tab of the details;
   a chat that follows what another device changes; the lines of who came and who left among the messages;
   **Fai parlare** beside the composer ([Conversation](frontend.md#2-conversation)); the groups that a character has left
-  in its memory ([Memory Studio](frontend.md#5-character-memory-studio)). Waiting on T-GRP-21 in the `unit` level.
+  in its memory ([Memory Studio](frontend.md#5-character-memory-studio)). Waiting on T-GRP-21 in the `unit` and `e2e`
+  levels.
 - [ ] P33.7 The owner's PC: three voices kept apart (T-QLT-11), the time of a round and the memory jobs of a group of six.
 
 Exit: T-GRP-13 to T-GRP-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a group of three
