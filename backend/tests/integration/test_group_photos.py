@@ -12,7 +12,14 @@ import pytest
 from sqlalchemy import Engine
 
 from integration.chats import SECOND, add_second_member, write_message
-from integration.test_group_voice import FIRST_NAME, SECOND_NAME, GroupTalk
+from integration.test_group_voice import (
+    FIRST_NAME,
+    FOURTH_NAME,
+    SECOND_NAME,
+    THIRD_NAME,
+    GroupTalk,
+    group_of_four,
+)
 from integration.test_image_caption import CARD
 from integration.test_image_job import STAMP, Harness, conversation_of, scalar, scene_prompts
 from lyrveil.domain.card import CharacterCard
@@ -168,6 +175,52 @@ async def test_one_member_sends_the_photo_that_a_note_asks_for(
     # Sending the upload again draws no other photo.
     group.note()
     assert group.jobs(JobKind.IMAGE_REQUEST) == [JobStatus.QUEUED]
+
+
+def answers(group: GroupTalk) -> list[tuple[str, str]]:
+    """Returns who wrote, or still has to write, each message of the characters, with its kind."""
+    return [(group.names[item.character_id], item.kind) for item in group.shown() if item.character_id is not None]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("larger", "said", "left"),
+    [
+        (True, ["Dora, mandami una foto", "Che fate?"], [(FIRST_NAME, "text"), (SECOND_NAME, "text")]),
+        (True, ["Dora, mandami una foto", "Chiara, ci sei?"], [(SECOND_NAME, "text")]),
+        (False, ["Chiara, mandami una foto", "Alba, ci sei?"], [(FIRST_NAME, "text")]),
+        # A note without words asks for nothing more.
+        (False, ["Chiara, mandami una foto", ""], []),
+    ],
+)
+async def test_the_note_that_a_photo_answers_asks_nobody_else_when_the_next_one_has_its_words(
+    migrated: Engine, media: MediaStore, larger: bool, said: list[str], left: list[tuple[str, str]]
+) -> None:
+    group = group_of_four(migrated, media, *said) if larger else GroupTalk(migrated, media, *said)
+    for number in range(len(said)):
+        group.note(f"note-{number}")
+    for _ in said:
+        await group.hear()
+    assert answers(group) == [*left, (FOURTH_NAME if larger else SECOND_NAME, "image")]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("spoken", [False, True])
+@pytest.mark.parametrize(
+    ("said", "sender"), [("Mandami una foto", THIRD_NAME), ("Dora, mandami una foto", FOURTH_NAME)]
+)
+async def test_the_member_that_waits_sends_the_photo_that_names_nobody(
+    migrated: Engine, media: MediaStore, spoken: bool, said: str, sender: str
+) -> None:
+    """The same words ask the same member, written or spoken."""
+    group = group_of_four(migrated, media, said)
+    group.write("Bruno, ci sei?")
+    if spoken:
+        group.note()
+        await group.hear()
+    else:
+        group.write(said)
+    assert answers(group) == [(THIRD_NAME, "text"), (sender, "image")]
 
 
 @pytest.mark.anyio

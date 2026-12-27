@@ -807,10 +807,11 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
 - **Fai parlare** (P33.3, [ADR 0120](decisions/0120-larger-groups.md)) takes no body and answers `202` with `reply`, a
   message as above, and `job`. The reply is new, at the end of the chat, and answers the user's newest message, also
   when that character has already answered it. A character that waits or is writing gets no second one: the answer holds
-  the reply that is there. `404` for a deleted chat and for a character that is not in it. `409` for an archived chat,
-  for one with a single character, before the user has written anything, while that character writes a new version of
-  its reply, when 12 messages of characters already follow the user's newest one, and for a full queue; nothing is saved
-  then.
+  the reply that is there. A voice note counts as a message before its transcript is there, and the character waits for
+  the transcript like the others. `404` for a deleted chat and for a character that is not in it. `409` for an archived
+  chat, for one with a single character, before the user has written anything, while that character writes a new version
+  of its reply, when 12 messages of characters already follow the user's newest one, and for a full queue; nothing is
+  saved then.
 - **A message** has the same fields here and in the `message.*` events. `character_id` is the character that wrote it,
   null for the user.
 - **History** returns the newest `limit` messages below `before_seq` (default: the newest), oldest first inside the page,

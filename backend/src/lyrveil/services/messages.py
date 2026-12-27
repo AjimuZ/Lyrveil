@@ -213,7 +213,7 @@ class MessageService:
     def speak(self, conversation_id: str, character_id: str) -> tuple[Message, JobRef]:
         """Makes one member of a group write now, without a message of the user (ADR 0120), and returns its reply with
         the job that fills it. It answers the user's newest message, after whatever the others have written since, also
-        when it has already answered that one.
+        when it has already answered that one. A voice note counts as a message before its transcript is there.
 
         A member whose reply waits, or is being written, gets no second one: that reply is returned, and stays also when
         a voice note calls others. Else an empty reply is added at the end of the chat, in one transaction with its job.
@@ -232,7 +232,7 @@ class MessageService:
                 raise ConflictError(_ONE_CHARACTER)
             if character_id not in conversation.member_ids:
                 raise NotFoundError(_NOT_IN_GROUP)
-            answered = repository.newest_user_text(connection, conversation.id)
+            answered = repository.newest_user_message(connection, conversation.id)
             if answered is None:
                 raise ConflictError(_NOTHING_WRITTEN)
             reply = reply_in_progress(connection, conversation.id, character_id)

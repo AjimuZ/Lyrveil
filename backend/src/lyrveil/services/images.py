@@ -52,7 +52,7 @@ from lyrveil.prompts.image_scene import outfit_choices
 from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
 from lyrveil.services.image_generation import STAGE_RENDER, random_seed
 from lyrveil.services.image_proposal_rules import asked_photo, close_asked, takes_waiting, waiting_proposal
-from lyrveil.services.rounds import who_sends_photo
+from lyrveil.services.rounds import photo_key, who_sends_photo
 
 MAX_REQUEST_CHARS = 1000
 GALLERY_PAGE_SIZE = 40
@@ -122,7 +122,7 @@ def was_photo_request(engine: Engine, conversation_id: str, client_message_id: s
 
     def load(connection: Connection) -> bool | None:
         sent = repository.find_by_client_id(connection, conversation_id, client_message_id)
-        return None if sent is None else repository.job_exists(connection, f"image_request:{sent.id}")
+        return None if sent is None else repository.job_exists(connection, photo_key(sent.id))
 
     return read(engine, load)
 
@@ -240,7 +240,7 @@ class ImageService:
             }
             if asked.takes_it:
                 payload["offer"] = OFFER_BY_WORDS
-            job = self._enqueue(connection, reply, payload, key=f"image_request:{user.id}", stage=None)
+            job = self._enqueue(connection, reply, payload, key=photo_key(user.id), stage=None)
             close_asked(connection, asked, job.id, now)
             return SentMessage(message=user, reply=_reload(connection, reply.id), job=job)
 
@@ -540,7 +540,7 @@ class ImageService:
         reply = repository.find_by_seq(connection, conversation.id, user.seq + 1)
         if reply is None or reply.kind not in ("image", "mixed"):
             raise ConflictError(_ALREADY_SENT)
-        job = self._enqueue(connection, reply, {}, key=f"image_request:{user.id}", stage=None)
+        job = self._enqueue(connection, reply, {}, key=photo_key(user.id), stage=None)
         return SentMessage(message=user, reply=reply, job=job)
 
     def _enqueue(

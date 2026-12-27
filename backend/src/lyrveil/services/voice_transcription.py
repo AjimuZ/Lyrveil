@@ -37,8 +37,7 @@ from lyrveil.ports.speech_runtime import (
     SpeechUnavailableError,
 )
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
-from lyrveil.services.rounds import who_sends_photo_of
-from lyrveil.services.voice_messages import photo_key
+from lyrveil.services.rounds import photo_key, who_sends_photo_of
 from lyrveil.services.voice_notes import (
     drop_replies,
     fail_note,
@@ -233,10 +232,11 @@ class VoiceTranscriptionService:
         sender = who_sends_photo_of(conversation, note.content, waiting_replies(connection, note))
         if sender is None:
             return []
-        events = drop_replies(connection, self._queue, note, now, answered=True)
         sent = self._images.queue_dictated(
             connection, conversation, note.content, key=photo_key(note.id), sender=sender
         )
+        # The replies go once the photo is there: its job says that this note, now and later, calls nobody.
+        events = drop_replies(connection, self._queue, note, now)
         return [*events, (MESSAGE_UPDATED, {"message": message_document(sent.reply)})]
 
     async def _fail(self, job: Job, code: str) -> None:

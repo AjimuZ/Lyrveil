@@ -325,7 +325,8 @@ Since P25.12 a finished run writes `generation_params_json` in the transaction t
 | `total_ms` | The whole run, discarded generations included |
 | `direction` | Since P25.13, only for a version asked with a direction: `{"choice": "shorter"}` or `{"text": "..."}` ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
 | `voice` | Since P24.7, only for a reply that is a voice message, always `true` ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). A run writes it as it starts, so the chat list and the next start read it there |
-| `turn` | Since P33.2, only in a group and only for a reply that no text of the user called: `user` when the user made that character speak, `member` when another one asked it something. It is written with the placeholder. `note` marks a reply that waits for a voice note without its transcript, and goes when the transcript is there ([ADR 0120](decisions/0120-larger-groups.md)) |
+| `turn` | Since P33.2, only in a group: `user` when the user made that character speak, also when a text had already called it and it still waited, and `member` when another one asked it something. It is written with the placeholder, or on the reply that waits. `note` marks a reply that waits for a voice note without its transcript, and goes when the transcript is there ([ADR 0120](decisions/0120-larger-groups.md)) |
+| `chosen_after` | Since P33.3, beside a `turn` of `user`, only while the reply waits for a voice note: the `seq` of the user's newest message when the user made that character speak. The words of a note sent before the choice call others as if nobody waited. It goes when the transcript is there |
 
 It holds names and numbers, never a word of the chat: the stop sequences are left out, because one names the user. The
 text of a direction is the one exception. It is written with the variant when the version is asked for, because the run

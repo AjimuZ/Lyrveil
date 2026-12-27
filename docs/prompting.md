@@ -722,10 +722,13 @@ identity.
 - **A voice note** (P23.8) calls everybody until its transcript is there, since nobody knows whom it calls, and nobody
   writes before that. Then a reply that waited for it stays only if a message calls its member: this note, or another
   one that the member has not answered yet. With the rule `some` (P33.2) a note that names nobody keeps the replies that
-  waited before it, or the first two when there was none, as the same words would have done written. The order of the
-  replies does not change. A note without a transcript leaves in the same way
+  waited before it, or the first two when there was none, as the same words would have done written. A member that the
+  user made speak after the note was sent is one more, because it was not waiting when those words were said. The order
+  of the replies does not change. A note without a transcript, or one that a photo answers, leaves in the same way
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). The code is `called_for_nothing` in `services/rounds.py`.
-- **A photo** (P23.8) comes from one member, the first of those that would answer, and nobody else writes. Its caption
+- **A photo** (P23.8) comes from one member: the first that the words name, else the first that already waits to write,
+  else the first of those that would answer. Written or spoken, the same words ask the same one, and nobody else writes.
+  Its caption
   is a reply of that member, and its scene knows who is in the image
   ([scene prompt](image-generation.md#input-to-the-model)).
 - **What ends a reply.** The stop sequences and the V3 cut have one name more for each other member, and one for its

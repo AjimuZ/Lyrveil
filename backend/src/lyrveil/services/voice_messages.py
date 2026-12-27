@@ -33,7 +33,15 @@ from lyrveil.persistence.voice import NewRecording, StoredClip
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
 from lyrveil.services.messages import check_text
-from lyrveil.services.rounds import Place, add_replies, insert_with_variant, queue_reply, take_place, who_sends_photo
+from lyrveil.services.rounds import (
+    Place,
+    add_replies,
+    insert_with_variant,
+    photo_key,
+    queue_reply,
+    take_place,
+    who_sends_photo,
+)
 from lyrveil.services.shown_jobs import job_ref
 from lyrveil.services.voice_clips import clip_path, remove_files
 from lyrveil.services.voice_notes import write_transcript
@@ -258,11 +266,6 @@ class VoiceMessageService:
         for reply in replies:
             queue_reply(connection, self._queue, reply, note_id)
         return _sent(connection, note_id, replies)
-
-
-def photo_key(note_id: str) -> str:
-    """Returns the idempotency key of the photo that the note asked for, which also finds that photo again."""
-    return f"image_request:{note_id}"
 
 
 def _open_chat(connection: Connection, conversation_id: str, *, needs_voice: bool = True) -> Conversation:

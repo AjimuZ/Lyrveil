@@ -32,7 +32,14 @@ from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence import personas as persona_repository
-from lyrveil.services.generation_record import TURN, Turn, recorded_turn, turn_record
+from lyrveil.services.generation_record import (
+    CHOSEN_AFTER,
+    TURN,
+    Turn,
+    recorded_choice,
+    recorded_turn,
+    turn_record,
+)
 
 # The most messages of characters after one message of the user (ADR 0120). The prompt of a reply keeps all of them,
 # whatever they cost (lyrveil.context.builder), and with this many of the longest it still fits its window.
@@ -81,9 +88,19 @@ def add_replies(connection: Connection, conversation_id: str, place: Place, now:
     return (*place.joined, *added)
 
 
+def photo_key(message_id: str) -> str:
+    """Returns the idempotency key of the photo that the user's message asks for, which also finds that photo again."""
+    return f"image_request:{message_id}"
+
+
 def who_sends_photo(connection: Connection, conversation: Conversation, content: str) -> str:
     """Returns the member that sends the photo that `content`, which the user writes now, asks for: the first of those
-    that would answer it."""
+    that it names. When it names nobody it is the first member that already waits, as for the words of a voice note
+    (who_sends_photo_of), or the first of those that would answer it when nobody waits."""
+    if conversation.is_group and not called(content, _first_names(conversation)):
+        waiting = _open_replies(connection, conversation.id)
+        if waiting and waiting[0].character_id is not None:
+            return waiting[0].character_id
     return _called(connection, conversation, content)[0]
 
 
@@ -96,9 +113,7 @@ def who_sends_photo_of(conversation: Conversation, content: str, waiting: Sequen
     return next((member for member in named or members if member in members), None)
 
 
-def called_for_nothing(
-    connection: Connection, conversation: Conversation, waiting: Sequence[Message], *, besides: str | None = None
-) -> list[Message]:
+def called_for_nothing(connection: Connection, conversation: Conversation, waiting: Sequence[Message]) -> list[Message]:
     """Returns those of `waiting` that no message of the user asks for, now that a voice note has its text or will
     never get one. `waiting` are the replies that wait for the note, in the order of the chat.
 
@@ -106,29 +121,33 @@ def called_for_nothing(
     the oldest, and each one calls whom it would have called had its words been there from the start: those it names,
     else the members that the rule of the chat says (lyrveil.context.turn_order). Where two answer at a time, a message
     that names nobody joins the replies already asked for, and only when there is none calls the first SOME of
-    `waiting`, which a note makes in the order of that rule. Another note that still waits calls everybody. `besides` is
-    the id of a message that something else answers. A reply that the user or another member asked for always stays.
+    `waiting`, which a note makes in the order of that rule. A member that the user chose after the message was not
+    waiting yet when it came. Another note that still waits calls everybody. A message that a photo answers calls
+    nobody. A reply that the user or another member asked for always stays.
 
-    When no other note waits, the replies that stay lose the mark Turn.NOTE: from then on a message has asked for them.
+    When no other note waits, the replies that stay lose what the wait had marked (Turn.NOTE, CHOSEN_AFTER): from then
+    on somebody has asked for them.
     """
     if not waiting:
         return []
     turns = {reply.id: _turn_of(connection, reply) for reply in waiting}
+    chosen_after = {reply.id: recorded_choice(_record_of(connection, reply)) for reply in waiting}
     answered = repository.last_answer_seq(connection, conversation.id, waiting[0].seq)
     after: dict[str, int] = {}
     for reply in waiting:
         seq = repository.answers_from(connection, reply)
         # Only a note made this member wait: what was written before the last answer had made its own replies.
-        after[reply.id] = max(seq, answered) if turns[reply.id] is Turn.NOTE else seq
+        by_note = turns[reply.id] is Turn.NOTE or chosen_after[reply.id] > 0
+        after[reply.id] = max(seq, answered) if by_note else seq
     messages = [
         message
         for message in repository.user_messages(
             connection, conversation.id, min(after.values()), max(reply.seq for reply in waiting)
         )
-        if message.id != besides
+        if repository.message_of_job(connection, photo_key(message.id)) is None
     ]
     names = _first_names(conversation) if conversation.is_group else {}
-    stay = {reply.id for reply in waiting if turns[reply.id] in (Turn.USER, Turn.MEMBER)}
+    stay: set[str] = set()
     for message in messages:
         readers = [reply for reply in waiting if after[reply.id] < message.seq < reply.seq]
         named = called(message.content, names)
@@ -141,14 +160,19 @@ def called_for_nothing(
         ):
             asked = readers
         else:
-            asked = [reply for reply in readers if turns[reply.id] is not Turn.NOTE]
+            asked = [
+                reply for reply in readers if turns[reply.id] is not Turn.NOTE and chosen_after[reply.id] < message.seq
+            ]
             if not asked and not stay:
                 asked = readers[:SOME]
         stay.update(reply.id for reply in asked)
+    stay.update(reply.id for reply in waiting if turns[reply.id] in (Turn.USER, Turn.MEMBER))
     if all(message.content for message in messages):
         for reply in waiting:
             if reply.id in stay and turns[reply.id] is Turn.NOTE:
                 _mark(connection, reply, None)
+            elif chosen_after[reply.id]:
+                _mark(connection, reply, Turn.USER)
     return [reply for reply in waiting if reply.id not in stay]
 
 
@@ -171,8 +195,14 @@ def is_round_full(connection: Connection, conversation_id: str, user_seq: int) -
 
 def mark_as_chosen(connection: Connection, reply: Message) -> None:
     """Records that the user wants `reply`, which already waits, so a voice note that calls others does not let it go
-    (called_for_nothing). One that another member asked for keeps its own mark, which holds it as well."""
-    if _turn_of(connection, reply) is not Turn.MEMBER:
+    (called_for_nothing). One that another member asked for keeps its own mark, which holds it as well, and one that the
+    user has already chosen keeps its first choice."""
+    turn = _turn_of(connection, reply)
+    if turn is Turn.NOTE:
+        newest = repository.newest_user_message(connection, reply.conversation_id)
+        _mark(connection, reply, Turn.USER, 0 if newest is None else newest.seq)
+    elif turn is None:
+        # A text had called the member before the choice, so it already waited for whatever the notes say.
         _mark(connection, reply, Turn.USER)
 
 
@@ -182,8 +212,9 @@ def answer_question(connection: Connection, queue: JobQueue, message_id: str, no
 
     There is one such answer at most after each message of the user, also when it was deleted, has failed or was written
     again, so it never starts another one. Nobody answers a new version of a message or one that was cut short, in a
-    chat that is archived or that has these answers off, once the user has written again, after MAX_ROUND_REPLIES, or
-    when the queue is full. A member that already waits gets no second reply: it reads the question before it writes."""
+    chat that is archived or that has these answers off, once the user has written again or sent a voice note, also one
+    without its transcript, after MAX_ROUND_REPLIES, or when the queue is full. A member that already waits gets no
+    second reply: it reads the question before it writes."""
     message = repository.get_message(connection, message_id)
     if (
         message is None
@@ -200,9 +231,12 @@ def answer_question(connection: Connection, queue: JobQueue, message_id: str, no
         or not conversation.cross_replies
     ):
         return None
-    # A voice note that waits for its transcript is not found here, but it calls every member, so all of them wait.
-    answered = repository.newest_user_text(connection, conversation.id)
+    answered = repository.newest_user_message(connection, conversation.id)
     if answered is None or answered.seq > message.seq:
+        return None
+    if repository.is_note_waiting(connection, conversation.id):
+        # The note may stand before a message that had already begun. It calls everybody by itself, and a member that
+        # does not wait for it is one that the user stopped.
         return None
     if repository.has_turn_after(connection, conversation.id, answered.seq, Turn.MEMBER):
         return None
@@ -325,18 +359,23 @@ def _called(
     )
 
 
+def _record_of(connection: Connection, reply: Message) -> dict[str, object]:
+    assert reply.active_variant_id is not None, "a reply that waits has the version that its run fills"
+    return repository.generation_params(connection, reply.active_variant_id)
+
+
 def _turn_of(connection: Connection, reply: Message) -> Turn | None:
-    assert reply.active_variant_id is not None, "a reply that waits has the version that its run fills"
-    return recorded_turn(repository.generation_params(connection, reply.active_variant_id))
+    return recorded_turn(_record_of(connection, reply))
 
 
-def _mark(connection: Connection, reply: Message, turn: Turn | None) -> None:
-    """Writes in the record of the version that `reply` waits for why its member writes, or takes the mark away. The
-    rest of the record stays."""
+def _mark(connection: Connection, reply: Message, turn: Turn | None, chosen_after: int = 0) -> None:
+    """Writes in the record of the version that `reply` waits for why its member writes, or takes the mark away
+    (lyrveil.services.generation_record.turn_record). The rest of the record stays."""
     assert reply.active_variant_id is not None, "a reply that waits has the version that its run fills"
-    record = repository.generation_params(connection, reply.active_variant_id)
+    record = _record_of(connection, reply)
     record.pop(TURN, None)
-    record |= turn_record(turn)
+    record.pop(CHOSEN_AFTER, None)
+    record |= turn_record(turn, chosen_after)
     kept = json.dumps(record, ensure_ascii=False) if record else None
     repository.update_variant(connection, reply.active_variant_id, generation_params_json=kept)
 

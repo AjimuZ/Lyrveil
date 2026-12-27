@@ -603,15 +603,19 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   the queue has no room for all, and a retry with the same `client_message_id` queues those that are missing. The
   memories chosen for the reply before, and the replies that V7 compares, are those of the member. The same module says
   which member sends a photo, `who_sends_photo` for a written request and `who_sends_photo_of` for a voice note, and
-  which replies nobody asks for once a voice note has its transcript, `called_for_nothing`.
+  which replies nobody asks for once a voice note has its transcript, `called_for_nothing`. A message whose photo has a
+  job, found again by `photo_key`, asks for no reply, also when a later note is the one that gets its transcript.
 - Since P33.3 `MessageService.speak` makes one member of a group write without a message
   ([ADR 0120](decisions/0120-larger-groups.md)): one transaction adds its empty reply at the end of the chat and queues
   an ordinary `chat_reply` job, so a full queue leaves nothing behind. The record of the reply says `"turn": "user"`,
-  which a voice note that calls others does not touch. `MAX_ROUND_REPLIES` (12) is the most messages of characters after
-  the user's newest one, those that wait included: the prompt keeps all of them whatever they cost.
+  which a voice note that calls others does not touch. On a reply that waits for a note, `chosen_after` says after which
+  message the choice was made, so the words of the note call the others that they would have called written.
+  `MAX_ROUND_REPLIES` (12) is the most messages of characters after the user's newest one, those that wait included: the
+  prompt keeps all of them whatever they cost.
 - Since P33.3 a finished reply that asks another member something gets the answer of that one, once for each message of
   the user. Right after `message.completed`, `answer_question` in `services/rounds.py` reads the stored chat again and,
-  when nothing forbids it, adds the empty reply with an ordinary job, in one transaction, and `message.created`
+  when nothing forbids it, such as a voice note that still waits for its transcript, adds the empty reply with an
+  ordinary job, in one transaction, and `message.created`
   announces it. Its record says `"turn": "member"`, which the finished reply keeps: that mark, also on a deleted message
   or on an earlier version, is what stops a second one. A failure there is logged as `cross_reply_failed` and never
   fails the reply. The caption of a photo, a new version and a reply that was cut short start nothing.

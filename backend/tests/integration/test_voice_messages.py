@@ -604,6 +604,19 @@ async def test_a_photo_asked_by_voice_is_drawn_in_place_of_the_written_reply(cha
 
 
 @pytest.mark.anyio
+async def test_a_photo_answers_its_note_also_when_the_next_one_has_no_words(chat_with: MakeChat) -> None:
+    chat = chat_with(PHOTO, "")
+    chat.note("a")
+    chat.note("b")
+    for _ in range(2):
+        assert await chat.speech.run_once() is not None
+    asked, silent, photo = chat.shown()
+    assert (asked.status, silent.status, photo.kind) == (MessageStatus.COMPLETE, MessageStatus.FAILED, "image")
+    # No written reply answers the request a second time.
+    assert await chat.main.run_once() is None
+
+
+@pytest.mark.anyio
 async def test_a_photo_is_a_text_when_the_detector_is_off(chat_with: MakeChat) -> None:
     chat = chat_with(PHOTO)
     AppSettingsService(chat.engine).set_photo_requests(False)

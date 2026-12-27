@@ -32,14 +32,19 @@ SAMPLER_FIELDS = (
 DIRECTION = "direction"
 # The key that a reply meant to be spoken has, always true.
 VOICE = "voice"
-# The key that says why a member writes without a text of the user that calls it, one of Turn.
+# The key that says why a member writes, one of Turn, when it is not because a text of the user called it.
 TURN = "turn"
+# The key of the number that the user's newest message had when the user chose a member whose reply only waited for a
+# voice note. It is there until the transcript is: the words of a note sent before the choice did not find that member
+# waiting for anything.
+CHOSEN_AFTER = "chosen_after"
 
 
 class Turn(StrEnum):
-    """Why a member of a group writes, when no text of the user has called it (ADR 0120): the `user` made it speak,
-    another `member` asked it something, or a voice `note` without its transcript calls everybody for now. The last one
-    is a state of the wait: whoever stays when the transcript is there loses it (lyrveil.services.rounds)."""
+    """Why a member of a group writes, when it is not only because a text of the user called it (ADR 0120): the `user`
+    made it speak, which is written also on a reply that a text had called and that still waits, another `member` asked
+    it something, or a voice `note` without its transcript calls everybody for now. The last one is a state of the wait:
+    whoever stays when the transcript is there loses it (lyrveil.services.rounds)."""
 
     USER = "user"
     MEMBER = "member"
@@ -73,15 +78,25 @@ def recorded_voice(record: Mapping[str, object]) -> bool:
     return record.get(VOICE) is True
 
 
-def turn_record(turn: Turn | None) -> dict[str, object]:
-    """Returns the part of the record that says why the member writes, empty when a text of the user called it."""
-    return {} if turn is None else {TURN: turn.value}
+def turn_record(turn: Turn | None, chosen_after: int = 0) -> dict[str, object]:
+    """Returns the part of the record that says why the member writes, empty when a text of the user called it.
+    `chosen_after` is the number of the user's newest message when the user chose a member that only waited for a voice
+    note, and 0 in any other case."""
+    if turn is None:
+        return {}
+    return {TURN: turn.value, CHOSEN_AFTER: chosen_after} if chosen_after else {TURN: turn.value}
 
 
 def recorded_turn(record: Mapping[str, object]) -> Turn | None:
     """Returns what `turn_record` wrote in `record`, or None when it holds nothing."""
     kept = record.get(TURN)
     return Turn(kept) if isinstance(kept, str) else None
+
+
+def recorded_choice(record: Mapping[str, object]) -> int:
+    """Returns the `chosen_after` that `turn_record` wrote in `record`, or 0 when it holds none."""
+    kept = record.get(CHOSEN_AFTER)
+    return kept if isinstance(kept, int) else 0
 
 
 def generation_record(

@@ -3,7 +3,14 @@
 import json
 
 from lyrveil.ports.text_runtime import TextRequest
-from lyrveil.services.generation_record import SAMPLER_FIELDS, Turn, generation_record, recorded_turn, turn_record
+from lyrveil.services.generation_record import (
+    SAMPLER_FIELDS,
+    Turn,
+    generation_record,
+    recorded_choice,
+    recorded_turn,
+    turn_record,
+)
 
 
 def record(request: TextRequest, turn: Turn | None = None) -> dict[str, object]:
@@ -65,3 +72,14 @@ def test_a_reply_that_no_text_of_the_user_called_keeps_why_it_was_written() -> N
     for turn in (None, *Turn):
         assert recorded_turn(turn_record(turn)) is turn
         assert recorded_turn(json.loads(json.dumps(record(request, turn)))) is turn
+
+
+def test_a_choice_made_while_a_note_waits_says_after_which_message() -> None:
+    """T-GRP-15: only while the reply waits, so the finished record has nothing of it."""
+    chosen = turn_record(Turn.USER, 7)
+    assert (recorded_turn(chosen), recorded_choice(chosen)) == (Turn.USER, 7)
+    assert recorded_choice(turn_record(Turn.USER)) == 0
+    assert turn_record(None, 7) == {}
+    request = TextRequest(prompt="", max_context_length=1, max_length=1, genkey="")
+    assert record(request, Turn.USER)["turn"] == "user"
+    assert "chosen_after" not in record(request, Turn.USER)

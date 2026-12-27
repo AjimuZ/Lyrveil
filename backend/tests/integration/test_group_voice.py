@@ -360,20 +360,82 @@ async def test_the_member_that_the_user_chooses_stays_when_the_note_calls_anothe
 
 
 @pytest.mark.anyio
-async def test_a_note_that_arrives_before_the_question_ends_comes_first(migrated: Engine, media: MediaStore) -> None:
-    """T-GRP-16: the member that is asked something waits for the note as everybody does, and gets no second reply."""
+@pytest.mark.parametrize(
+    ("moves", "said", "answer"),
+    [
+        # As for written words: the message calls two, and then the user adds one.
+        (["note", "choose"], ["Che fate stasera?"], [SECOND_NAME, THIRD_NAME, FOURTH_NAME]),
+        # The words of the note find a member that already waits, and call nobody else.
+        (["choose", "note"], ["Che fate stasera?"], [FOURTH_NAME]),
+        (["note", "choose", "note"], ["", "E poi?"], [FOURTH_NAME]),
+        (["note", "choose", "note"], ["Alba, ci sei?", "E poi?"], [FOURTH_NAME, FIRST_NAME]),
+        # A second choice changes nothing.
+        (["note", "choose", "note", "choose"], ["", "E poi?"], [FOURTH_NAME]),
+    ],
+)
+async def test_the_moment_of_the_choice_tells_what_the_words_of_a_note_add(
+    migrated: Engine, media: MediaStore, moves: list[str], said: list[str], answer: list[str]
+) -> None:
+    """T-GRP-15: the user makes Dora speak before a note, or while its transcript is not there yet."""
+    group = group_of_four(migrated, media, *said)
+    group.write("Ciao!")
+    await group.answer()
+    dora = group.chats.get(group.id).member_ids[3]
+    for number, move in enumerate(moves):
+        if move == "note":
+            group.note(f"note-{number}")
+        else:
+            group.messages.speak(group.id, dora)
+    for _ in said:
+        await group.hear()
+    assert group.awaited() == answer
+    chosen = [message for message in group.shown() if message.character_id == dora]
+    assert [params_of(migrated, reply.id) for reply in chosen] == [{"turn": "user"}], "nobody waits for a note now"
+
+
+@pytest.mark.anyio
+async def test_a_member_is_chosen_while_the_first_note_of_the_chat_waits(migrated: Engine, media: MediaStore) -> None:
+    """T-GRP-15: no message has a text yet, and one member has no reply because the user stopped it."""
+    group = group_of_four(migrated, media, "Che fate stasera?")
+    sent = group.note()
+    [_, bruno, dora] = sent.others
+    assert bruno.job_id is not None
+    group.control.cancel(bruno.job_id)
+    assert group.messages.speak(group.id, dora.character_id or "")[0].id == dora.id
+    again, job = group.messages.speak(group.id, bruno.character_id or "")
+    assert (again.id != bruno.id, again.job_id) == (True, job.id)
+    assert group.awaited() == [FIRST_NAME, SECOND_NAME, FOURTH_NAME, THIRD_NAME]
+    # Nobody writes before the transcript is there, the member that was chosen included.
+    assert await group.main.run_once() is None
+    await group.hear()
+    assert group.awaited() == [FIRST_NAME, SECOND_NAME, FOURTH_NAME, THIRD_NAME]
+    assert [params_of(migrated, message_id) for message_id in (dora.id, again.id)] == [{"turn": "user"}] * 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("stopped", [False, True])
+async def test_a_note_that_arrives_before_the_question_ends_comes_first(
+    migrated: Engine, media: MediaStore, stopped: bool
+) -> None:
+    """T-GRP-16: the member that is asked something waits for the note as everybody does, and gets no second reply. When
+    the user has stopped it, the question does not bring it back."""
     group = group_of_four(migrated, media, "Chiara, ci sei?")
     group.write("Ciao!")
 
     def speak_up(_index: int) -> None:
         group.runtime.after_token = None
-        group.note()
+        sent = group.note()
+        [bruno] = [reply for reply in sent.others if group.names[reply.character_id] == THIRD_NAME]
+        if stopped:
+            assert bruno.job_id is not None
+            group.control.cancel(bruno.job_id)
 
     group.runtime.answer = lambda name: "Bruno, tu che fai?" if name == FIRST_NAME else f"Sono {name}."
     group.runtime.after_token = speak_up
     assert await group.main.run_once() is not None
     assert group.seen()[1] == (FIRST_NAME, "Bruno, tu che fai?")
-    assert group.awaited() == [SECOND_NAME, FIRST_NAME, THIRD_NAME, FOURTH_NAME]
+    waiting = [SECOND_NAME, FIRST_NAME, THIRD_NAME, FOURTH_NAME]
+    assert group.awaited() == [name for name in waiting if not (stopped and name == THIRD_NAME)]
     await group.hear()
     assert group.awaited() == [SECOND_NAME]
     assert "message.created" not in [kind for kind, _ in group.told()]

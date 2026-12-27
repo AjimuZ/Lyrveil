@@ -842,6 +842,10 @@ still not run.
 - Saving the form of a scenario no longer removes the persona it was made for (P31.2). Written, not yet run.
 - In a group, a second voice message sent while the reply to the first one still waited could also be answered by a
   character that it did not call. Written, not yet run.
+- A voice message that asked for a photo could also get a written reply, when you sent a second one before the first had
+  its words. Written, not yet run.
+- In a group, a photo that you ask for without a name comes from the same character whether you write or speak: the one
+  that is about to answer you, when there is one. Written, not yet run.
 - With the log level `DEBUG`, the backend no longer writes the text inside an uploaded picture (EXIF) in its log.
   Written, not yet run.
 - A grey picture with 16 bits a pixel is no longer uploaded as an almost white one. Written, not yet run.

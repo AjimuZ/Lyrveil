@@ -367,14 +367,14 @@ def user_messages(connection: Connection, conversation_id: str, after_seq: int, 
     return [_message(row) for row in rows]
 
 
-def newest_user_text(connection: Connection, conversation_id: str) -> Message | None:
-    """Returns the newest message of the user that a prompt can read, as `prompt_messages` selects them, or None when
-    there is none. A voice note without its transcript is passed over."""
+def newest_user_message(connection: Connection, conversation_id: str) -> Message | None:
+    """Returns the newest message of the user that is neither deleted nor failed, or None when there is none. It may be
+    a voice note that waits for its transcript, with an empty text."""
     row = (
         connection.execute(
             text(
                 f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.author = 'user' AND m.deleted_at IS NULL "
-                "AND m.content != '' AND m.status IN ('complete', 'interrupted') ORDER BY m.seq DESC LIMIT 1"
+                "AND m.status != 'failed' ORDER BY m.seq DESC LIMIT 1"
             ),
             {"id": conversation_id},
         )
@@ -382,6 +382,18 @@ def newest_user_text(connection: Connection, conversation_id: str) -> Message | 
         .first()
     )
     return None if row is None else _message(row)
+
+
+def is_note_waiting(connection: Connection, conversation_id: str) -> bool:
+    """Tells whether a voice note of the user, not deleted, waits for its transcript."""
+    row = connection.execute(
+        text(
+            "SELECT 1 FROM messages AS m WHERE m.conversation_id = :id AND m.author = 'user' "
+            "AND m.deleted_at IS NULL AND m.status IN ('queued', 'streaming') LIMIT 1"
+        ),
+        {"id": conversation_id},
+    ).first()
+    return row is not None
 
 
 def count_replies_after(connection: Connection, conversation_id: str, seq: int) -> int:
