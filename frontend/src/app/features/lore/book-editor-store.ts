@@ -37,6 +37,8 @@ export class BookEditorStore {
   private latestEntries = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private bookId: string | null = null;
+  /** The last `load`, which `readAgain` lets end first. */
+  private opening: Promise<void> = Promise.resolve();
 
   private readonly bookState = signal<LoreBook | null>(null);
   private readonly entriesState = signal<readonly LoreEntry[]>([]);
@@ -61,7 +63,23 @@ export class BookEditorStore {
   readonly query = this.queryState.asReadonly();
 
   /** Reads the book and its entries. Sets `error` when either read fails. */
-  async load(bookId: string): Promise<void> {
+  load(bookId: string): Promise<void> {
+    this.opening = this.open(bookId);
+    return this.opening;
+  }
+
+  /**
+   * Reads a book that was changed elsewhere again, after a first read that is still on its way, so that this one cannot
+   * put back what the book held before.
+   */
+  async readAgain(): Promise<void> {
+    await this.opening;
+    if (this.errorState() === null) {
+      await this.refresh();
+    }
+  }
+
+  private async open(bookId: string): Promise<void> {
     this.bookId = bookId;
     this.loadingState.set(true);
     try {

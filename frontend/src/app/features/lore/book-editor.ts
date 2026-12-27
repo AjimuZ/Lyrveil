@@ -124,6 +124,11 @@ export class BookEditor implements OnInit {
     this.fillSettings(this.store.book());
   }
 
+  /** Reads the entries and their number again. What the user is writing, an entry or the settings, stays. */
+  async readAgain(): Promise<void> {
+    await this.store.readAgain();
+  }
+
   protected async saveSettings(event: Event): Promise<void> {
     event.preventDefault();
     this.attempted.set(true);

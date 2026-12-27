@@ -1602,6 +1602,10 @@ Delivered in P12.5a (`features/lore/`, over the routes of [API](api.md#lore-plan
 - An entry the server flags `never_inserted` (its line is over its block's maximum) shows a warning in the form and in
   its row, and saving one shows a notice, because it is stored but no reply reads it. The editor takes the flag from the
   server and does not estimate tokens itself, so it appears after the entry is saved.
+- The own book is read again after a `lore.updated` of that book and after a resync, because the lore of a card of
+  another application can arrive while the page is open (P32.4,
+  [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)). The entry and the settings that the user
+  is writing stay as they are. Test: T-CHR-30 in `character-lore-screen.spec.ts`.
 - The character profile has a **Lore** button, and the navigation a **Mondi** link.
 - Not delivered: the `backend/openapi.json` types (the interfaces are in `lore.model.ts`).
 - Since P13.11 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)) **Mondi** is an `.ob-page` with a grid of `ob-card`s:
