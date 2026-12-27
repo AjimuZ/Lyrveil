@@ -58,8 +58,9 @@ def migration_state(engine: Engine) -> MigrationState:
 def upgrade_to_head(engine: Engine) -> MigrationState:
     """Applies every pending migration to the database of `engine` and returns the resulting state.
 
-    Running it on a database that is already at head changes nothing. A failing migration raises its error and
-    leaves the database as it was, because the whole upgrade runs in one transaction and SQLite DDL is transactional.
+    Running it on a database that is already at head changes nothing. Each migration runs in one transaction, and SQLite
+    DDL is transactional: one that fails raises its error and leaves the database as the migration before it made it, so
+    the next upgrade starts from there.
     """
     config = _config()
     with engine.connect() as connection:

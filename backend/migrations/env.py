@@ -13,7 +13,8 @@ def _run(connection: Connection) -> None:
     context.configure(connection=connection, target_metadata=None)
     with context.begin_transaction():
         context.run_migrations()
-    # SQLite DDL is transactional and Alembic does not manage the transaction here: one commit ends the upgrade.
+    # Alembic runs each revision in a transaction of its own and commits it, because it takes SQLite for a database
+    # whose DDL is not transactional: one that fails is undone, and those before it stay. This ends the last read.
     connection.commit()
 
 

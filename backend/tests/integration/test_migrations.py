@@ -1264,7 +1264,8 @@ def test_the_group_revision_gives_every_chat_its_first_member_and_goes_back_only
 ) -> None:
     """Revision 0032 on a chat of before: its character becomes the member at position 0 with the extraction cursor of
     the chat, and its messages, runs and state name that character. A new chat gets that member by itself. The
-    downgrade refuses while a chat has two members and changes nothing, then gives the cursor back."""
+    downgrade refuses while a chat has two members and leaves the revision as it was, while the revisions after it have
+    already gone back, then gives the cursor back."""
     assert alembic(database_path, "upgrade", VOICE, cwd=tmp_path).returncode == 0
     connection = open_database(database_path)
     try:
@@ -1325,6 +1326,10 @@ def test_the_group_revision_gives_every_chat_its_first_member_and_goes_back_only
     assert user_tables(database_path) == TABLES
     connection = open_database(database_path)
     try:
+        # Each revision is a transaction of its own, so the ones after this one are not undone.
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchall() == [(GROUPS,)]
+        kept = connection.execute(f"{members} WHERE conversation_id = 'v' ORDER BY position")
+        assert kept.fetchall() == [("v", "c", 0, 1), ("v", "c2", 1, 0)]
         connection.execute("DELETE FROM conversation_members WHERE position > 0")
     finally:
         connection.close()

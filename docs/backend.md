@@ -750,7 +750,8 @@ the `WAL` request, and a probe that creates an `fts5` virtual table in the tempo
 `backend/alembic.ini` and `backend/migrations/` sit beside `src/` in the repository and in the image, so the command
 line works too: `alembic -x database=<path> upgrade head`, with `/data/db/lyrveil.sqlite3` as the default. The
 baseline revision `0001` creates `application_settings` only. Each later table arrives in the revision of the phase
-that needs it.
+that needs it. Each revision runs in a transaction of its own: one that fails, or a downgrade that is refused, changes
+nothing, while the revisions that ran before it in the same command stay done.
 
 Health routes, under `/api/v1`:
 
