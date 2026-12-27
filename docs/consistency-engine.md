@@ -351,7 +351,8 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
   ([ADR 0084](decisions/0084-the-check-for-replies-in-person-reads-lei.md)): `La abbraccia` or `accanto a Lei` count
   only capitalized and inside a sentence, a gesture such as `le prendo la mano` also in lowercase but only in a span,
   and requests such as `si sieda accanto a me` anywhere. None of them counts in a reply that names another person, a
-  word of `[lei others]`, whom `le` may mean.
+  word of `[lei others]`, whom `le` may mean. Since P31.7 `acts_in_person` reads the opening message that the text model
+  proposes for a scenario with the same phrases, before a chat exists ([API](api.md#scenarios)).
 - **Corrective generation.** In the first generation, V6, V10 or V11 stops the stream: the runtime is asked to abort,
   the stored text is cleared, `message.restarted` names the check, and the prompt is built again with the check's note
   first in the anchor, then the adaptive notes, two at most. The second generation is stopped only by V4, so its V6,

@@ -1,4 +1,4 @@
-"""Scenario routes of docs/api.md (Scenarios): create, copy, list, read, edit, archive, restore and delete.
+"""Scenario routes of docs/api.md (Scenarios): create, draft, copy, list, read, edit, archive, restore and delete.
 
 Not in the committed OpenAPI document yet, like the conversation routes: `include_in_schema` is off until
 `backend/openapi.json` is regenerated with Docker.
@@ -8,6 +8,8 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
+from lyrveil.api.jobs import JobOut, job_out
+from lyrveil.domain.card import LanguageCode
 from lyrveil.domain.scenarios import (
     MAX_DESCRIPTION_CHARS,
     MAX_OPENING_CHARS,
@@ -17,6 +19,7 @@ from lyrveil.domain.scenarios import (
     ScenarioStatus,
 )
 from lyrveil.services.scenarios import ScenarioService
+from lyrveil.services.story_drafts import StoryDraftService
 
 router = APIRouter(prefix="/scenarios", tags=["scenarios"], include_in_schema=False)
 
@@ -62,6 +65,28 @@ class NewScenarioIn(ScenarioIn):
     world_ids: list[str] = []
 
 
+class WrittenIn(BaseModel):
+    """The texts of the form as they are. The blank ones are the ones to write."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = ""
+    description: str = ""
+    setting: str = ""
+    opening_message: str = ""
+
+
+class ScenarioDraftIn(BaseModel):
+    """What the text model is asked. The service checks the lengths and answers 422 with an Italian detail."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    description: str = ""
+    language: LanguageCode = "it"
+    character_id: str | None = None
+    current: WrittenIn = WrittenIn()
+
+
 def _out(scenario: Scenario) -> ScenarioOut:
     return ScenarioOut(
         id=scenario.id,
@@ -78,12 +103,16 @@ def _out(scenario: Scenario) -> ScenarioOut:
     )
 
 
-def get_service(request: Request) -> ScenarioService:
-    """Returns the service on the application's engine; startup always opens one before it serves routes."""
+def _engine(request: Request) -> Engine:
+    """Returns the application's engine; startup always opens one before it serves routes."""
     engine: Engine | None = request.app.state.engine
     if engine is None:
         raise RuntimeError("the scenario routes need a database")
-    return ScenarioService(engine)
+    return engine
+
+
+def get_service(request: Request) -> ScenarioService:
+    return ScenarioService(_engine(request))
 
 
 Service = Depends(get_service)
@@ -107,6 +136,20 @@ def create_scenario(body: NewScenarioIn, service: ScenarioService = Service) -> 
     404 for an unknown character, persona or world, 409 for an archived world and for a character's own book. A refusal
     creates nothing."""
     return _out(service.create(body.model_dump(exclude={"world_ids"}), body.world_ids))
+
+
+# Before the routes of one scenario, so that "drafts" is never read as an id.
+@router.post("/drafts", response_model=JobOut, status_code=202)
+def start_draft(body: ScenarioDraftIn, request: Request) -> JobOut:
+    """Queues a `story_draft` job in which the text model writes the blank fields of `current` from `description`, which
+    may be blank when one of them is written, and answers it with `202`. The job's result (`GET /jobs/{id}`) holds only
+    the texts that were blank, in `fields`; nothing is written until the user saves the scenario. Answers 422
+    `VALIDATION_ERROR` for nothing to start from, no blank field or a text over its limit, 422 `CONTENT_POLICY_BLOCKED`
+    when one describes a minor, 404 for an unknown character and 409 `CONFLICT` for a full queue. No job is queued in
+    any of these."""
+    service = StoryDraftService(_engine(request))
+    current = body.current.model_dump()
+    return job_out(request, service.start_scenario(body.description, body.language, current, body.character_id))
 
 
 @router.get("/{scenario_id}", response_model=ScenarioOut)

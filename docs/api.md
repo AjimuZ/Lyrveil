@@ -527,7 +527,7 @@ JSON or as a character picture, goes to `POST /characters/import` ([Characters](
 ### Scenarios
 
 `GET`, `POST /scenarios`. `GET`, `PUT /scenarios/{id}`. `POST /scenarios/{id}/archive`. `POST
-/scenarios/{id}/duplicate` (P31.6).
+/scenarios/{id}/duplicate` (P31.6). `POST /scenarios/drafts` (P31.7).
 
 Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the list above: `POST
 /scenarios/{id}/unarchive` and `DELETE /scenarios/{id}`.
@@ -554,6 +554,22 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
   `201` with a new active scenario, also from an archived one: the same texts, character, language, persona and worlds,
   archived worlds included. Its title is the original one followed by ` (copia)`, cut to stay within 200 characters. A
   stored text that the content policy now refuses is `422 CONTENT_POLICY_BLOCKED`, and nothing is copied.
+- `POST /scenarios/drafts` (P31.7, [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) takes `{"description",
+  "language", "character_id", "current"}`: up to 2,000 characters in the user's words, the language of the texts (`it`,
+  the default, `en`, `fr`, `de` or `es`), the character that the scenario is for, null for any, and in `current` the
+  four texts of the form, `title`, `description`, `setting` and `opening_message`, blank where the text model has to
+  write. It answers `202` with a `story_draft` job and writes nothing else.
+  - `422 VALIDATION_ERROR` when no text is blank, when all four and the description are, and for a text over its limit;
+    `422 CONTENT_POLICY_BLOCKED` when one of them describes a minor; `404` for an unknown character; `409 CONFLICT` for
+    a full queue. No job is queued then.
+  - The `result` of the job is `{"task": "scenario", "fields", "attempts"}`. `fields` holds the texts that were blank
+    and no other, ready for `POST` or `PUT`. Each is written, within its limit and accepted by the content policy; the
+    only braces in it are those of `{{char}}` and `{{user}}`, and a title has none.
+  - An answer that breaks one of these rules, or an Italian opening message that acts as if the two were in the same
+    place, is asked once more. Then the job fails with `STRUCTURED_OUTPUT_INVALID`, or with `CONTENT_POLICY_BLOCKED`
+    when the content policy is the cause.
+  - `GET /jobs/{id}` answers the proposal for a day after the job ended, then `404`. The job is deleted with its
+    character.
 
 ### Conversations
 

@@ -5,7 +5,6 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
-  computed,
   inject,
   input,
   model,
@@ -24,9 +23,8 @@ const MAX_DESCRIPTION_CHARS = 2000;
 
 /**
  * Asks for a description, queues the `story_draft` job with it and reports the proposal; the parent shows it and saves
- * it. The texts are asked in the language of the interface. The text stays with the parent, so that it is still there
- * when a proposal is discarded and this part comes back. A job that is still going when this part goes away is
- * cancelled.
+ * it. The text stays with the parent, so that it is still there when a proposal is discarded and this part comes back.
+ * A job that is still going when this part goes away is cancelled.
  */
 @Component({
   selector: 'lyr-story-writer',
@@ -49,13 +47,17 @@ export class StoryWriter {
   readonly hint = input.required<TextKey>();
   /** The words of the button. */
   readonly action = input.required<TextKey>();
-  /** The world that the entries are for; null asks for a new world. */
-  readonly bookId = input<string | null>(null);
+  /** The route that queues the job, and what it takes beside the description and the language. */
+  readonly path = input.required<'/lore/drafts' | '/scenarios/drafts'>();
+  readonly details = input.required<Readonly<Record<string, unknown>>>();
+  /** The language of the texts; null is the one of the interface. */
+  readonly language = input<string | null>(null);
+  /** Whether there is something to ask for. */
+  readonly askable = input.required<boolean>();
   readonly text = model.required<string>();
   readonly written = output<StoryProposal>();
 
   protected readonly limit = MAX_DESCRIPTION_CHARS;
-  protected readonly blank = computed(() => this.text().trim() === '');
 
   /** Moves the focus to the description. */
   focusField(): void {
@@ -63,13 +65,13 @@ export class StoryWriter {
   }
 
   protected async ask(): Promise<void> {
-    if (this.blank() || this.follower.waiting()) {
+    if (!this.askable() || this.follower.waiting()) {
       return;
     }
-    const request = this.api.post<QueuedJob>('/lore/drafts', {
+    const request = this.api.post<QueuedJob>(this.path(), {
       description: this.text().trim(),
-      language: this.translator.language(),
-      book_id: this.bookId(),
+      language: this.language() ?? this.translator.language(),
+      ...this.details(),
     });
     const proposal = await this.follower.follow<StoryProposal>(request, 'story.failed');
     if (proposal !== null) {

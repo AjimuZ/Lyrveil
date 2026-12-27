@@ -669,8 +669,9 @@ The portrait of a card that is not saved yet is an `image_request` row with no `
 payload ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)). Saving the character sets the
 `character_id` and empties the payload. A portrait that nobody keeps is deleted 24 hours after `finished_at`.
 
-A `story_draft` row holds the user's description in its payload and the proposed world in `result_json`
-([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)). It points at no world, and it is deleted 24 hours after
+A `story_draft` row holds the user's description in its payload, for a scenario also the texts of the form, and the
+proposed world or scenario in `result_json` ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)). It points at
+no world and no scenario; `character_id` is the character that a scenario is for. It is deleted 24 hours after
 `finished_at`, saved or not.
 
 ### `model_lifecycle_events`

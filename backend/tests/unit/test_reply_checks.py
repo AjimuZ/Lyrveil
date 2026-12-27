@@ -18,6 +18,7 @@ from lyrveil.consistency.checks import (
     SentenceSplitter,
     TurnCutoff,
     active_notes,
+    acts_in_person,
     check_reply,
     first_stop,
     note_text,
@@ -358,6 +359,13 @@ def test_v14_runs_for_italian_only_and_never_stops_a_reply() -> None:
     lei_en = CheckRules(frozenset({"bruno"}), 42, "maschile", "lei", "non_indicato", "en")
     assert "V14" not in hits("*le prende la mano*", lei_en)
     assert "V14" not in STOPPING
+
+
+def test_a_text_without_a_chat_is_read_with_the_phrases_of_v14() -> None:
+    assert acts_in_person("Finalmente sei qui. Siediti vicino a me.")
+    assert not acts_in_person("Quando ci vediamo ti prendo per mano.")
+    assert acts_in_person("*Le prende la mano*", "lei")
+    assert not acts_in_person("*Le prende la mano*"), "to someone called tu it is another person"
 
 
 # --- The streaming halves --------------------------------------------------------------------------------------

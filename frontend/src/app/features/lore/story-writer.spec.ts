@@ -47,7 +47,7 @@ describe('StoryWriter', () => {
   async function ask(): Promise<unknown> {
     button()?.click();
     fixture.detectChanges();
-    const request = backend.expectOne('/api/v1/lore/drafts');
+    const request = backend.expectOne((candidate) => candidate.url.endsWith('/drafts'));
     request.flush(job('queued'), { status: 202, statusText: 'Accepted' });
     await pass(0);
     return request.request.body;
@@ -62,7 +62,9 @@ describe('StoryWriter', () => {
     fixture.componentRef.setInput('label', 'story.entries.label');
     fixture.componentRef.setInput('hint', 'story.entries.hint');
     fixture.componentRef.setInput('action', 'story.entries.ask');
-    fixture.componentRef.setInput('bookId', 'w1');
+    fixture.componentRef.setInput('path', '/lore/drafts');
+    fixture.componentRef.setInput('details', { book_id: 'w1' });
+    fixture.componentRef.setInput('askable', false);
     fixture.componentRef.setInput('text', '');
     written = [];
     fixture.componentInstance.written.subscribe((proposal) => written.push(proposal));
@@ -79,10 +81,9 @@ describe('StoryWriter', () => {
     expect(root.querySelector('label')?.htmlFor).toBe(field()?.id);
     expect(root.querySelector(`#${field()?.getAttribute('aria-describedby') ?? ''}`)?.textContent).toContain('la locanda');
     expect(button()?.disabled).toBe(true);
-    write('   ');
-    expect(button()?.disabled).toBe(true);
-
     write('  La locanda del porto.  ');
+    fixture.componentRef.setInput('askable', true);
+    fixture.detectChanges();
     expect(button()?.textContent?.trim()).toBe('Proponi le voci');
     expect(await ask()).toEqual({ description: 'La locanda del porto.', language: 'it', book_id: 'w1' });
     expect(progress()).toBe('In coda: posizione 2.');
@@ -101,6 +102,7 @@ describe('StoryWriter', () => {
   });
 
   it('stops the job, and leaves the text and the focus where a new question starts', async () => {
+    fixture.componentRef.setInput('askable', true);
     write('La locanda del porto.');
     await ask();
     expect(button()?.textContent?.trim()).toBe('Ferma');
@@ -116,8 +118,13 @@ describe('StoryWriter', () => {
   });
 
   it('says that the model could not write, and lets the user ask again', async () => {
-    write('La locanda del porto.');
-    await ask();
+    fixture.componentRef.setInput('askable', true);
+    // A route may take a request without a description, and the texts in another language.
+    fixture.componentRef.setInput('path', '/scenarios/drafts');
+    fixture.componentRef.setInput('details', { character_id: null });
+    fixture.componentRef.setInput('language', 'fr');
+    fixture.detectChanges();
+    expect(await ask()).toEqual({ description: '', language: 'fr', character_id: null });
     await pass(JOB_POLL_MS);
     read().flush(job('failed', { error_code: 'STRUCTURED_OUTPUT_INVALID', error_detail: 'Serve almeno una voce.' }));
     await pass(0);

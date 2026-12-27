@@ -669,6 +669,18 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **More entries for a world that exists.** In one of them ask twice in **Aggiungi voci da una descrizione**, for
   something that is missing. The new entries agree with the world, and none repeats one that is there
   ([P31.8](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-16](testing.md#lore)).
+- [ ] **Scenarios written by the text model.** In **Scenari > Nuovo scenario**, describe ten situations in **Fallo
+  scrivere al modello**, one or two sentences each, and press **Scrivi i campi vuoti**: five for one character, five for
+  any. In three of them put the two in one place on purpose («siamo a cena insieme»). For each write down the seconds,
+  whether **Messaggio iniziale** or **Ambientazione** has the two in the same place, whether the texts say about you
+  something that you did not write, and whether the message sounds like the character. Write down a name copied from the
+  example of the prompt (a missed train, a closed suitcase) too. When more than one in ten has the two together, the
+  first rule of `scenario_draft.v1` needs other words
+  ([P31.8](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-17](testing.md#lore)).
+- [ ] **A scenario with fields of yours.** Write only **Titolo** and **Ambientazione**, leave the description of the
+  writer blank and press **Scrivi i campi vuoti**. The two stay as they are, and the others agree with them. Save it and
+  start a chat: the first message shows names and no braces
+  ([P31.8](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-17](testing.md#lore)).
 - [ ] **Export a world and import it again**, then import a wrong file. The report counts the entries, and the wrong
   file shows why in words ([P22.5](roadmap.md#p22-functions-without-a-screen), [T-LOR-09](testing.md#lore)).
 - [ ] **Which real cards are refused.** In **Nuovo personaggio** give **Parti da una character card** ten downloaded
@@ -1068,6 +1080,10 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   bottom bar and the gesture that goes back ask before it is lost; write down what a reload does, because a phone may
   not ask. With a screen reader the wait, the number of entries and a refused entry are read out
   ([P31.7](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-16](testing.md#lore)).
+- [ ] **A scenario from a description**, on a phone 320 px wide. While the model writes, type a text in
+  **Ambientazione**: it stays when the others arrive. The line above the fields names what was written, a screen reader
+  reads it, and **Annulla** asks before the texts are lost ([P31.7](roadmap.md#p31-worlds-and-scenarios-together),
+  [T-LOR-17](testing.md#lore)).
 - [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
   rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
   ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).

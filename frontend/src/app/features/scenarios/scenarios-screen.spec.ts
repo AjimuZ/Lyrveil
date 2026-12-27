@@ -1,12 +1,14 @@
-// The form of a scenario: its persona, which a save never loses, and the worlds that a new one is created with. And the
-// copy of a scenario.
+// The form of a scenario: its persona, which a save never loses, the worlds that a new one is created with, and the texts
+// that the text model writes in its blank fields. And the copy of a scenario.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { Announcer } from '../../core/shell/announcer';
-import { LoreBook } from '../lore/lore.model';
+import { LoreBook, ScenarioProposal } from '../lore/lore.model';
+import { StoryWriter } from '../lore/story-writer';
 import { Persona } from '../personas/persona.model';
 import { Scenario, ScenarioFields } from './scenario.model';
 import { ScenariosScreen } from './scenarios-screen';
@@ -107,10 +109,11 @@ describe('ScenariosScreen, the form and the copy of a scenario', () => {
     stored: Scenario,
     personas: readonly Persona[] | null,
     worlds: readonly LoreBook[] | null = [],
+    characters: readonly object[] = [],
   ): Promise<void> {
     fixture.detectChanges();
     backend.expectOne(isList).flush({ items: [stored] });
-    backend.expectOne('/api/v1/characters').flush({ items: [] });
+    backend.expectOne('/api/v1/characters').flush({ items: characters });
     for (const [url, items] of [
       ['/api/v1/personas?status=active', personas],
       ['/api/v1/lore/worlds?status=active', worlds],
@@ -138,12 +141,27 @@ describe('ScenariosScreen, the form and the copy of a scenario', () => {
   function newScenario(title: string): void {
     button('Nuovo scenario').click();
     fixture.detectChanges();
-    const field = root.querySelector<HTMLInputElement>('#scenario-title');
+    write('scenario-title', title);
+  }
+
+  function write(id: string, value: string): void {
+    const field = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`);
     if (field === null) {
-      throw new Error('no title');
+      throw new Error(`no field ${id}`);
     }
-    field.value = title;
+    field.value = value;
     field.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+  }
+
+  const valueOf = (id: string): string | undefined =>
+    root.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`)?.value;
+  const written = (): string | undefined => root.querySelector('[data-testid="scenario-written"]')?.textContent?.trim();
+
+  /** The writer of the open form gets the proposal of the text model. */
+  function receive(fields: ScenarioProposal['fields']): void {
+    const writer = fixture.debugElement.query(By.directive(StoryWriter)).componentInstance as StoryWriter;
+    writer.written.emit({ task: 'scenario', fields });
     fixture.detectChanges();
   }
 
@@ -238,6 +256,91 @@ describe('ScenariosScreen, the form and the copy of a scenario', () => {
     expect(worldChips()).toHaveLength(0);
     expect(root.querySelector('lyr-world-links')).not.toBeNull();
     expect(await save('PUT', '/api/v1/scenarios/s1')).not.toHaveProperty('world_ids');
+  });
+
+  it('asks the text model for the blank fields, in the language of the character (T-LOR-17)', async () => {
+    await open(scenario('s1'), [], [], [{ id: 'c1', full_name: 'Alba Neri', primary_language: 'fr' }]);
+    button('Nuovo scenario').click();
+    fixture.detectChanges();
+    expect(document.activeElement?.id).toBe('scenario-form-title');
+    // Nothing to start from yet: a description or a field with a text is needed.
+    expect(button('Scrivi i campi vuoti').disabled).toBe(true);
+    write('scenario-title', 'Il faro');
+    expect(button('Scrivi i campi vuoti').disabled).toBe(false);
+    const character = root.querySelector<HTMLSelectElement>('#scenario-character');
+    if (character !== null) {
+      character.value = 'c1';
+      character.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    write('scenario-story-text', 'Si scrivono da un mese.');
+    button('Scrivi i campi vuoti').click();
+    const request = backend.expectOne('/api/v1/scenarios/drafts');
+    expect(request.request.body).toEqual({
+      description: 'Si scrivono da un mese.',
+      language: 'fr',
+      character_id: 'c1',
+      current: { title: 'Il faro', description: '', setting: '', opening_message: '' },
+    });
+    request.flush({ code: 'CONFLICT', detail: 'Troppe richieste in coda: riprova tra poco.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    expect(root.querySelector('lyr-story-writer [role="alert"]')?.textContent).toContain('Troppe richieste in coda');
+
+    for (const field of ['description', 'setting', 'opening']) {
+      write(`scenario-${field}`, 'Scritto da me.');
+    }
+    expect(button('Scrivi i campi vuoti').disabled).toBe(true);
+    expect(root.querySelector('#scenario-story-hint')?.textContent).toContain('Tutti i campi hanno già un testo.');
+  });
+
+  it('fills only the fields that are still blank when the texts arrive, and saves them corrected (T-LOR-17)', async () => {
+    await open(scenario('s1'), []);
+    newScenario('Il faro');
+    // Written while the model was writing.
+    write('scenario-setting', 'Una sera di vento.');
+    receive({ description: 'Si scrivono da un mese.', setting: 'Un mattino.', opening_message: 'sei a casa?' });
+    expect(['title', 'description', 'setting', 'opening'].map((field) => valueOf(`scenario-${field}`))).toEqual([
+      'Il faro',
+      'Si scrivono da un mese.',
+      'Una sera di vento.',
+      'sei a casa?',
+    ]);
+    expect(written()).toBe('Campi scritti dal modello: Descrizione, Messaggio iniziale. Controllali, poi salva lo scenario.');
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+
+    write('scenario-opening', 'ciao {{user}}, sei a casa?');
+    const sent = await save('POST', '/api/v1/scenarios');
+    expect([sent.description, sent.setting, sent.opening_message]).toEqual([
+      'Si scrivono da un mese.',
+      'Una sera di vento.',
+      'ciao {{user}}, sei a casa?',
+    ]);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('asks before the texts of the model are lost, and keeps the persona of the scenario (T-LOR-17)', async () => {
+    const answer = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await open(scenario('s1', { persona_id: 'p2' }), [persona('p1', 'Marco', true), persona('p2', 'Marta')]);
+    await edit();
+    receive({ setting: 'Al faro.' });
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    for (const label of ['Annulla', 'Nuovo scenario', 'Modifica']) {
+      button(label).click();
+      fixture.detectChanges();
+      expect(valueOf('scenario-setting'), label).toBe('Al faro.');
+    }
+    expect(answer).toHaveBeenCalledTimes(3);
+    expect(personaField()?.value).toBe('p2');
+
+    answer.mockReturnValue(true);
+    button('Nuovo scenario').click();
+    fixture.detectChanges();
+    expect(valueOf('scenario-setting')).toBe('');
+    expect(written()).toBeUndefined();
+    button('Annulla').click();
+    fixture.detectChanges();
+    expect(root.querySelector('form')).toBeNull();
+    expect(answer).toHaveBeenCalledTimes(4);
+    answer.mockRestore();
   });
 
   it('copies a scenario once, puts the copy first and says its title (T-LOR-13)', async () => {

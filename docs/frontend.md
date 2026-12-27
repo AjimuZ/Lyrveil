@@ -1330,6 +1330,20 @@ Since P31.6 a card has **Duplica** after **Modifica**: "<title> (copia)", with t
 **Attivi**, also when the original is in **Archiviati**, and its title is announced. A refused copy shows the server's
 reason above the list. Tests: T-LOR-13 in the same three files.
 
+Written in P31.7 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)), the form of a new or a saved scenario
+opens with **Fallo scrivere al modello**, the `lyr-story-writer` of [Worlds and lore](#11-worlds-and-lore-partly-built):
+
+- **Scrivi i campi vuoti** sends the description with the four texts of the form and the chosen character to `POST
+  /scenarios/drafts`. The button is off with nothing to start from, neither a description nor a text, and when no field
+  is empty: the hint then says to clear the one to write again.
+- The texts are asked in the language of the scenario, else in that of its character, else in that of the interface.
+- An answer fills the fields that are still empty when it arrives, so a text typed while the model wrote stays. A line
+  names the filled fields and takes the focus, unless the user is writing elsewhere.
+- Until **Salva scenario**, the texts exist only in the form. Leaving the screen, **Annulla**, another scenario and a
+  reload ask first (`leave-guard.ts`, `core/shell/unload-warning.ts`). **Nuovo scenario** on an open form of a new one
+  keeps what is there and goes to its title.
+- Tests: T-LOR-17 in `story-writer.spec.ts`, `scenarios-screen.spec.ts` and `scenarios.spec.mjs`.
+
 ### 8. General settings
 
 Display name, **Come rivolgersi a te** (**Al femminile**, **Al maschile** or **Non indicato**), time zone view, interface language (`it` in 1.0), default language for new characters, first-start notice, global proactive switch, image auto-detect, contextual images, diagnostic mode, and links to the other sections.

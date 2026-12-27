@@ -24,9 +24,10 @@ still not run.
   colour of its own, the picture of the chat says how many are not in it, and the line under the title says who is there
   while nobody writes. Who leaves a group keeps the name on its messages. In the menu of a larger group **Personaggi del
   gruppo** leads to the profile and the memory of each. Written, not yet run.
-- The text model can write a world, or more entries for one, from a description in your words (P31.7,
-  [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)). It proposes up to 8 entries with their keywords and
-  saves nothing. For now only the API does it: the app follows. Written, not yet run.
+- The text model can write a scenario from a description in your words (P31.7, [ADR
+  0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello**, in the form of a
+  scenario. It writes only the empty fields and changes none that you wrote, and for one character it follows who that
+  is and how it writes. You correct the texts, and nothing is saved before **Salva scenario**. Written, not yet run.
 - The text model can write a world, or more entries for one, from a description in your words (P31.7, [ADR
   0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello** in **Nuovo mondo**, and
   **Aggiungi voci da una descrizione** in the page of a world. It proposes up to 8 entries with their keywords. You

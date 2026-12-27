@@ -80,6 +80,7 @@ export const routes: Routes = [
   {
     path: 'scenarios',
     loadComponent: () => import('./features/scenarios/scenarios-screen').then((module) => module.ScenariosScreen),
+    canDeactivate: [leaveWithConfirmation],
     data: { screen: 'screen.scenarios' satisfies TextKey },
   },
   {

@@ -1,9 +1,10 @@
-"""T-LOR-14 and the cleanup of T-LOR-15 with `fake_kobold`, over real HTTP, through the job worker and the API: the
-text model proposes a world, or more entries for one that exists, and nothing is saved by the job.
+"""T-LOR-14, the cleanup of T-LOR-15 and the drafts of T-LOR-17 with `fake_kobold`, over real HTTP, through the job
+worker and the API: the text model proposes a world, more entries for one that exists, or the empty fields of a
+scenario, and nothing is saved by the job.
 
-The draft is queued by `POST /lore/drafts`, run by the real JobScheduler under an llm lease with StoryDraftService and
-KoboldCppRuntime, and read back with `GET /jobs/{id}`. What a proposal leaves out is in tests/unit/test_story_draft.py,
-and the routes that save one are in test_lore_api.py.
+The draft is queued by `POST /lore/drafts` or `POST /scenarios/drafts`, run by the real JobScheduler under an llm lease
+with StoryDraftService and KoboldCppRuntime, and read back with `GET /jobs/{id}`. What a proposal leaves out or refuses
+is in tests/unit/test_story_draft.py, and the routes that save one are in test_lore_api.py and test_scenarios.py.
 """
 
 import json
@@ -25,6 +26,7 @@ from lyrveil.jobs.scheduler import JobScheduler, read, write
 from lyrveil.main import create_app
 from lyrveil.persistence import lore as repository
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.prompts.scenario_draft import EXAMPLE_SCENARIO
 from lyrveil.prompts.world_draft import EXAMPLE_ENTRIES, EXAMPLE_WORLD, MAX_LENGTH
 from lyrveil.runtimes.koboldcpp import KoboldCppRuntime
 from lyrveil.services.lore_rules import checked_entry
@@ -36,6 +38,7 @@ NOW = "2026-12-27T10:00:00.000Z"
 DESCRIPTION = "Un arcipelago di pescatori dove il mare si ritira ogni sette anni."
 MINOR_TEXT = "Una bambina di sette anni abita al faro."
 NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0}
+IN_PERSON = "Siediti qui accanto a me, ti verso un bicchiere."
 
 
 @pytest.fixture
@@ -72,6 +75,14 @@ def ask(client: TestClient, **body: object) -> str:
     job = response.json()
     assert (job["kind"], job["status"], job["queue_position"]) == ("story_draft", "queued", 1)
     return str(job["id"])
+
+
+def ask_scenario(client: TestClient, **body: object) -> str:
+    """Asks for the empty fields of a scenario and returns the id of the job."""
+    response = client.post(f"{API}/scenarios/drafts", json={"description": "Ci siamo persi in stazione.", **body})
+    assert response.status_code == 202, response.text
+    assert response.json()["kind"] == "story_draft"
+    return str(response.json()["id"])
 
 
 def result_of(client: TestClient, job_id: str) -> dict[str, Any]:
@@ -290,3 +301,64 @@ async def test_a_draft_leaves_the_job_table_a_day_after_it_ended(
     left = read(engine, lambda connection: connection.execute(text("SELECT id FROM generation_jobs")).scalars().all())
     assert sorted(left) == sorted([waiting, other.id]), "a draft that waits stays, and so does another kind"
     assert client.get(f"{API}/jobs/{ended}").status_code == 404
+
+
+@pytest.mark.anyio
+async def test_a_scenario_is_proposed_from_a_description_and_nothing_is_saved(
+    client: TestClient, engine: Engine, fake: FakeKobold
+) -> None:
+    job_id = ask_scenario(client)
+    fake.script("POST /api/v1/generate", answer(written(EXAMPLE_SCENARIO)))
+
+    await run_draft(engine, fake)
+
+    assert result_of(client, job_id) == {"task": "scenario", "fields": EXAMPLE_SCENARIO, "attempts": 1}
+    assert client.get(f"{API}/scenarios").json() == {"items": []}
+    assert client.post(f"{API}/scenarios", json=EXAMPLE_SCENARIO).status_code == 201, "it can be saved as it is"
+
+
+@pytest.mark.anyio
+async def test_only_the_empty_fields_are_written_in_the_voice_of_the_character(
+    client: TestClient, engine: Engine, fake: FakeKobold
+) -> None:
+    """The opening message acts in person at first, so it is asked for once more."""
+    character = add_character(engine)
+    current = {"title": "  Il faro ", "description": "Si scrivono da un mese."}
+    job_id = ask_scenario(client, description="", current=current, character_id=character)
+    missing = {name: EXAMPLE_SCENARIO[name] for name in ("setting", "opening_message")}
+    fake.script(
+        "POST /api/v1/generate",
+        answer(written({**missing, "opening_message": IN_PERSON})),
+        answer(written(missing)),
+    )
+
+    await run_draft(engine, fake)
+
+    first, repair = generations(fake)
+    assert '"opening_message"' in first["grammar"].replace("\\", "")
+    assert '"title"' not in first["grammar"].replace("\\", "")
+    assert "Personaggio, {{char}}: Alba, 30 anni" in first["prompt"]
+    assert '{"title":"Il faro","description":"Si scrivono da un mese."}' in first["prompt"]
+    assert "Non era valida: Il messaggio iniziale mette i due nello stesso posto" in repair["prompt"]
+    assert result_of(client, job_id) == {"task": "scenario", "fields": missing, "attempts": 2}
+
+    owner = "SELECT character_id FROM generation_jobs WHERE id = :id"
+    stored = read(engine, lambda connection: connection.execute(text(owner), {"id": job_id}).scalar_one())
+    assert stored == character, "the draft goes with the character"
+
+
+def test_a_scenario_that_cannot_be_drafted_queues_nothing(client: TestClient, engine: Engine) -> None:
+    for body, status, code in (
+        ({}, 422, "VALIDATION_ERROR"),
+        ({"description": " ", "current": {"title": "  "}}, 422, "VALIDATION_ERROR"),
+        ({"description": "Al faro.", "current": EXAMPLE_SCENARIO}, 422, "VALIDATION_ERROR"),
+        ({"description": "Al faro.", "current": {"title": "x" * 201}}, 422, "VALIDATION_ERROR"),
+        ({"description": MINOR_TEXT}, 422, "CONTENT_POLICY_BLOCKED"),
+        ({"description": "Al faro.", "current": {"setting": MINOR_TEXT}}, 422, "CONTENT_POLICY_BLOCKED"),
+        ({"description": "Al faro.", "character_id": new_id()}, 404, "NOT_FOUND"),
+    ):
+        refused = client.post(f"{API}/scenarios/drafts", json=body)
+        assert (refused.status_code, refused.json()["code"]) == (status, code), body
+    for body in ({"description": "Al faro.", "language": "tlh"}, {"description": "Al faro.", "title": "Il faro"}):
+        assert client.post(f"{API}/scenarios/drafts", json=body).status_code == 422, body
+    assert job_count(engine) == 0

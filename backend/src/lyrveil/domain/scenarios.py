@@ -7,6 +7,13 @@ MAX_TITLE_CHARS = 200
 MAX_DESCRIPTION_CHARS = 2000
 MAX_SETTING_CHARS = 2000
 MAX_OPENING_CHARS = 2000
+# The texts of a scenario: the field, the Italian name that the refusals use and the longest value.
+TEXT_FIELDS = (
+    ("title", "titolo", MAX_TITLE_CHARS),
+    ("description", "descrizione", MAX_DESCRIPTION_CHARS),
+    ("setting", "ambientazione", MAX_SETTING_CHARS),
+    ("opening_message", "messaggio iniziale", MAX_OPENING_CHARS),
+)
 
 
 class ScenarioStatus(StrEnum):

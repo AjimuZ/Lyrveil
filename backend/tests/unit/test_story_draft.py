@@ -1,13 +1,17 @@
 """T-LOR-14 without a model: the grammars of a proposed world and of more entries, the worked examples of their prompts,
-and what is left out of an answer and counted. The job is in tests/integration/test_story_drafts.py."""
+and what is left out of an answer and counted. T-LOR-17 without a model: the empty fields of a scenario, which alone are
+asked for, and the texts that are refused. The jobs are in tests/integration/test_story_drafts.py."""
 
 import json
 from typing import Any
 
 import pytest
 
+from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.lore import MAX_TITLE_CHARS
-from lyrveil.domain.story_draft import MAX_DRAFT_ENTRIES, DraftEntry
+from lyrveil.domain.story_draft import MAX_DRAFT_ENTRIES, DraftEntry, scenario_draft
+from lyrveil.prompts import scenario_draft as scenario_prompt
+from lyrveil.prompts.gbnf import schema_to_gbnf
 from lyrveil.prompts.structured import OutputRejectedError, Repair
 from lyrveil.prompts.world_draft import (
     EXAMPLE_DESCRIPTION,
@@ -27,11 +31,14 @@ from lyrveil.services.story_drafts import (
     _shown_titles,
     clean_entries,
     propose_entries,
+    propose_scenario,
     propose_world,
 )
 from unit.test_character_draft import compact, matches
 
 NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0}
+EXAMPLE_SCENARIO = scenario_prompt.EXAMPLE_SCENARIO
+ALL_FIELDS = list(EXAMPLE_SCENARIO)
 MINOR_TEXT = "Una bambina di sette anni abita al faro."
 
 
@@ -153,3 +160,85 @@ def test_the_model_reads_the_first_titles_within_their_limits_and_none_that_the_
     assert _shown_titles(["La torre", "", "La bambina del faro", "Il porto"]) == ["La torre", "Il porto"]
     assert _shown_titles(f"Voce {number}" for number in range(200)) == [f"Voce {n}" for n in range(MAX_KNOWN_TITLES)]
     assert len(_shown_titles(["x" * MAX_TITLE_CHARS] * 60)) == 37, "3,000 characters of titles at most"
+
+
+def test_only_the_empty_fields_of_a_scenario_are_asked_for() -> None:
+    assert matches(schema_to_gbnf(scenario_draft(ALL_FIELDS)), compact(EXAMPLE_SCENARIO))
+    missing = ["setting", "opening_message"]
+    part = {name: EXAMPLE_SCENARIO[name] for name in missing}
+    grammar = schema_to_gbnf(scenario_draft(missing))
+    assert matches(grammar, compact(part))
+    assert not matches(grammar, compact(EXAMPLE_SCENARIO))
+    assert propose_scenario(part, missing, "it") == {"fields": part}
+    assert propose_scenario(EXAMPLE_SCENARIO, ALL_FIELDS, "it") == {"fields": EXAMPLE_SCENARIO}, "the worked example"
+    with pytest.raises(OutputRejectedError, match="title"):
+        propose_scenario(EXAMPLE_SCENARIO, missing, "it")
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "reason"),
+    [
+        pytest.param("setting", "  ", "«ambientazione» è vuoto", id="blank"),
+        pytest.param("description", "x" * 2001, "supera 2000 caratteri", id="too long"),
+        pytest.param("setting", "{{nome}} è a casa.", "può contenere solo", id="another placeholder"),
+        pytest.param("opening_message", "ciao {user}", "può contenere solo", id="single braces"),
+        pytest.param("title", "Il treno di {{char}}", "Il titolo non può", id="a placeholder in the title"),
+        pytest.param("opening_message", "Siediti qui accanto a me.", "si scrivono dal telefono", id="in person"),
+    ],
+)
+def test_a_text_of_a_scenario_that_could_not_be_saved_or_breaks_the_rule_of_the_phone_is_refused(
+    name: str, value: str, reason: str
+) -> None:
+    with pytest.raises(OutputRejectedError, match=reason) as refused:
+        propose_scenario({**EXAMPLE_SCENARIO, name: value}, ALL_FIELDS, "it")
+    assert not isinstance(refused.value, ProposalBlockedError)
+
+
+def test_a_scenario_about_a_minor_is_blocked_and_a_long_title_is_cut() -> None:
+    with pytest.raises(ProposalBlockedError) as blocked:
+        propose_scenario({**EXAMPLE_SCENARIO, "setting": MINOR_TEXT}, ALL_FIELDS, "it")
+    assert "bambina" not in blocked.value.detail
+    long_title = "Il treno perso " * 20
+    proposed = propose_scenario({**EXAMPLE_SCENARIO, "title": long_title}, ALL_FIELDS, "it")["fields"]
+    assert 180 < len(proposed["title"]) <= 200
+    assert long_title.startswith(f"{proposed['title']} "), "cut between two words"
+
+
+def test_the_rule_of_the_phone_reads_italian_and_the_form_of_address_of_the_character() -> None:
+    courtesy = {**EXAMPLE_SCENARIO, "opening_message": "Prego, *Le prende la mano* finalmente."}
+    assert propose_scenario(courtesy, ALL_FIELDS, "it")["fields"] == courtesy
+    with pytest.raises(OutputRejectedError, match="telefono"):
+        propose_scenario(courtesy, ALL_FIELDS, "it", "lei")
+    in_person = {**EXAMPLE_SCENARIO, "opening_message": "Siediti qui accanto a me."}
+    assert propose_scenario(in_person, ALL_FIELDS, "en")["fields"] == in_person
+
+
+def scenario_text(written: dict[str, str], missing: list[str], card: CharacterCard | None = None) -> str:
+    return scenario_prompt.render_prompt("mistral_v3_tekken", "Al faro.", "it", written, missing, card, None)
+
+
+def test_the_prompt_of_a_scenario_names_the_fields_to_write_and_holds_the_others_and_the_character() -> None:
+    missing = ["setting", "opening_message"]
+    prompt = scenario_text({"title": "Il faro", "description": "Si scrivono da un mese."}, missing)
+    asked = 'Campi da scrivere: "setting", "opening_message"'
+    assert "1. I due si scrivono sempre dal telefono" in prompt
+    assert prompt.count(asked) == 2, "in the worked example and in the request"
+    data = 'Campi già scritti:\n{"title":"Il faro","description":"Si scrivono da un mese."}'
+    assert f"Descrizione dell'utente:\nAl faro.\n\n{data}\n\n{asked}" in prompt
+    assert "Personaggio, " not in prompt
+
+    everything = scenario_text({}, ALL_FIELDS)
+    assert "Campi già scritti" not in everything
+    assert f"Risposta:\n{compact(EXAMPLE_SCENARIO)}" in everything
+
+    card = CharacterCard.model_validate(
+        {
+            "identity": {"first_name": "Alba", "age": 30, "grammatical_gender": "femminile", "occupation": "Guardiana"},
+            "communication": {"address_form": "lei", "examples": [{"character": f"messaggio {n}"} for n in range(3)]},
+        }
+    )
+    known = scenario_text({}, ALL_FIELDS, card)
+    assert "Personaggio, {{char}}: Alba, 30 anni, femminile.\nLavoro: Guardiana\nCome scrive: " in known
+    assert "dà del lei." in known
+    assert "Un suo messaggio: messaggio 1\n" in known
+    assert "messaggio 2" not in known

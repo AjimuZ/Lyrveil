@@ -82,6 +82,9 @@
             label="story.world.label"
             hint="story.world.hint"
             action="story.world.ask"
+            path="/lore/drafts"
+            [details]="{ book_id: null }"
+            [askable]="request().trim() !== ''"
             [(text)]="request"
             (written)="show($event)"
           />

@@ -1,12 +1,14 @@
 // P03.7a: several conversations per character, and the scenario screen (create, edit, search, archive, delete) with a
 // new chat started from a scenario, through nginx and the real backend with the fake runtimes behind it. T-LOR-11: the
 // scenario is created with a world, which the chat then reads. T-LOR-13: a copy of the scenario has the same world.
+// T-LOR-17: the text model writes the blank fields of a scenario, and the page plays the model.
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them.
 import { expect, test } from '@playwright/test';
 
 import { axeViolations } from '../support/axe.mjs';
 import { bubble, openChat, startChatWithNewCharacter, uniqueName } from '../support/chats.mjs';
+import { playStories } from '../support/stories.mjs';
 
 /** The opening message of the scenario, and what the chat with `name` shows of it. */
 const OPENING = 'Sono {{char}}, qui piove da un\'ora. Tu dove sei?';
@@ -123,6 +125,58 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await page.goto('/chats');
   await openChat(page, name);
   await expect(bubble(page, openingOf(name))).toBeVisible();
+});
+
+test('the text model writes the blank fields of a scenario, which the user corrects and saves (T-LOR-17)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const title = uniqueName('Stazione');
+  const opening = "com'è finita con il tuo treno, {{user}}?";
+  const asked = await playStories(page, '/scenarios/drafts', [
+    {
+      task: 'scenario',
+      fields: {
+        description: '{{char}} e {{user}} hanno perso lo stesso treno.',
+        setting: 'È sera, e {{char}} è a casa.',
+        opening_message: opening,
+      },
+    },
+    { task: 'scenario', fields: { setting: 'È mattina, e {{char}} è al lavoro.' } },
+  ]);
+  await page.goto('/scenarios');
+  await page.getByRole('button', { name: 'Nuovo scenario' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Nuovo scenario' })).toBeFocused();
+  const write = page.getByRole('button', { name: 'Scrivi i campi vuoti' });
+  await expect(write).toBeDisabled();
+  await page.getByLabel('Titolo').fill(title);
+  await page.getByRole('textbox', { name: 'Fallo scrivere al modello' }).fill('Ci siamo conosciuti ieri in stazione.');
+  await write.click();
+  await expect(page.getByTestId('story-progress')).toHaveText('Il modello sta scrivendo…');
+  await expect(page.getByTestId('scenario-written')).toHaveText(
+    'Campi scritti dal modello: Descrizione, Ambientazione, Messaggio iniziale. Controllali, poi salva lo scenario.',
+  );
+  await expect(page.getByTestId('scenario-written')).toBeFocused();
+  await expect(page.getByLabel('Titolo')).toHaveValue(title);
+  await expect(page.getByLabel('Messaggio iniziale')).toHaveValue(opening);
+  await expect(write).toBeDisabled();
+  expect(await axeViolations(page)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  // Leaving asks first. An emptied field is written again, in agreement with the others.
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('navigation', { name: 'Storie', exact: true }).getByRole('link', { name: 'Mondi', exact: true }).click();
+  await expect(page).toHaveURL(/\/scenarios$/);
+  const setting = page.getByLabel('Ambientazione');
+  await setting.fill('');
+  await write.click();
+  await expect(setting).toHaveValue('È mattina, e {{char}} è al lavoro.');
+  expect(asked.map((body) => body.current.title)).toEqual([title, title]);
+  expect(asked[0]).toMatchObject({ language: 'it', character_id: null, current: { description: '', opening_message: '' } });
+  expect(asked[1].current).toMatchObject({ setting: '', opening_message: opening });
+
+  await page.getByRole('button', { name: 'Salva scenario' }).click();
+  await expect(card(page, title)).toContainText('È mattina, e {{char}} è al lavoro.');
+  const stored = await (await page.request.get('/api/v1/scenarios')).json();
+  expect(stored.items.find((item) => item.title === title)?.opening_message).toBe(opening);
 });
 
 test('on a phone Storie switches between the scenarios and the worlds, and a world counts its entries', async ({ page }) => {

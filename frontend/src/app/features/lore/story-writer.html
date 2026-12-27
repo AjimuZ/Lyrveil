@@ -28,6 +28,6 @@
     </p>
     <button type="button" class="ob-btn ob-btn--secondary" (click)="stop()">{{ 'story.stop' | t }}</button>
   } @else {
-    <button type="button" class="ob-btn ob-btn--tonal" [disabled]="blank()" (click)="ask()">{{ action() | t }}</button>
+    <button type="button" class="ob-btn ob-btn--tonal" [disabled]="!askable()" (click)="ask()">{{ action() | t }}</button>
   }
 </div>

@@ -34,7 +34,9 @@
         label="story.entries.label"
         hint="story.entries.hint"
         action="story.entries.ask"
-        [bookId]="bookId()"
+        path="/lore/drafts"
+        [details]="{ book_id: bookId() }"
+        [askable]="request().trim() !== ''"
         [(text)]="request"
         (written)="show($event)"
       />

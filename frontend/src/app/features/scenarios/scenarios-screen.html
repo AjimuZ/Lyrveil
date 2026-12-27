@@ -13,12 +13,31 @@
 
     @if (editing() !== null) {
       <form class="ob-card form" novalidate aria-labelledby="scenario-form-title" (submit)="submit($event)">
-        <h2 class="form-title" id="scenario-form-title">
+        <h2 #formTitle class="form-title" id="scenario-form-title" tabindex="-1">
           {{ (editing() === 'new' ? 'scenarios.form.new' : 'scenarios.form.edit') | t }}
         </h2>
 
         @if (store.actionError(); as failure) {
           <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        }
+
+        <!-- Another scenario gets another writer, so a job that is still going is cancelled with the old form. -->
+        @for (target of [editing()]; track target) {
+          <lyr-story-writer
+            idPrefix="scenario-story"
+            label="story.scenario.label"
+            action="story.scenario.ask"
+            path="/scenarios/drafts"
+            [hint]="full() ? 'story.scenario.full' : 'story.scenario.hint'"
+            [details]="draftDetails()"
+            [language]="draftLanguage()"
+            [askable]="askable()"
+            [(text)]="request"
+            (written)="show($event)"
+          />
+        }
+        @if (written().length > 0) {
+          <p #writtenLine class="written" tabindex="-1" data-testid="scenario-written">{{ writtenText() }}</p>
         }
 
         <div class="ob-field">
@@ -280,12 +299,14 @@
     </p>
   </div>
 
-  <button
-    type="button"
-    class="ob-fab fab ob-only-phone"
-    [attr.aria-label]="'scenarios.new' | t"
-    (click)="newScenario()"
-  >
-    <ob-icon name="plus" [size]="24" />
-  </button>
+  @if (editing() === null) {
+    <button
+      type="button"
+      class="ob-fab fab ob-only-phone"
+      [attr.aria-label]="'scenarios.new' | t"
+      (click)="newScenario()"
+    >
+      <ob-icon name="plus" [size]="24" />
+    </button>
+  }
 </div>

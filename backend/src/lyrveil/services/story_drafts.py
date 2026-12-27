@@ -1,14 +1,15 @@
-"""StoryDraftService: the `story_draft` job, from a description in the user's words to a world, or to more entries for
-one that exists, which the user corrects before anything is saved (ADR 0118).
+"""StoryDraftService: the `story_draft` job, from a description in the user's words to a world, to more entries for one
+that exists, or to the empty fields of a scenario, which the user corrects before anything is saved (ADR 0118).
 
-`start_world` queues the job; the service is also its handler, which the scheduler runs under an llm lease. The proposal
-stays in the job's `result_json` and this service never writes a book: the user saves the texts through the lore routes,
-which check them as if they had been typed. An entry that could not be saved, or that repeats another, is left out and
-counted, so that one bad entry does not cost the whole answer.
+`start_world` and `start_scenario` queue the job; the service is also its handler, which the scheduler runs under an llm
+lease. The proposal stays in the job's `result_json` and this service never writes a book or a scenario: the user saves
+the texts through the lore and scenario routes, which check them as if they had been typed. An entry that could not be
+saved, or that repeats another, is left out and counted, so that one bad entry does not cost the whole answer. No text
+of a scenario can be left out: when one could not be saved, the answer is refused.
 
-The content guard (ADR 0018) reads the description and the texts of the world before the job is queued and again before
-the model runs, and every text the model writes. A job that ended is deleted a day later, because it holds a world that
-the user may have deleted since. No description, prompt or generated text is ever logged.
+The content guard (ADR 0018) reads the description and the texts of the world or of the scenario before the job is
+queued and again before the model runs, and every text the model writes. A job that ended is deleted a day later,
+because it holds a story that the user may have deleted since. No description, prompt or generated text is ever logged.
 """
 
 import textwrap
@@ -23,7 +24,10 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
+from lyrveil.consistency.checks import acts_in_person
 from lyrveil.consistency.content_guard import find_violation, normalize
+from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.card_placeholders import CHAR, USER, render_text
 from lyrveil.domain.errors import (
     ConflictError,
     ContentPolicyBlockedError,
@@ -42,15 +46,25 @@ from lyrveil.domain.lore import (
     LoreBook,
 )
 from lyrveil.domain.messages import JobRef
-from lyrveil.domain.story_draft import MAX_DRAFT_KEYS, MIN_WORLD_ENTRIES, DraftEntry, EntriesDraft, WorldDraft
+from lyrveil.domain.scenarios import TEXT_FIELDS
+from lyrveil.domain.story_draft import (
+    MAX_DRAFT_KEYS,
+    MIN_WORLD_ENTRIES,
+    DraftEntry,
+    EntriesDraft,
+    WorldDraft,
+    scenario_draft,
+)
 from lyrveil.jobs.handlers import INTERNAL, JobDone, JobFailedError, JobOutcome, RunContext
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import get_logger
+from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence import lore as lore_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.ports.text_runtime import TextRuntime
+from lyrveil.prompts import scenario_draft as scenario_prompt
 from lyrveil.prompts import world_draft
 from lyrveil.prompts.gbnf import schema_to_gbnf
 from lyrveil.prompts.structured import (
@@ -74,6 +88,7 @@ _CLEANUP_INTERVAL_S = 3600.0
 
 WORLD_TASK = "world"
 ENTRIES_TASK = "entries"
+SCENARIO_TASK = "scenario"
 
 # The job error code of a proposal that the content guard refused (docs/api.md, Errors).
 CONTENT_POLICY_BLOCKED = ContentPolicyBlockedError.code
@@ -87,6 +102,13 @@ _BLOCKED_NAME = "Il campo «name» descrive un minore o un contenuto che l'app n
 _BLOCKED_ENTRIES = "Alcune voci descrivono un minore o un contenuto che l'app non consente."
 _FEW_IN_WORLD = f"Servono almeno {MIN_WORLD_ENTRIES} voci diverse, ognuna con un testo e le sue parole chiave."
 _NO_NEW_ENTRY = "Serve almeno una voce nuova, con un titolo che non c'è ancora, un testo e le sue parole chiave."
+_NO_SUBJECT = "Scrivi di che cosa parla lo scenario."
+_NOTHING_MISSING = "Tutti i campi hanno già un testo."
+_NO_CHARACTER = "Personaggio non trovato."
+_TITLE_BRACES = "Il titolo non può contenere parentesi graffe."
+_IN_PERSON = "Il messaggio iniziale mette i due nello stesso posto: si scrivono dal telefono."
+# The names that stand for the character and the user while the texts of a scenario are checked.
+_SAMPLE_NAMES = ("Alba", "Dario")
 
 logger = get_logger(__name__)
 
@@ -219,6 +241,38 @@ def propose_entries(raw: dict[str, Any], known_titles: Iterable[str]) -> dict[st
     return _entries_of(_parsed(EntriesDraft, raw).entries, known_titles, 1, _NO_NEW_ENTRY)
 
 
+def propose_scenario(
+    raw: dict[str, Any], missing: Sequence[str], language: str, address_form: str = "tu"
+) -> dict[str, Any]:
+    """Returns the texts that `raw`, a parsed answer in `language`, proposes for the `missing` fields of a scenario, in
+    `fields`. `address_form` is how the character addresses the user.
+
+    Raises OutputRejectedError, with an Italian reason that quotes no text, for a blank text or one over its limit, for
+    braces that are not one of the two placeholders, of which a title takes none because it is shown as it is written,
+    and for an Italian opening message that acts as if the two were in the same place (ADR 0068). Raises
+    ProposalBlockedError when the content guard refuses a text."""
+    drafted = _parsed(scenario_draft(missing), raw).model_dump()
+    fields: dict[str, str] = {}
+    for name, label, limit in TEXT_FIELDS:
+        if name not in missing:
+            continue
+        text = _one_line(drafted[name], limit) if name == "title" else drafted[name].strip()
+        if not text:
+            raise OutputRejectedError(f"Il campo «{label}» è vuoto.")
+        if len(text) > limit:
+            raise OutputRejectedError(f"Il campo «{label}» supera {limit} caratteri.")
+        if find_violation(text) is not None:
+            raise ProposalBlockedError(f"Il campo «{label}» descrive un minore o un contenuto che l'app non consente.")
+        rendered = text if name == "title" else render_text(text, *_SAMPLE_NAMES)
+        if "{" in rendered or "}" in rendered:
+            only = f"Il campo «{label}» può contenere solo {CHAR} e {USER}, con le doppie graffe."
+            raise OutputRejectedError(_TITLE_BRACES if name == "title" else only)
+        if name == "opening_message" and language == "it" and acts_in_person(rendered, address_form):
+            raise OutputRejectedError(_IN_PERSON)
+        fields[name] = text
+    return {"fields": fields}
+
+
 def _shown_titles(newest_first: Iterable[str]) -> list[str]:
     """Returns the titles that the model reads: the first ones, within MAX_KNOWN_TITLES and MAX_KNOWN_TITLES_CHARS,
     without those that the content guard refuses today."""
@@ -241,6 +295,24 @@ def _checked_request(description: str) -> str:
         raise ValidationFailedError(_TOO_LONG)
     guard_text(text, "descrizione")
     return text
+
+
+def _missing_fields(current: Mapping[str, str]) -> list[str]:
+    return [name for name, _, _ in TEXT_FIELDS if not current[name].strip()]
+
+
+def _checked_scenario_request(description: str, current: Mapping[str, str]) -> str:
+    """Returns the trimmed description, which may be blank once a field is written. Raises as `start_scenario` says."""
+    missing = _missing_fields(current)
+    if not missing:
+        raise ValidationFailedError(_NOTHING_MISSING)
+    if not description.strip() and len(missing) == len(TEXT_FIELDS):
+        raise ValidationFailedError(_NO_SUBJECT)
+    for name, label, limit in TEXT_FIELDS:
+        if len(current[name]) > limit:
+            raise ValidationFailedError(f"Il campo «{label}» supera {limit} caratteri.")
+        guard_text(current[name], label)
+    return _checked_request(description) if description.strip() else ""
 
 
 class StoryDraftService:
@@ -282,10 +354,46 @@ class StoryDraftService:
         task = WORLD_TASK if book_id is None else ENTRIES_TASK
         payload = {"task": task, "description": text, "language": language, "book_id": book_id}
 
-        def work(connection: Connection) -> JobRef:
+        def check(connection: Connection) -> None:
             if book_id is not None:
                 self._world(connection, book_id)
-            job = self._queue.enqueue(connection, JobKind.STORY_DRAFT, payload)
+
+        return self._start(payload, check)
+
+    def start_scenario(
+        self, description: str, language: str, current: Mapping[str, str], character_id: str | None = None
+    ) -> JobRef:
+        """Queues the job that writes the blank fields of a scenario from `description`, in agreement with the others of
+        `current`, which holds the four texts of TEXT_FIELDS, and returns it. The texts are in `language`, a code of
+        LANGUAGE_NAMES. With `character_id` the model also reads who the character is and how it writes, and the job is
+        deleted with the character. Nothing else is written.
+
+        Raises ValidationFailedError when no field is blank, when all are and the description is blank too, and for a
+        text over its limit, ContentPolicyBlockedError when the content guard refuses the description or a field,
+        NotFoundError for an unknown character, and ConflictError for a full queue.
+        """
+        payload = {
+            "task": SCENARIO_TASK,
+            "description": _checked_scenario_request(description, current),
+            "language": language,
+            "current": dict(current),
+            "character_id": character_id,
+        }
+
+        def check(connection: Connection) -> None:
+            if character_id is not None:
+                self._card(connection, character_id)
+
+        return self._start(payload, check, character_id)
+
+    def _start(
+        self, payload: Mapping[str, Any], check: Callable[[Connection], None], character_id: str | None = None
+    ) -> JobRef:
+        """Queues the job of `payload` once `check` has passed, in one transaction."""
+
+        def work(connection: Connection) -> JobRef:
+            check(connection)
+            job = self._queue.enqueue(connection, JobKind.STORY_DRAFT, payload, character_id=character_id)
             return JobRef(
                 id=job.id,
                 kind=job.kind.value,
@@ -299,14 +407,16 @@ class StoryDraftService:
             raise ConflictError(_QUEUE_FULL) from None
 
     async def __call__(self, job: Job, context: RunContext) -> JobOutcome:
-        """Generates the proposal of `job` and returns JobDone with `task`, `entries`, `left_out` (the counts of
-        LeftOut), `attempts` and, for a new world, `name` and `description`.
+        """Generates the proposal of `job` and returns JobDone with `task`, `attempts` and the proposal: `fields`, the
+        texts that were missing, for a scenario; `entries` and `left_out` (the counts of LeftOut) for a world, with
+        `name` and `description` for a new one.
 
-        The world is read now, not when the job was queued, and every text passes the content guard again, since a
-        queued job may predate a list entry. Raises JobFailedError, never retried: CONTENT_POLICY_BLOCKED when the guard
-        refuses a text that the model would read, or the answer after its repair; STRUCTURED_OUTPUT_INVALID, with the
-        reason of the last refusal, when the answer and its repair are both refused for another cause; INTERNAL when the
-        world is gone or full. A TextRuntimeError goes through for the scheduler to retry.
+        The world and the character are read now, not when the job was queued, and every text passes the content guard
+        again, since a queued job may predate a list entry. Raises JobFailedError, never retried: CONTENT_POLICY_BLOCKED
+        when the guard refuses a text that the model would read, or the answer after its repair;
+        STRUCTURED_OUTPUT_INVALID, with the reason of the last refusal, when the answer and its repair are both refused
+        for another cause; INTERNAL when the world is gone or full, or the character is gone. A TextRuntimeError goes
+        through for the scheduler to retry.
         """
         if self._runtime is None:
             raise RuntimeError("the story draft handler needs a text runtime")
@@ -347,8 +457,27 @@ class StoryDraftService:
         return JobFailedError(code, detail, retryable=False)
 
     def _task(self, payload: Mapping[str, Any]) -> _Task:
-        """Returns what the job of `payload` asks the model. Raises as `start_world` does for a text or a world that it
-        would refuse today. Blocks: run it in a thread."""
+        """Returns what the job of `payload` asks the model. Raises as `start_world` and `start_scenario` do for a text,
+        a world or a character that they would refuse today. Blocks: run it in a thread."""
+        return self._scenario_task(payload) if payload["task"] == SCENARIO_TASK else self._world_task(payload)
+
+    def _scenario_task(self, payload: Mapping[str, Any]) -> _Task:
+        current, language, character_id = payload["current"], payload["language"], payload["character_id"]
+        description, missing = _checked_scenario_request(payload["description"], current), _missing_fields(current)
+        written = {name: text.strip() for name, text in current.items() if name not in missing}
+        card = None if character_id is None else read(self._engine, lambda found: self._card(found, character_id))
+        address_form = "tu" if card is None else card.communication.address_form
+        return _Task(
+            prompt=lambda repair: scenario_prompt.render_prompt(
+                self._template, description, language, written, missing, card, repair
+            ),
+            grammar=schema_to_gbnf(scenario_draft(missing)),
+            validate=lambda raw: propose_scenario(raw, missing, language, address_form),
+            max_length=scenario_prompt.MAX_LENGTH,
+            temperature=scenario_prompt.TEMPERATURE,
+        )
+
+    def _world_task(self, payload: Mapping[str, Any]) -> _Task:
         description, language = _checked_request(payload["description"]), payload["language"]
         known: world_draft.KnownWorld | None = None
         titles: list[str] = []
@@ -370,6 +499,13 @@ class StoryDraftService:
             max_length=world_draft.MAX_LENGTH,
             temperature=world_draft.TEMPERATURE,
         )
+
+    @staticmethod
+    def _card(connection: Connection, character_id: str) -> CharacterCard:
+        stored = character_repository.get_card(connection, character_id)
+        if stored is None:
+            raise NotFoundError(_NO_CHARACTER)
+        return stored.card
 
     @staticmethod
     def _world(connection: Connection, book_id: str) -> LoreBook:

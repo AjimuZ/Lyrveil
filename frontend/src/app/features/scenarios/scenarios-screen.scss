@@ -29,7 +29,8 @@
 }
 
 .error,
-.failure p {
+.failure p,
+.written {
   margin: 0;
   font-size: var(--ob-fs-ui);
 }

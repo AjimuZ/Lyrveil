@@ -1,18 +1,33 @@
 // Screen 7 of docs/frontend.md: the scenario list with search, an archived tab, the edit form, and the start of a chat.
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  WritableSignal,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { Announcer } from '../../core/shell/announcer';
 import { StoriesSwitch } from '../../core/shell/stories-switch';
+import { warnBeforeUnload } from '../../core/shell/unload-warning';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { HasUnsavedChanges } from '../characters/leave-guard';
 import { Character, LANGUAGE_CODES } from '../chats/chats.model';
 import { LoreLinks } from '../lore/lore-links';
-import { LoreBook } from '../lore/lore.model';
+import { LoreBook, ScenarioProposal, StoryProposal } from '../lore/lore.model';
+import { StoryWriter } from '../lore/story-writer';
 import { WorldLinks } from '../lore/world-links';
 import { WorldPicker } from '../lore/world-picker';
 import { Persona } from '../personas/persona.model';
@@ -23,6 +38,13 @@ import { ScenariosStore } from './scenarios-store';
 interface Tab {
   readonly status: ScenarioStatus;
   readonly label: TextKey;
+}
+
+/** A text of the form, by its name in the API. */
+interface TextField {
+  readonly name: keyof ScenarioProposal['fields'];
+  readonly label: TextKey;
+  readonly value: WritableSignal<string>;
 }
 
 const LANGUAGE_LABELS = {
@@ -43,21 +65,28 @@ const LANGUAGE_LABELS = {
  * one keeps it until another is chosen. A note says that conversations already started keep their own copy. A new
  * scenario is created with the active worlds pressed in **Mondi**; the ones of an existing scenario are listed under
  * the form, with the controls to link and unlink one, which act at once. The h1 is **Scenari** at every width; on
- * phones `lyr-stories-switch` sits under it and leads to the worlds, and **Nuovo scenario** is a floating button.
+ * phones `lyr-stories-switch` sits under it and leads to the worlds, and **Nuovo scenario** is a floating button, away
+ * while the form is open.
+ *
+ * The form can ask the text model for its blank texts (ADR 0118). The answer goes only in the fields that are still
+ * blank when it arrives, and a line names them. Until the save, leaving the form asks first.
  */
 @Component({
   selector: 'lyr-scenarios-screen',
-  imports: [RouterLink, TranslatePipe, StoriesSwitch, ObAvatar, ObEmptyState, ObIcon, ObSkeleton, WorldLinks, WorldPicker],
+  imports: [RouterLink, TranslatePipe, StoriesSwitch, ObAvatar, ObEmptyState, ObIcon, ObSkeleton, StoryWriter, WorldLinks, WorldPicker],
   templateUrl: './scenarios-screen.html',
   styleUrl: './scenarios-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ScenariosScreen implements OnInit {
+export class ScenariosScreen implements OnInit, HasUnsavedChanges {
   protected readonly store = inject(ScenariosStore);
   private readonly personaStore = inject(PersonasStore);
   private readonly loreLinks = inject(LoreLinks);
   private readonly translator = inject(Translator);
   private readonly announcer = inject(Announcer);
+  private readonly injector = inject(Injector);
+  private readonly formTitle = viewChild<ElementRef<HTMLElement>>('formTitle');
+  private readonly writtenLine = viewChild<ElementRef<HTMLElement>>('writtenLine');
 
   protected readonly tabs: readonly Tab[] = [
     { status: 'active', label: 'scenarios.tab.active' },
@@ -97,10 +126,58 @@ export class ScenariosScreen implements OnInit {
     return this.personas().some((persona) => persona.id === stored) ? '' : stored;
   });
 
+  private readonly texts: readonly TextField[] = [
+    { name: 'title', label: 'scenarios.title', value: this.title },
+    { name: 'description', label: 'scenarios.description', value: this.description },
+    { name: 'setting', label: 'scenarios.setting', value: this.setting },
+    { name: 'opening_message', label: 'scenarios.opening', value: this.openingMessage },
+  ];
+  private readonly blankTexts = computed(() => this.texts.filter(({ value }) => value().trim() === ''));
+  /** What the user asked the text model. */
+  protected readonly request = signal('');
+  /** The names of the fields that the text model wrote last. Empty when the form holds nothing unsaved of it. */
+  protected readonly written = signal<readonly TextKey[]>([]);
+  protected readonly writtenText = computed(() =>
+    this.translator.t('story.scenario.ready', {
+      fields: this.written()
+        .map((label) => this.translator.t(label))
+        .join(', '),
+    }),
+  );
+  /** Whether no field is left for the text model. */
+  protected readonly full = computed(() => this.blankTexts().length === 0);
+  /** The text model needs a blank field, and something to start from: a description or a field with a text. */
+  protected readonly askable = computed(
+    () => !this.full() && (this.request().trim() !== '' || this.blankTexts().length < this.texts.length),
+  );
+  protected readonly draftDetails = computed(() => ({
+    character_id: this.characterId() || null,
+    current: Object.fromEntries(this.texts.map(({ name, value }) => [name, value()])),
+  }));
+  /** The language of the texts: the scenario's, else the one its character writes in, else null. */
+  protected readonly draftLanguage = computed(
+    () =>
+      this.language() ||
+      this.characters().find((character) => character.id === this.characterId())?.primary_language ||
+      null,
+  );
+
   protected readonly titleValid = computed(() => {
     const length = this.title().trim().length;
     return length >= 1 && length <= SCENARIO_LIMITS.title;
   });
+
+  constructor() {
+    warnBeforeUnload(
+      computed(() => this.hasUnsavedChanges()),
+      this.injector,
+    );
+  }
+
+  /** Whether texts of the text model would be lost. */
+  hasUnsavedChanges(): boolean {
+    return this.written().length > 0;
+  }
 
   ngOnInit(): void {
     this.store.clearActionError();
@@ -120,18 +197,50 @@ export class ScenariosScreen implements OnInit {
   }
 
   protected newScenario(): void {
-    this.fill(null);
-    this.editing.set('new');
+    // What is in an open form of a new scenario stays.
+    if (this.editing() !== 'new') {
+      if (!this.mayLeaveForm()) {
+        return;
+      }
+      this.fill(null);
+      this.editing.set('new');
+    }
+    this.afterRender(() => this.formTitle()?.nativeElement.focus());
   }
 
   protected edit(scenario: Scenario): void {
-    this.fill(scenario);
-    this.editing.set(scenario.id);
+    if (this.mayLeaveForm()) {
+      this.fill(scenario);
+      this.editing.set(scenario.id);
+    }
   }
 
   protected cancel(): void {
-    this.editing.set(null);
-    this.store.clearActionError();
+    if (this.mayLeaveForm()) {
+      this.closeForm();
+      this.store.clearActionError();
+    }
+  }
+
+  /** Puts the texts of the text model in the fields that are still blank. */
+  protected show(proposal: StoryProposal): void {
+    if (proposal.task !== 'scenario') {
+      return;
+    }
+    const filled = this.blankTexts().filter(({ name }) => proposal.fields[name] !== undefined);
+    for (const { name, value } of filled) {
+      value.set(proposal.fields[name] ?? '');
+    }
+    if (filled.length === 0) {
+      return;
+    }
+    this.written.set(filled.map(({ label }) => label));
+    this.announcer.announce(this.writtenText());
+    this.afterRender(() => {
+      if (document.activeElement === null || document.activeElement === document.body) {
+        this.writtenLine()?.nativeElement.focus();
+      }
+    });
   }
 
   protected async submit(event: Event): Promise<void> {
@@ -154,7 +263,7 @@ export class ScenariosScreen implements OnInit {
       };
       const saved = await this.store.save(target === 'new' ? null : target, fields, this.worldIds());
       if (saved !== null) {
-        this.editing.set(null);
+        this.closeForm();
       }
     } finally {
       this.busy.set(false);
@@ -187,7 +296,7 @@ export class ScenariosScreen implements OnInit {
     this.confirmingDelete.set(null);
     const removed = await this.store.remove(scenario);
     if (removed && this.editing() === scenario.id) {
-      this.editing.set(null);
+      this.closeForm();
     }
   }
 
@@ -226,5 +335,20 @@ export class ScenariosScreen implements OnInit {
     this.storedPersonaId.set(scenario?.persona_id ?? '');
     this.language.set(scenario?.language ?? '');
     this.worldIds.set([]);
+    this.request.set('');
+    this.written.set([]);
+  }
+
+  private closeForm(): void {
+    this.editing.set(null);
+    this.written.set([]);
+  }
+
+  private mayLeaveForm(): boolean {
+    return !this.hasUnsavedChanges() || window.confirm(this.translator.t('creator.leave'));
+  }
+
+  private afterRender(work: () => void): void {
+    afterNextRender(work, { injector: this.injector });
   }
 }

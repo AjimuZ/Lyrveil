@@ -16,14 +16,7 @@ from lyrveil.consistency.content_guard import find_violation
 from lyrveil.domain.copies import copy_name
 from lyrveil.domain.errors import ContentPolicyBlockedError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
-from lyrveil.domain.scenarios import (
-    MAX_DESCRIPTION_CHARS,
-    MAX_OPENING_CHARS,
-    MAX_SETTING_CHARS,
-    MAX_TITLE_CHARS,
-    Scenario,
-    ScenarioStatus,
-)
+from lyrveil.domain.scenarios import MAX_TITLE_CHARS, TEXT_FIELDS, Scenario, ScenarioStatus
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import lore as lore_repository
 from lyrveil.persistence import scenarios as repository
@@ -31,13 +24,6 @@ from lyrveil.services.world_links import link_worlds
 
 _NO_SCENARIO = "Scenario non trovato."
 _NO_CHARACTER = "Personaggio non trovato."
-# The text fields, with the Italian name the refusals use and the longest value each takes.
-_TEXT_FIELDS = (
-    ("title", "titolo", MAX_TITLE_CHARS),
-    ("description", "descrizione", MAX_DESCRIPTION_CHARS),
-    ("setting", "ambientazione", MAX_SETTING_CHARS),
-    ("opening_message", "messaggio iniziale", MAX_OPENING_CHARS),
-)
 
 
 def _utc_now() -> datetime:
@@ -57,8 +43,8 @@ def _checked(fields: dict[str, Any]) -> dict[str, object]:
     field and never quoting it, when a text describes a minor: the text is read by the model in every conversation that
     starts from the scenario, so the safeguard of ADR 0018 applies as it does to a character card.
     """
-    clean: dict[str, object] = {name: (fields.get(name) or "").strip() for name, _, _ in _TEXT_FIELDS}
-    for name, label, limit in _TEXT_FIELDS:
+    clean: dict[str, object] = {name: (fields.get(name) or "").strip() for name, _, _ in TEXT_FIELDS}
+    for name, label, limit in TEXT_FIELDS:
         value = str(clean[name])
         if len(value) > limit:
             raise ValidationFailedError(f"Il campo «{label}» supera {limit} caratteri.")

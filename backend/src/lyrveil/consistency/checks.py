@@ -590,16 +590,16 @@ def _in_same_place(masked: str, narrated: bool, phrases: _InPerson) -> bool:
     return False
 
 
-def _in_person_hits(text: str, rules: CheckRules) -> int:
+def _in_person_hits(text: str, language: str, address_form: str) -> int:
     """V14: counts the asterisk spans and the sentences outside them that act as if the two were in the same place,
     each once. A span is the text between two asterisks on one line, read whole because it may hold several sentences;
     an asterisk without a closing one opens none.
 
     The "lei" phrases are read, with the common ones, only for a character that says `lei`, and not in a reply that
     names another person, whom they could be about (ADR 0084)."""
-    forms = [_in_person(rules.language, "tu")]
-    if rules.address_form == "lei":
-        courtesy = _in_person(rules.language, "lei")
+    forms = [_in_person(language, "tu")]
+    if address_form == "lei":
+        courtesy = _in_person(language, "lei")
         reply = fold(" ".join(sentence.masked for sentence in split_sentences(text)))
         if not any(pattern.search(reply) for pattern in courtesy.others):
             forms.append(courtesy)
@@ -612,6 +612,12 @@ def _in_person_hits(text: str, rules: CheckRules) -> int:
             for scope in [" ".join(sentences)] if narrated else sentences:
                 hits += int(any(_in_same_place(scope, narrated, phrases) for phrases in forms))
     return hits
+
+
+def acts_in_person(text: str, address_form: str = "tu") -> bool:
+    """Whether an Italian `text` of a character that says `address_form` acts as if the two were in the same place: V14
+    for a text that belongs to no chat yet. It knows the phrases of its list, so False does not prove the opposite."""
+    return _in_person_hits(text, "it", address_form) > 0
 
 
 def check_reply(
@@ -635,7 +641,7 @@ def check_reply(
         counts["V8"] += _other_language(text, rules.language)
         counts["V9"] += _calque_hits(text, recent, rules.language)
         if rules.language == "it":
-            counts["V14"] += _in_person_hits(text, rules)
+            counts["V14"] += _in_person_hits(text, rules.language, rules.address_form)
     return {check: count for check, count in sorted(counts.items(), key=lambda item: int(item[0][1:])) if count}
 
 

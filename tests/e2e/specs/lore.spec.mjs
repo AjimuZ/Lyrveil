@@ -18,6 +18,7 @@ import { expect, test } from '@playwright/test';
 
 import { axeViolations } from '../support/axe.mjs';
 import { openChat, uniqueName } from '../support/chats.mjs';
+import { playStories } from '../support/stories.mjs';
 
 async function makeCharacter(page, name) {
   const created = await page.request.post('/api/v1/characters', {
@@ -224,45 +225,12 @@ test('a world is copied with its entries and without its links, and the copy ope
   expect(links.items.map((item) => item.character_id)).toEqual([characterId]);
 });
 
-/**
- * Plays the text model for the page: every request for a draft gets the next one of `proposals`, at the third read of
- * its job. Returns what the page asked for.
- */
-async function playStories(page, proposals) {
-  const asked = [];
-  const reads = new Map();
-  const queued = (id) => ({ id, kind: 'story_draft', status: 'queued', queue_position: 1 });
-  await page.route('**/api/v1/lore/drafts', async (route) => {
-    asked.push(route.request().postDataJSON());
-    await route.fulfill({ status: 202, json: queued(`storia-${asked.length}`) });
-  });
-  await page.route('**/api/v1/jobs/storia-*', async (route) => {
-    const id = route.request().url().split('/').pop();
-    reads.set(id, (reads.get(id) ?? 0) + 1);
-    const done = reads.get(id) > 2;
-    await route.fulfill({
-      json: {
-        ...queued(id),
-        status: done ? 'completed' : 'running',
-        queue_position: 0,
-        stage: 'run',
-        attempt: 1,
-        max_attempts: 2,
-        error_code: null,
-        error_detail: null,
-        result: done ? proposals[Number(id.split('-')[1]) - 1] : null,
-      },
-    });
-  });
-  return asked;
-}
-
 test('the text model proposes a world and more entries, and the user corrects and saves them (T-LOR-16)', async ({ page }) => {
   const world = uniqueName('Brumora');
   const nothing = { blocked: 0, repeated: 0, unusable: 0 };
   const inn = { title: 'La locanda', content: 'La locanda del porto la gestisce Oreste.', keys: ['locanda', 'oste'] };
   const market = { title: 'Il mercato', content: 'Il mercato si tiene ogni sabato.', keys: ['mercato'] };
-  const asked = await playStories(page, [
+  const asked = await playStories(page, '/lore/drafts', [
     {
       task: 'world',
       name: 'Brumora',

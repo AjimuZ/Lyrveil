@@ -106,7 +106,7 @@ export interface WorldFields extends BookFields {
   readonly entries?: readonly EntryTexts[];
 }
 
-/** The `result` of a completed `story_draft` job: new entries for a world, or a whole world. Nothing of it is saved. */
+/** The `result` of a completed `story_draft` job: new entries for a world, here, or one of the two below. It is not saved. */
 export interface EntriesProposal {
   readonly task: 'entries';
   readonly entries: readonly EntryTexts[];
@@ -120,7 +120,13 @@ export interface WorldProposal extends Omit<EntriesProposal, 'task'> {
   readonly description: string;
 }
 
-export type StoryProposal = EntriesProposal | WorldProposal;
+/** The texts of a scenario that were blank when the job was asked for, by the names of `POST /scenarios`. */
+export interface ScenarioProposal {
+  readonly task: 'scenario';
+  readonly fields: Partial<Readonly<Record<'title' | 'description' | 'setting' | 'opening_message', string>>>;
+}
+
+export type StoryProposal = EntriesProposal | WorldProposal | ScenarioProposal;
 
 /** A proposed entry while the user corrects it: the keys are the text of one field, and `id` tells the cards apart. */
 export interface ProposedEntry {

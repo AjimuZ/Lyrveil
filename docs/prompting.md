@@ -778,6 +778,7 @@ lower the score of the [extraction evaluation](consistency-engine.md#extraction-
 | Character draft | `character_draft.v3` (Python, `lyrveil/prompts/character_draft.py`; `v2` since 2026-12-16, ADR 0060; `v3` since P28.4: over a current card it asks to copy what the request does not name, and the prompt of a new character is that of `v2`) | `CharacterDraft` | 1500 |
 | Character from a card | `ai_card_draft.v1` (Python, `lyrveil/prompts/ai_card_draft.py`, since P32.2; ADR 0119) | `AiCardDraft` | 2000 |
 | World and more entries | `world_draft.v1` (Python, `lyrveil/prompts/world_draft.py`, since P31.7; ADR 0118) | `WorldDraft`, `EntriesDraft` | 1600 |
+| Empty fields of a scenario | `scenario_draft.v1` (Python, `lyrveil/prompts/scenario_draft.py`, since P31.7; ADR 0118) | The empty ones of `title`, `description`, `setting` and `opening_message` | 700 |
 | Visual identity | `visual_profile.v1.j2` (Python, `lyrveil/prompts/visual_profile.py`, since P05.3b) | `VisualIdentityResult` | 600 |
 | Image scene | `image_scene.v5.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a; ADR 0070, ADR 0071) | `ImageScene` | 400 |
 | Image proposal | `image_proposal.v1` (Python, `lyrveil/prompts/image_proposal.py`, since P30; ADR 0117) | `ImageProposalResult` | 200 |
@@ -939,6 +940,20 @@ more entries for one that exists.
 - It is asked for adults and invented people only, and for facts, not scenes or dialogues. The content guard reads what
   it writes.
 - The worked examples are in Italian. The language of the texts is a rule, and it is said again in the last line.
+
+`scenario_draft` (P31.7, not yet read by a real model) has the same shape and temperature, and writes the empty fields
+of a scenario.
+
+- The schema holds the empty fields alone, so the model can neither change nor repeat a text of the user. The texts that
+  are there are data under **Campi già scritti**, and the worked example is split in the same way.
+- The first rule is that of the phone ([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)): the two write
+  from different places. A description that puts them in one place is moved in time, before or after they met.
+- Of the user it may say only what the description says, and it chooses words that fit a man and a woman when the
+  description does not tell.
+- For one character it reads the name, the age, who the character is, how it writes and two of its example messages. The
+  memories, the notes and the chats are not read.
+- Code refuses a blank text, one over its limit, braces that are not `{{char}}` or `{{user}}`, and an Italian opening
+  message that [V14](consistency-engine.md#reply-checks) finds in person. The rest of the rules is only asked.
 
 `image_proposal` (P30, not yet read by a real model; [Contextual mode](image-generation.md#contextual-mode)) holds, in
 this order:
