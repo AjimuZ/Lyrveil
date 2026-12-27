@@ -246,6 +246,22 @@ async def test_a_voice_message_that_is_asked_of_one_member_is_not_asked_of_anoth
     assert [message.voice is not None for message in group.shown()] == [False, True, False]
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "sent", [["Ciao, come va?", "Alba, mandami un vocale"], ["Alba, mandami un vocale", "Anche tu, Chiara"]]
+)
+async def test_only_the_member_named_with_the_voice_message_records_it(
+    migrated: Engine, media: MediaStore, sent: list[str]
+) -> None:
+    """T-GRP-15: both members answer both messages, and only one of these asks for a voice, by name."""
+    group = GroupTalk(migrated, media)
+    for content in sent:
+        group.write(content)
+    await group.answer()
+    assert group.seen()[2:] == [(FIRST_NAME, "Sono Alba."), (SECOND_NAME, "Sono Chiara.")]
+    assert [message.voice is not None for message in group.shown()] == [False, False, True, False]
+
+
 def group_of_four(engine: Engine, media: MediaStore, *says: str) -> GroupTalk:
     group = GroupTalk(engine, media, *says)
     group.join(THIRD_NAME)

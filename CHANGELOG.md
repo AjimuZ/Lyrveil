@@ -440,6 +440,9 @@ still not run.
 
 ### Changed
 
+- In a group of two, a voice message that you ask of one character by name comes from that one alone (P33.3,
+  [ADR 0120](docs/decisions/0120-larger-groups.md)). Before, when both still had to answer you, both recorded one.
+  Written, not yet run.
 - No character reads an archived world any more (P31.1,
   [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)). Its entries and its links stay, and work again when
   you restore it. Before, **Archivia** only hid the world from the list, so chats linked to a world that is already

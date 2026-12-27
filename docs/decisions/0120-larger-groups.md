@@ -37,7 +37,9 @@ in the group, scenarios). The owner asked for groups with more characters on 202
 - **With two or more companions**, block 1 gives the first sentence of each identity, 200 characters at most.
 - **A scenario can start a group.** Its own character, or the first one, writes the opening message, and `{{char}}` means
   that one for everybody.
-- Chats with one character and groups of two keep the same prompts, byte by byte.
+- Chats with one character and groups of two keep the same prompts, byte by byte. One thing changes for two: a voice
+  message that is asked of one character by name is asked of that one alone. The other, when it answers too, writes,
+  also after "anche tu, Chiara", which does not name a voice message.
 
 ## Alternatives
 - Wait for the measurement. The owner wants the product first, as with ADR 0090. If the voices mix, the limit goes down.

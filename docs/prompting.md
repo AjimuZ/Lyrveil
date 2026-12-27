@@ -700,9 +700,9 @@ identity.
 - **What the reply answers** is the user's newest messages in a row, whoever has answered them since. They look up the
   memories, the reply checks read them, and the budget never takes them from the history.
 - **What a member never reads:** the memories, the state, the notes and the card of another one.
-- **Who answers** (P23.6 and P33.2, `lyrveil/context/turn_order.py`). The members that the message names, in the order in
-  which it names them: the whole first name, in any case, with or without accents. "Maria Grazia" does not call Maria.
-  When it names nobody the group's own rule decides ([ADR 0120](decisions/0120-larger-groups.md)):
+- **Who answers** (P23.6 and P33.2, `lyrveil/context/turn_order.py`). The members that the message names, in the order
+  in which it names them: the whole first name, in any case, with or without accents. "Maria Grazia" does not call
+  Maria. When it names nobody the group's own rule decides ([ADR 0120](decisions/0120-larger-groups.md)):
   - `all`, the rule of a group of two: everybody answers once, and the member that opened the round before comes last;
   - `some`, the rule from three: two answer, the one that wrote last and then the one that has been silent for longest.
     A message that joins a reply still waiting calls nobody else. Words such as "ragazzi", "ciao a tutti" or "hi

@@ -595,8 +595,8 @@ scenario, takes its language when the body gives none, and a non-empty opening m
 written by the character. Since P31.2 that message holds the first name of the character for `{{char}}` and the name of
 the chat's persona for `{{user}}`; the copy keeps the text as written. A row also holds `scenario_id` (null once the
 scenario is deleted) and `scenario_title` (from the copy). A character can have any number of conversations; `GET
-/conversations?character_id=` lists them all, the groups that it is in included. Since P33.1 `include_past=true` adds
-the groups that it left, of which it still has its memories ([ADR 0120](decisions/0120-larger-groups.md)). A row holds
+/conversations?character_id=` lists them all, with the groups that it is in. Since P33.1 `include_past=true` adds the
+groups that it left, of which it still has its memories ([ADR 0120](decisions/0120-larger-groups.md)). A row holds
 `avatar_url`, the thumbnail route of the character's primary avatar (null while it has none), and lacked the last
 message and the activity flag until P07.6. These routes are not in `backend/openapi.json`
 ([The OpenAPI document](#the-openapi-document)).

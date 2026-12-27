@@ -231,8 +231,8 @@ The characters of a chat and those that left it, one row each, one-to-one chats 
 | `left_seq` | INTEGER | Number of the last message written before the member left, not below `joined_seq`. NULL while it is in the chat |
 
 Index: `(character_id)`. The trigger `conversations_first_member` writes the row at position 0 with the chat, so no chat
-is ever without it. A row is never deleted while the chat exists: the messages and the memories of a member that left are
-still its own. It is a member again only while nothing was written since it left, and `left_seq` is then NULL again.
+is ever without it. A row is never deleted while the chat exists: the messages and the memories of a member that left
+are still its own. It is a member again only while nothing was written since it left, and `left_seq` is then NULL again.
 Whoever asks who is in a chat reads the rows without `left_seq`; the deletion of a character counts and deletes the
 groups that it left too, because its messages are in them.
 
@@ -1278,9 +1278,9 @@ delivered.
   uniqueness of an episode their member. Every stored chat gets its character as its only member. The downgrade is
   refused while a chat has more than one: delete the groups first.
 - Revision `0033` ([ADR 0120](decisions/0120-larger-groups.md)) adds `joined_seq` and `left_seq` to
-  `conversation_members`, `group_reply_mode` and `group_cross_replies` to `conversations`, and lets `position` go over 2.
-  No stored row changes. The downgrade is refused while a group has more than three characters, or one that came later or
-  left.
+  `conversation_members`, `group_reply_mode` and `group_cross_replies` to `conversations`, and gives `position` no upper
+  limit. No stored row changes. The downgrade is refused while a group has more than three characters, or one that came
+  later or left.
 - Revision `0034` ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) adds the job kind `story_draft`. Its
   downgrade deletes the jobs of the kind, which hold only proposals that nobody saved.
 - A test applies all migrations on an empty database and compares the result with the
