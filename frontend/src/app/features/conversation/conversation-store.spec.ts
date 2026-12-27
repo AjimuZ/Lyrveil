@@ -772,6 +772,7 @@ describe('ConversationStore', () => {
     const ids = (): string[] => store.messages().map((item) => item.id);
     const isPost = (path: string) => (request: { method: string; url: string }): boolean =>
       request.method === 'POST' && request.url === `/api/v1/${path}`;
+    const changed = (): void => socket.receive(event('conversation.updated', { conversation_id: 'c1' }));
 
     it('shows every reply that a message, a recording or its transcript waits for', async () => {
       await openWith([], null, group);
@@ -905,11 +906,127 @@ describe('ConversationStore', () => {
       expect(store.conversation()?.id).toBe('c2');
     });
 
+    it('reads the chat again, once, when a message comes from a character that it does not hold (T-GRP-21)', async () => {
+      const chiara = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null };
+      const arrives = (id: string, seq: number): void =>
+        socket.receive(event('message.created', { message: from('ch3', id, seq) }));
+      await openWith([from('ch1', 'r1', 1)], null, group);
+      arrives('r2', 2);
+      const failing = backend.expectOne(isChat);
+      arrives('r3', 3);
+      backend.expectNone(isChat);
+      failing.flush(null, { status: 503, statusText: 'Unavailable' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.character('ch3').name).toBe('?');
+
+      // What failed is asked again by the next message; an answer that still lacks the character is the last one.
+      arrives('r4', 4);
+      backend.expectOne(isChat).flush(group);
+      await vi.advanceTimersByTimeAsync(0);
+      arrives('r5', 5);
+      backend.expectNone(isChat);
+
+      changed();
+      backend.expectOne(isChat).flush({ ...group, members: [...group.members, chiara] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.character('ch3').name).toBe('Chiara');
+    });
+
     it('gives the one character of a chat for every id (T-GRP-21)', async () => {
       expect(store.character('ch1').name).toBe('');
       await openWith([]);
       expect([store.character('ch9').id, store.character(undefined).id]).toEqual(['ch1', 'ch1']);
       expect(store.everyone()).toEqual(store.characters());
+    });
+  });
+
+  describe('a change of the chat (T-GRP-21)', () => {
+    const LATER = '2026-11-07T11:00:00.000Z';
+    const isPatch = (request: { method: string }): boolean => request.method === 'PATCH';
+    const isRead = (request: { method: string; url: string }): boolean => request.method === 'GET' && isChat(request);
+    const changed = (conversationId = 'c1'): void =>
+      socket.receive(event('conversation.updated', { conversation_id: conversationId }));
+    const answered = async (): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    it('made on another device is read again, and one of another chat is not', async () => {
+      await openWith([message('m1', 1)]);
+      changed('c2');
+      backend.expectNone(isRead);
+      changed();
+      backend.expectOne(isRead).flush({ ...chat, title: 'Cena di sabato', updated_at: LATER });
+      await answered();
+      expect(store.conversation()?.title).toBe('Cena di sabato');
+      // Messages have events of their own: only the chat was read.
+      expect(store.messages()).toHaveLength(1);
+    });
+
+    it('made here is not read again when its own event comes before the answer', async () => {
+      await openWith([message('m1', 1)]);
+      const saving = store.setDebugMode(true);
+      const patch = backend.expectOne(isPatch);
+      changed();
+      patch.flush({ ...chat, debug_mode: true, updated_at: LATER });
+      expect(await saving).toBe(true);
+      backend.expectNone(isRead);
+
+      const pinning = store.togglePin();
+      const pin = backend.expectOne(isPatch);
+      changed();
+      pin.flush({ ...chat, pinned: true, updated_at: LATER });
+      await answered();
+      backend.expectOne((request) => request.url === '/api/v1/conversations').flush({ items: [] });
+      expect(await pinning).toBe(true);
+      backend.expectNone(isRead);
+      // The pin alone comes from the list: the rest is what the chat had.
+      expect(store.conversation()).toMatchObject({ pinned: true, debug_mode: true });
+    });
+
+    it('made on another device meanwhile is read once the change made here has its answer', async () => {
+      await openWith([message('m1', 1)]);
+      const saving = store.setDebugMode(true);
+      const patch = backend.expectOne(isPatch);
+      changed();
+      changed();
+      backend.expectNone(isRead);
+      patch.flush({ ...chat, debug_mode: true, updated_at: LATER });
+      await saving;
+      backend.expectOne(isRead).flush({ ...chat, debug_mode: true, title: 'Cena', updated_at: LATER });
+      await answered();
+      expect(store.conversation()).toMatchObject({ debug_mode: true, title: 'Cena' });
+
+      // The server accepted nothing here, so the event is about somebody else's change.
+      const refused = store.setDebugMode(false);
+      const refusal = backend.expectOne(isPatch);
+      changed();
+      refusal.flush({ code: 'CONFLICT' }, { status: 409, statusText: 'Conflict' });
+      expect(await refused).toBe(false);
+      backend.expectOne(isRead).flush({ ...chat, updated_at: LATER });
+    });
+
+    it('never takes the place of a newer one', async () => {
+      await openWith([message('m1', 1)]);
+      changed();
+      const early = backend.expectOne(isRead);
+      const saving = store.setDebugMode(true);
+      backend.expectOne(isPatch).flush({ ...chat, debug_mode: true, updated_at: LATER });
+      await saving;
+      early.flush(chat);
+      await answered();
+      expect(store.conversation()?.debug_mode).toBe(true);
+    });
+
+    it('that comes while the chat opens is read after it', async () => {
+      await openWith([]);
+      const opened = store.open('c1');
+      changed();
+      backend.expectOne(isRead).flush(chat);
+      backend.expectOne(isNewest).flush(page([]));
+      await opened;
+      backend.expectOne(isRead).flush({ ...chat, title: 'Cena', updated_at: LATER });
+      await answered();
+      expect(store.conversation()?.title).toBe('Cena');
     });
   });
 

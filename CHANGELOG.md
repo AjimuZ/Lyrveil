@@ -17,6 +17,9 @@ still not run.
 
 ### Added
 
+- An open chat and the chat list follow at once what you change on another device (P33.6, [ADR
+  0120](docs/decisions/0120-larger-groups.md)): who is in a group, how the chat works, a pin or an archived chat.
+  Written, not yet run.
 - Change who is in a group, and who answers (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)). In the details of
   the chat, under **Chat**, **Personaggi del gruppo** adds characters and removes them, after telling you what they
   will read and remember, and takes a removal back until somebody writes. **Chi risponde** lets everybody answer or two

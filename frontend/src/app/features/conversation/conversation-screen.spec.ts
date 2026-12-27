@@ -156,9 +156,11 @@ describe('ConversationScreen', () => {
       next_before_seq: next,
     });
     await settle();
-    // The read mark answers with the chat; the lore links of the details answer empty, and no voice message can be made.
+    // The read mark answers with the chat, and so does the second read, for a character that the chat does not hold. The
+    // lore links of the details answer empty, and no voice message can be made.
     for (const request of backend.match(() => true)) {
-      request.flush(request.request.url.endsWith('/read') ? conversation : { items: [] });
+      const aboutChat = ['/api/v1/conversations/c1', '/api/v1/conversations/c1/read'].includes(request.request.url);
+      request.flush(aboutChat ? conversation : { items: [] });
     }
     await settle();
   }

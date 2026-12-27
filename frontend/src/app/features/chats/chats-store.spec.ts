@@ -229,6 +229,29 @@ describe('ChatsStore', () => {
     backend.expectNone(isList);
   });
 
+  it('reads the rows once for a change of a chat, made elsewhere or here (T-GRP-21)', async () => {
+    store.follow();
+    const socket = sockets[0] as FakeSocket;
+    socket.open();
+    socket.receive(event('conversation.updated', { conversation_id: 'a' }));
+    await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS);
+    backend.expectOne(isList).flush({ items: [chat('a', { title: 'Cena' })] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.items()[0]?.title).toBe('Cena');
+
+    // The event of a pin comes before the answer, after which the list is read at once.
+    const pinning = store.togglePin(chat('a'));
+    const pin = backend.expectOne((request) => request.method === 'PATCH');
+    socket.receive(event('conversation.updated', { conversation_id: 'a' }));
+    pin.flush(chat('a', { pinned: true }));
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isList).flush({ items: [chat('a', { pinned: true })] });
+    expect(await pinning).toBe(true);
+    await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS * 2);
+    backend.expectNone(isList);
+    store.unfollow();
+  });
+
   it('reloads after a change reported from outside while it follows, and ignores one before', async () => {
     store.changed();
     await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS * 2);

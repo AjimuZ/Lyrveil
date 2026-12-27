@@ -28,7 +28,7 @@ export const SEARCH_DELAY_MS = 250;
 /** How long the live list waits after an event before it asks again, so a burst of events costs one request. */
 export const LIVE_DELAY_MS = 300;
 
-/** The events that change a row: its preview, unread count or what the character is doing. Deltas are left out. */
+/** The events that change a row: its title, its members, its preview, unread count or what the character is doing. */
 const ROW_EVENTS: readonly DataEventType[] = [
   'message.created',
   'message.updated',
@@ -38,6 +38,7 @@ const ROW_EVENTS: readonly DataEventType[] = [
   'typing.started',
   'typing.stopped',
   'image.completed',
+  'conversation.updated',
 ];
 
 /**
@@ -101,6 +102,9 @@ export class ChatsStore {
 
   /** `reload` that returns the rows of its own answer, also when a newer reload overtook it, or null for a failure. */
   private async read(): Promise<readonly Conversation[] | null> {
+    // What the events said before this request is in its answer, also after a change made here.
+    clearTimeout(this.liveTimer);
+    this.liveTimer = undefined;
     const ticket = ++this.latestReload;
     try {
       const list = await firstValueFrom(

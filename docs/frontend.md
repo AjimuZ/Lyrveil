@@ -330,8 +330,8 @@ prefixed with **Tu:**, an image without a caption named **Immagine**, a message 
 followed by its text once it is there) and, while the character has a reply in progress,
 **Sta scrivendo…**, **Sta registrando un vocale…** (P24.9, when the reply is a voice message), **Sta disegnando…** or
 **In coda** in its place. `ChatsStore.follow` (called by the screen, undone on
-destroy) keeps the rows live: `message.*`, `typing.*` and `image.completed` events and a resync reload the list once
-after 300 ms. The queue hint is the server's `activity`, so it does not say whether a reply waits behind an image (the
+destroy) keeps the rows live: `message.*`, `typing.*`, `image.completed` and `conversation.updated` events and a resync
+reload the list once after 300 ms. The queue hint is the server's `activity`, so it does not say whether a reply waits behind an image (the
 conversation screen does).
 
 Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.*`, `chat-list-screen.*`,
@@ -463,7 +463,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **Where it comes from.** `ConversationStore.proposal` is the `image_proposal` of `GET /conversations/{id}`, so a
     reload and a second device show it, then `image.proposed` and `image.proposal_closed`. After a resync, and after a
     message is edited, deleted, regenerated or shown in another version while the card is there, the store reads the
-    chat again and takes only the offer from it, because the server closes an offer whose words have changed. It does
+    chat again, because the server closes an offer whose words have changed. It does
     the same when a photo that the list did not hold comes and no answer to the card is on its way, because a photo
     asked for in words answers the offer or closes it. No event says that an offer has expired, so the store also takes
     it from the answer of the read mark (`POST /conversations/{id}/read`), and an old card leaves a chat that stays open
@@ -538,10 +538,18 @@ provides its own `ConversationStore` and opens the chat named by the route.
   bubble. The colour follows the `place` that the server gives, so nobody changes it when another character leaves, and
   a seventh one takes the first again (`NAME_COLORS`). The messages of who left keep its name, picture and colour
   (`ConversationStore.everyone`, `past_members`). A character that the chat does not hold, because another device has
-  just added it, is shown as **?** and never as somebody else. While nobody writes, the line under the title has the
+  just added it, is shown as **?** and never as somebody else, and the chat is read again for it once. While nobody
+  writes, the line under the title has the
   names that the title does not say, or from three characters on how many they are (**3 personaggi**). It is not part
   of the status region, so no screen reader hears it after every reply. Tests: T-GRP-21 in `chats.model.spec.ts`,
   `chat-avatar.spec.ts`, `conversation-store.spec.ts`, `conversation-screen.spec.ts` and `details.spec.ts`.
+- **A chat changed elsewhere (P33.6).** After `conversation.updated` for the open chat `ConversationStore` reads
+  `GET /conversations/{id}` again: its characters, title, settings and offer follow another device, and the messages,
+  which have events of their own, are not read. The page that makes a change receives its event too, mostly before the
+  answer, so an event that comes while a change made here is on its way is taken for its own. When more events come than
+  changes were accepted, the chat is read once they are all answered. An answer that is older than what is on show, by
+  its `updated_at`, is dropped. The chat list follows the same event, and one read of it covers every event before it.
+  Tests: T-GRP-21 in `conversation-store.spec.ts` and `chats-store.spec.ts`.
 - **The look of ADR 0057 (P13.8)** (`conversation-header.*`, `conversation-composer.*`, `chat-find.*`,
   `conversation-screen.*`, `message-group.ts`, `day-label.ts`), after the prototype's conversation, adapted:
   - **Header** (`lyr-conversation-header`): 72 px with a 56 px avatar (the photo, or the initial on the profile

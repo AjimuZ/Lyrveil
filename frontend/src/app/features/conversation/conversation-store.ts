@@ -148,6 +148,9 @@ function toPendingProposal(value: unknown): ImageProposal | null {
  * read again when the events may have a gap and when a changed message, or a photo asked for in words, may have closed it.
  * No event says that an offer has expired, so it is taken from the answer of a read mark too and leaves after a reply.
  *
+ * `conversation` is read again after a `conversation.updated` that no change made here explains, after a resync, and when
+ * a message comes from a character that the group does not hold.
+ *
  * An answer that arrives after `open` was called again for another chat is dropped.
  */
 @Injectable()
@@ -164,6 +167,12 @@ export class ConversationStore {
   private latestProposalRead = 0;
   /** The highest `seq` already reported to the server as read in this chat. */
   private reportedRead = 0;
+  /** How many changes of the open chat made here have no answer yet; its first read counts as one. */
+  private changing = 0;
+  /** How many `conversation.updated` came meanwhile, less the changes that the server has accepted. */
+  private unexplained = 0;
+  /** The characters that the chat did not hold and for which it was read again. */
+  private readonly askedFor = new Set<string>();
   /** The `seq` that the load of older messages under way must reach, or null when one page is enough. */
   private backTo: number | null = null;
   private subscriptions: Subscription[] = [];
@@ -382,6 +391,8 @@ export class ConversationStore {
     this.reset(conversationId);
     const ticket = this.generation;
     const proposalRead = this.latestProposalRead;
+    // An event that comes before the first answer may be about a change that the answer lacks: the chat is read again.
+    this.changing = 1;
     this.listen();
     this.socket.connect();
     try {
@@ -408,6 +419,7 @@ export class ConversationStore {
     } finally {
       if (ticket === this.generation) {
         this.loadingState.set(false);
+        this.settleChange(false);
       }
     }
   }
@@ -435,7 +447,7 @@ export class ConversationStore {
         this.api.post<Conversation>(`/conversations/${this.conversationId}/read`, { up_to_seq: upTo }),
       );
       if (ticket === this.generation) {
-        this.conversationState.set(updated);
+        this.showChat(updated);
         this.takeProposal(updated, proposalRead);
       }
       // The navigation's total and the list beside the chat (from 900 px) show the count that just cleared.
@@ -593,15 +605,7 @@ export class ConversationStore {
    * `actionError` on failure, for example when the text describes a minor.
    */
   saveNote(note: string): Promise<boolean> {
-    const ticket = this.generation;
-    return this.act(async () => {
-      const updated = await firstValueFrom(
-        this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { persona_note: note.trim() || null }),
-      );
-      if (ticket === this.generation) {
-        this.conversationState.set(updated);
-      }
-    });
+    return this.act(() => this.patchChat({ persona_note: note.trim() || null }));
   }
 
   /**
@@ -610,15 +614,7 @@ export class ConversationStore {
    * reply, and `conversation` takes the answer. Resolves false and sets `actionError` on failure.
    */
   setDebugMode(on: boolean): Promise<boolean> {
-    const ticket = this.generation;
-    return this.act(async () => {
-      const updated = await firstValueFrom(
-        this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { debug_mode: on }),
-      );
-      if (ticket === this.generation) {
-        this.conversationState.set(updated);
-      }
-    });
+    return this.act(() => this.patchChat({ debug_mode: on }));
   }
 
   /**
@@ -628,15 +624,7 @@ export class ConversationStore {
    * `actionError` on failure.
    */
   setSharesMemory(on: boolean): Promise<boolean> {
-    const ticket = this.generation;
-    return this.act(async () => {
-      const updated = await firstValueFrom(
-        this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { shares_memory: on }),
-      );
-      if (ticket === this.generation) {
-        this.conversationState.set(updated);
-      }
-    });
+    return this.act(() => this.patchChat({ shares_memory: on }));
   }
 
   /**
@@ -645,15 +633,7 @@ export class ConversationStore {
    * `actionError` on failure.
    */
   setLanguage(language: string): Promise<boolean> {
-    const ticket = this.generation;
-    return this.act(async () => {
-      const updated = await firstValueFrom(
-        this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { language }),
-      );
-      if (ticket === this.generation) {
-        this.conversationState.set(updated);
-      }
-    });
+    return this.act(() => this.patchChat({ language }));
   }
 
   /**
@@ -700,14 +680,8 @@ export class ConversationStore {
    * 0095), from the next reply on. `conversation` takes the answer. Rejects when the server refuses it, for the caller to
    * say why beside its control; nothing changes then.
    */
-  async setVoiceReplies(replies: ChatVoiceReplies): Promise<void> {
-    const ticket = this.generation;
-    const updated = await firstValueFrom(
-      this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { voice_replies: replies }),
-    );
-    if (ticket === this.generation) {
-      this.conversationState.set(updated);
-    }
+  setVoiceReplies(replies: ChatVoiceReplies): Promise<void> {
+    return this.patchChat({ voice_replies: replies });
   }
 
   /**
@@ -732,16 +706,12 @@ export class ConversationStore {
    * that follows how many characters there are. It counts from the next message; otherwise as `addMember`.
    */
   setReplyMode(mode: GroupReplyMode | null): Promise<void> {
-    return this.saveChange(
-      this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { group_reply_mode: mode }),
-    );
+    return this.patchChat({ group_reply_mode: mode });
   }
 
   /** Chooses whether the characters of the open group can answer each other, null as in `setReplyMode`. */
   setCrossReplies(on: boolean | null): Promise<void> {
-    return this.saveChange(
-      this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { group_cross_replies: on }),
-    );
+    return this.patchChat({ group_cross_replies: on });
   }
 
   /** The character stops writing first in the open chat. Resolves false and sets `actionError` on failure. */
@@ -757,7 +727,7 @@ export class ConversationStore {
   togglePin(): Promise<boolean> {
     return this.changeChat(
       (conversation) => this.chats.togglePin(conversation),
-      (conversation) => ({ ...conversation, pinned: !conversation.pinned }),
+      (conversation) => ({ pinned: !conversation.pinned }),
     );
   }
 
@@ -765,7 +735,7 @@ export class ConversationStore {
   toggleArchive(): Promise<boolean> {
     return this.changeChat(
       (conversation) => this.chats.toggleArchive(conversation),
-      (conversation) => ({ ...conversation, status: conversation.status === 'archived' ? 'active' : 'archived' }),
+      (conversation) => ({ status: conversation.status === 'archived' ? 'active' : 'archived' }),
     );
   }
 
@@ -923,7 +893,7 @@ export class ConversationStore {
     if (answered) {
       this.closeProposal(proposal.id);
     } else {
-      await this.readProposal();
+      await this.readChat();
     }
     if (ticket === this.generation) {
       this.answeringState.set(false);
@@ -985,19 +955,74 @@ export class ConversationStore {
     this.pendingState.update((list) => list.map((item) => (item.clientMessageId === entry.clientMessageId ? entry : item)));
   }
 
+  /** Changes the open chat with `PATCH /conversations/{id}`; otherwise as `saveChange`. */
+  private patchChat(changes: object): Promise<void> {
+    return this.saveChange(this.api.patch<Conversation>(`/conversations/${this.conversationId}`, changes));
+  }
+
   /** Sends a change of the open chat and shows the answer, unless another chat was opened meanwhile. */
   private async saveChange(request: Observable<Conversation>): Promise<void> {
     const ticket = this.generation;
-    const updated = await firstValueFrom(request);
+    const updated = await this.ownChange(
+      () => firstValueFrom(request),
+      () => true,
+    );
     if (ticket === this.generation) {
-      this.conversationState.set(updated);
+      this.showChat(updated);
     }
+  }
+
+  /**
+   * Runs a change of the open chat made here. The server sends one `conversation.updated` for each change that it accepts,
+   * mostly before its answer, so one that comes meanwhile is taken for the event of this change and nothing is read again.
+   */
+  private async ownChange<T>(work: () => Promise<T>, accepted: (result: T) => boolean): Promise<T> {
+    const ticket = this.generation;
+    let done = false;
+    this.changing += 1;
+    try {
+      const result = await work();
+      done = accepted(result);
+      return result;
+    } finally {
+      if (ticket === this.generation) {
+        this.settleChange(done);
+      }
+    }
+  }
+
+  /** Ends what `changing` counts. Once nothing is left, events that no accepted change explains mean a new read. */
+  private settleChange(accepted: boolean): void {
+    this.changing -= 1;
+    this.unexplained -= accepted ? 1 : 0;
+    if (this.changing > 0) {
+      return;
+    }
+    const elsewhere = this.unexplained > 0;
+    this.unexplained = 0;
+    if (elsewhere) {
+      void this.readChat();
+    }
+  }
+
+  /** The server says that the open chat has changed: its settings, its title, or who is in the group. */
+  private chatChanged(): void {
+    if (this.changing > 0) {
+      this.unexplained += 1;
+    } else {
+      void this.readChat();
+    }
+  }
+
+  /** Shows `chat`, just read, unless what is on show is newer. The first one of a chat is shown by `open` alone. */
+  private showChat(chat: Conversation): void {
+    this.conversationState.update((shown) => (shown === null || chat.updated_at < shown.updated_at ? shown : chat));
   }
 
   /** Runs a list action on the open chat and applies `next` to it, or copies the list's failure into `actionError`. */
   private async changeChat(
     work: (conversation: Conversation) => Promise<boolean>,
-    next: (conversation: Conversation) => Conversation,
+    next: (conversation: Conversation) => Partial<Conversation>,
   ): Promise<boolean> {
     const conversation = this.conversationState();
     if (conversation === null) {
@@ -1005,10 +1030,13 @@ export class ConversationStore {
     }
     const ticket = this.generation;
     this.actionErrorState.set(null);
-    const done = await work(conversation);
+    const done = await this.ownChange(
+      () => work(conversation),
+      (result) => result,
+    );
     if (ticket === this.generation) {
       if (done) {
-        this.conversationState.set(next(conversation));
+        this.conversationState.update((chat) => (chat === null ? null : { ...chat, ...next(conversation) }));
       } else {
         this.actionErrorState.set(this.chats.actionError());
       }
@@ -1020,22 +1048,55 @@ export class ConversationStore {
   private async changeMessage(work: () => Promise<void>): Promise<boolean> {
     const done = await this.act(work);
     if (done && this.proposal() !== null) {
-      void this.readProposal();
+      void this.readChat();
     }
     return done;
   }
 
   /**
-   * Reads the offer of the open chat again. An answer overtaken by another read, by an event or by another chat is dropped.
-   * Never rejects: when it cannot be read the one on screen stays.
+   * Reads the open chat again: who is in it, its settings and its offer. An answer for another chat is dropped, and so is
+   * an offer overtaken by another read or by an event. Never rejects: when the chat cannot be read, the one on screen
+   * stays. Resolves to whether it was read.
    */
-  private async readProposal(): Promise<void> {
-    const ticket = ++this.latestProposalRead;
+  private async readChat(): Promise<boolean> {
+    const ticket = this.generation;
+    const proposalRead = ++this.latestProposalRead;
     try {
       const chat = await firstValueFrom(this.api.get<Conversation>(`/conversations/${this.conversationId}`));
-      this.takeProposal(chat, ticket);
+      if (ticket === this.generation) {
+        this.showChat(chat);
+        this.takeProposal(chat, proposalRead);
+      }
+      return true;
     } catch {
       // The next trigger tries again, and the server refuses an answer to an offer that is gone.
+      return false;
+    }
+  }
+
+  /**
+   * Reads the chat again when a message comes from a character that the group on show does not hold: another device has
+   * just added it, and the event that says so was lost or comes later. Each character is asked for once.
+   */
+  private async meetAuthors(): Promise<void> {
+    const chat = this.conversationState();
+    if (this.group().length === 0) {
+      return;
+    }
+    const strangers = this.messagesState()
+      .map((message) => message.character_id)
+      .filter((id): id is string => typeof id === 'string' && !this.askedFor.has(id) && memberOf(chat, id) === null);
+    if (strangers.length === 0) {
+      return;
+    }
+    const ticket = this.generation;
+    for (const id of strangers) {
+      this.askedFor.add(id);
+    }
+    if (!(await this.readChat()) && ticket === this.generation) {
+      for (const id of strangers) {
+        this.askedFor.delete(id);
+      }
     }
   }
 
@@ -1085,6 +1146,9 @@ export class ConversationStore {
     this.latestProactiveRead += 1;
     this.latestProposalRead += 1;
     this.reportedRead = 0;
+    this.changing = 0;
+    this.unexplained = 0;
+    this.askedFor.clear();
     this.backTo = null;
     this.inbox = [];
     this.gaps.clear();
@@ -1156,6 +1220,11 @@ export class ConversationStore {
         this.closeProposal(event.data['proposal_id']);
       }
     });
+    on('conversation.updated', (event) => {
+      if (event.data['conversation_id'] === this.conversationId) {
+        this.chatChanged();
+      }
+    });
     on('typing.started', (event) => this.setTyping(event.data, true));
     on('typing.stopped', (event) => this.setTyping(event.data, false));
     on('gpu.state', (event) => {
@@ -1165,7 +1234,7 @@ export class ConversationStore {
     this.subscriptions.push(
       this.socket.resync$.subscribe(() => {
         void this.refresh();
-        void this.readProposal();
+        void this.readChat();
       }),
     );
   }
@@ -1227,7 +1296,7 @@ export class ConversationStore {
     this.messagesState.update((list) => [...list.filter((item) => item.id !== message.id), message].sort((a, b) => a.seq - b.seq));
     if (!known && message.author === 'character' && isPhoto(message) && this.proposal() !== null && !this.answeringState()) {
       // The words that asked for this photo have answered the offer, or closed it.
-      void this.readProposal();
+      void this.readChat();
     }
     if (message.status !== 'streaming') {
       this.endStream(message.id);
@@ -1413,6 +1482,7 @@ export class ConversationStore {
 
   private afterChange(): void {
     this.settleStopping();
+    void this.meetAuthors();
     void this.syncVariants();
     this.scheduleCatchUp();
   }
