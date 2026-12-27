@@ -5,8 +5,10 @@ something (T-GRP-16)."""
 import pytest
 
 from lyrveil.context.turn_order import (
+    EVERYONE_ALONE_FILE,
     EVERYONE_CANCEL_FILE,
     EVERYONE_FILE,
+    EVERYONE_OPENERS_FILE,
     asked,
     called,
     calls_everyone,
@@ -35,6 +37,21 @@ EVERYBODY_IT = [
     "Tutti e tre mi dovete un caffè.",
     "Non ho sentito nessuno oggi. Tutto bene, ragazzi?",
     "E tutti voi dove eravate?",
+    # A greeting or a small word stands before the call, and no comma.
+    "Ciao ragazzi come state?",
+    "Ehi ragazzi che fate stasera?",
+    "Allora ragazzi che si fa?",
+    "Dai ragazzi rispondete",
+    "Ok ragazzi a domani",
+    "Ciao gente come va?",
+    "Buon Natale ragazzi miei",
+    "Ma no ragazzi aspettate un attimo",
+    "Rispondetemi tutti!",
+    "Ciao a tutti come state?",
+    "Tutti, ascoltate.",
+    "E a tutti, buon lavoro.",
+    "Tutti svegli?",
+    "Venite tutti quanti?",
 ]
 SOMEBODY_ELSE_IT = [
     "Ho visto dei ragazzi strani al parco.",
@@ -52,6 +69,19 @@ SOMEBODY_ELSE_IT = [
     "Gente che urla sotto casa anche oggi.",
     "Non piace a tutti, il mio lavoro.",
     "Che si dice?",
+    "Ho risposto a tutti in ufficio",
+    "Ho fatto il caffè a tutti",
+    "Lo dico sempre a tutti",
+    "Mia zia vuole bene a tutti",
+    "Ha dato la mano a tutti",
+    "Ha fatto gli auguri a tutti",
+    "Ho scritto a tutto il gruppo di lavoro",
+    "Siamo usciti tutti quanti dopo cena",
+    "Gente così non la reggo",
+    "Gente come lui non la reggo",
+    "Erano tutti pronti alle otto",
+    "Ma i ragazzi dove sono?",
+    "Ok ci vediamo con i ragazzi domani",
 ]
 EVERYBODY_EN = [
     "Hi everyone!",
@@ -68,6 +98,17 @@ EVERYBODY_EN = [
     "Hey all, quick question.",
     "Is everyone alright?",
     "I miss all of you.",
+    "Hey guys what's up?",
+    "Hi guys how are you?",
+    "Hello everybody how are you?",
+    "So guys what's the plan?",
+    "Sorry guys I fell asleep",
+    "Thank you so much guys that was fun",
+    "Ok everyone, see you tomorrow.",
+    "See you tomorrow everyone",
+    "Listen up everybody",
+    "Everyone listen to this",
+    "Everybody ready?",
 ]
 SOMEBODY_ELSE_EN = [
     "Everyone knows that already.",
@@ -84,6 +125,13 @@ SOMEBODY_ELSE_EN = [
     "Say hi to everyone from me.",
     "Two guys followed me home.",
     "Nobody called me today.",
+    "Everyone called me today",
+    "Everybody left early",
+    "She invited everyone",
+    "Everyone got sick at the office",
+    "So everyone went home early",
+    "I wrote to the whole group at work",
+    "Ok I was with the guys",
 ]
 
 
@@ -240,8 +288,10 @@ def test_the_same_words_about_somebody_else_call_nobody(text: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["it", "en"])
-def test_each_language_has_both_lists(language: str) -> None:
+def test_each_language_has_every_list(language: str) -> None:
     calls, cancel = phrases(language, EVERYONE_FILE), phrases(language, EVERYONE_CANCEL_FILE)
-    assert calls
-    assert cancel
-    assert not calls & cancel
+    alone, openers = phrases(language, EVERYONE_ALONE_FILE), phrases(language, EVERYONE_OPENERS_FILE)
+    assert all((calls, cancel, alone, openers))
+    # No phrase says two things. "dai" is both a cancel and what may stand before a call, but only at the start.
+    assert not calls & alone
+    assert not (calls | alone) & (cancel | openers)

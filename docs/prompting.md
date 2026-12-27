@@ -705,9 +705,13 @@ identity.
   When it names nobody the group's own rule decides ([ADR 0120](decisions/0120-larger-groups.md)):
   - `all`, the rule of a group of two: everybody answers once, and the member that opened the round before comes last;
   - `some`, the rule from three: two answer, the one that wrote last and then the one that has been silent for longest.
-    A message that joins a reply still waiting calls nobody else. Words such as "ragazzi", "a tutti" or "everyone" call
-    everybody. They are in `prompts/<code>/group_everyone.txt`, in Italian and English, and what makes them speak of
-    somebody else, as in "ho visto i ragazzi" or "a tutti i costi", is in `group_everyone_cancel.txt`.
+    A message that joins a reply still waiting calls nobody else. Words such as "ragazzi", "ciao a tutti" or "hi
+    everyone" call everybody. The lists are in `prompts/<code>/`, in Italian and English:
+    - `group_everyone.txt`: a phrase calls wherever it stands, a single word where its clause opens or closes;
+    - `group_everyone_alone.txt`: what calls only when nothing else is in its clause. "Tutti, ascoltate" does, and "l'ho
+      detto a tutti" or "everyone left early" does not;
+    - `group_everyone_openers.txt`: greetings and small words that may stand before a call, as in "ok ragazzi a domani";
+    - `group_everyone_cancel.txt`: what makes the words speak of somebody else, as in "ho visto i ragazzi".
 
   Each reply is written after the one before it, so its transcript holds that one too.
 - **Fai parlare** (P33.3): the user makes one member write now. The prompt is that of any reply of the group, so it

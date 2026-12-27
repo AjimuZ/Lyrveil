@@ -1,0 +1,16 @@
+# Words that call every member of a group in Italian only when their clause holds nothing else, or nothing but what
+# group_everyone_openers.txt lists before them (ADR 0120): "tutti, ascoltate", "ok, a tutti". In any other place they
+# speak of somebody: "ho fatto il caffè a tutti", "siamo usciti tutti quanti". One word or phrase per line.
+tutti
+tutte
+a tutti
+a tutte
+tutti quanti
+tutte quante
+tutto il gruppo
+tutti pronti
+tutte pronte
+tutti svegli
+tutte sveglie
+tutti bene
+tutte bene

@@ -1,6 +1,6 @@
 # What makes the words of group_everyone.txt speak of somebody else in Italian (ADR 0120). A single word cancels a call
 # of one word right after it in its clause: "ho visto i ragazzi", "c'è molta gente". A phrase cancels every call that
-# it holds: "a tutti i costi", "a tutte le ore", "succede a tutti". One word or phrase per line.
+# it holds: "gente che urla", "i ragazzi del corso", "ha fatto gli auguri a tutti". One word or phrase per line.
 i
 gli
 le
@@ -83,7 +83,13 @@ era
 erano
 eravamo
 gente che
-gente come
+gente come me
+gente come te
+gente come lui
+gente come lei
+gente come noi
+gente come loro
+gente come quella
 gente di
 gente del
 gente a caso
@@ -91,47 +97,18 @@ ragazzi del
 ragazzi della
 ragazze del
 ragazze della
-a tutti i
-a tutti gli
-a tutte le
-a tutti quelli
-a tutte quelle
-a tutti loro
-a tutte loro
-a tutti e due
-a tutte e due
-tutti quanti loro
-tutti quanti i
-tutti quanti gli
-tutte quante le
 tutti e tre i
 tutti e tre gli
 tutte e tre le
-come a tutti
-come a tutte
-capita a tutti
-capita a tutte
-succede a tutti
-succede a tutte
-capitato a tutti
-successo a tutti
-piace a tutti
-piace a tutte
-piacere a tutti
-davanti a tutti
-davanti a tutte
-insieme a tutti
-insieme a tutte
-in mezzo a tutti
-detto a tutti
-detto a tutte
-raccontato a tutti
-raccontare a tutti
-racconta a tutti
-dice a tutti
-diceva a tutti
-dire a tutti
 c e gente
 c era gente
 sono bravi ragazzi
 sono brave ragazze
+gente cosi
+gente strana
+gente simpatica
+gli auguri a tutti
+la buonanotte a tutti
+detto ciao a tutti
+detto buongiorno a tutti
+detto grazie a tutti

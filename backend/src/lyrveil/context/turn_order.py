@@ -12,8 +12,11 @@ from lyrveil.memory.request_words import languages_to_read, phrases, sentences, 
 
 # How many members answer a message that names nobody, in the mode `some`.
 SOME = 2
-# The words that call every member, and those that make them speak of somebody else, in `prompts/<code>/`.
+# The words that call every member, those that do so only by themselves, what may stand before both at the start of a
+# clause, and what makes them speak of somebody else, in `prompts/<code>/`.
 EVERYONE_FILE = "group_everyone.txt"
+EVERYONE_ALONE_FILE = "group_everyone_alone.txt"
+EVERYONE_OPENERS_FILE = "group_everyone_openers.txt"
 EVERYONE_CANCEL_FILE = "group_everyone_cancel.txt"
 
 _NEVER: Mapping[str, int] = MappingProxyType({})
@@ -55,21 +58,39 @@ def calls_everyone(text: str, language: str | None) -> bool:
 
     A phrase of the list counts wherever it stands. A single word counts only where its clause opens or closes, as a
     call does, and not right after a word that makes it speak of somebody else ("ho visto i ragazzi"). Neither counts
-    inside a phrase that says something else ("a tutti i costi").
+    inside a phrase that says something else ("gente che urla"). A greeting or a small word such as "ok" leaves
+    what follows it at the start of the clause. The words that also tell of everybody in the world, such as "a tutti"
+    and "everyone", count only when nothing else is in their clause ("l'ho detto a tutti" calls nobody).
     """
     for code in languages_to_read(language, EVERYONE_FILE):
-        listed, cancel = phrases(code, EVERYONE_FILE), phrases(code, EVERYONE_CANCEL_FILE)
+        listed, alone = phrases(code, EVERYONE_FILE), phrases(code, EVERYONE_ALONE_FILE)
+        cancel, openers = phrases(code, EVERYONE_CANCEL_FILE), phrases(code, EVERYONE_OPENERS_FILE)
         for words, clause_starts in sentences(text):
             cancelled = spans(words, cancel)
-            for start, end in spans(words, listed):
+            for start, end in spans(words, listed | alone):
                 if any(first <= start and end <= last for first, last in cancelled):
                     continue
-                if end - start > 1:
-                    return True
-                opens, closes = start in clause_starts, end in clause_starts or end == len(words)
-                if opens or (closes and (words[start - 1],) not in cancel):
+                opens = _opens(words, clause_starts, start, openers)
+                closes = end in clause_starts or end == len(words)
+                if tuple(words[start:end]) in alone:
+                    calls = opens and closes
+                else:
+                    calls = end - start > 1 or opens or (closes and (words[start - 1],) not in cancel)
+                if calls:
                     return True
     return False
+
+
+def _opens(words: list[str], clause_starts: set[int], start: int, openers: frozenset[tuple[str, ...]]) -> bool:
+    """Tells whether words[start] opens its clause, or only phrases of `openers` stand before it there."""
+    reached = max(position for position in clause_starts if position <= start)
+    greetings = spans(words[:start], openers)
+    while reached < start:
+        ends = [end for first, end in greetings if first == reached]
+        if not ends:
+            return False
+        reached = max(ends)
+    return True
 
 
 def in_turn(

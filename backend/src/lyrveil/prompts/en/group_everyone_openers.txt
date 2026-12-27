@@ -1,0 +1,65 @@
+# Greetings and small words that may stand in English before a call of the whole group and leave it at the start of its
+# clause (ADR 0120): "hi guys how are you?", "so folks what now?". One word or phrase per line.
+hi
+hiya
+hello
+hey
+yo
+oh
+ah
+uh
+um
+wow
+good morning
+morning
+good afternoon
+good evening
+evening
+good night
+goodnight
+night
+bye
+bye bye
+see you
+see you tomorrow
+see you later
+see you soon
+later
+welcome
+welcome back
+thanks
+thanks a lot
+thank you
+thank you so much
+sorry
+so sorry
+congrats
+congratulations
+cheers
+merry christmas
+happy new year
+happy birthday
+ok
+okay
+alright
+all right
+right
+so
+well
+now
+but
+and
+anyway
+yes
+yeah
+yep
+listen
+listen up
+look
+wait
+come on
+please
+damn
+omg
+dear
+what s up

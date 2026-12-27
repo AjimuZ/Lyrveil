@@ -1,0 +1,90 @@
+# Greetings and small words that may stand in Italian before a call of the whole group and leave it at the start of its
+# clause (ADR 0120): "ciao ragazzi come state?", "ok gente a domani". One word or phrase per line.
+ciao
+ehi
+ehila
+ei
+hey
+hei
+oh
+ohi
+oi
+eh
+ah
+uh
+wow
+salve
+buongiorno
+buondi
+buon pomeriggio
+buonasera
+buona sera
+buonanotte
+buona notte
+notte
+buona giornata
+buona serata
+buona domenica
+buon weekend
+buon natale
+buon anno
+buona pasqua
+auguri
+tanti auguri
+bentornati
+benvenuti
+grazie
+grazie mille
+scusate
+scusatemi
+scusa
+perdonate
+sentite
+senti
+ascoltate
+guardate
+allora
+dai
+forza
+su
+ok
+okay
+va bene
+bene
+bravi
+beh
+mah
+boh
+vabbe
+vabbene
+ma
+e
+no
+si
+voi
+quindi
+comunque
+insomma
+dunque
+eccomi
+cari
+care
+carissimi
+carissime
+un bacio
+baci
+un abbraccio
+abbracci
+saluti
+mamma mia
+cavolo
+caspita
+sveglia
+tranquilli
+tranquille
+calma
+basta
+aspettate
+a domani
+a dopo
+a presto

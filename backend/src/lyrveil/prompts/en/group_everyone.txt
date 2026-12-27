@@ -1,8 +1,7 @@
 # Words that call every member of a group in English (lyrveil.context.turn_order.calls_everyone, ADR 0120). One phrase
 # per line. A phrase of two words or more counts wherever it stands; a single word only where its clause opens or closes
-# ("everyone, listen", "how is it going, guys?").
-everyone
-everybody
+# ("guys, listen", "hey guys what's up", "how is it going, folks?"). "everyone" by itself is in
+# group_everyone_alone.txt: "everyone left early" and "she invited everyone" call nobody.
 guys
 folks
 all of you
@@ -20,16 +19,61 @@ good evening all
 good night all
 goodnight all
 thanks all
+hi everyone
+hi everybody
+hello everyone
+hello everybody
+hey everyone
+hey everybody
+good morning everyone
+good morning everybody
+good evening everyone
+good evening everybody
+good night everyone
+good night everybody
+goodnight everyone
+goodnight everybody
+bye everyone
+bye everybody
+thanks everyone
+thanks everybody
+thank you everyone
+thank you everybody
+sorry everyone
+sorry everybody
+welcome everyone
+welcome everybody
+merry christmas everyone
+merry christmas everybody
+happy new year everyone
+happy new year everybody
 hello to everyone
 hi to everyone
 hello to everybody
 hi to everybody
+thanks to everyone
+thanks to everybody
 is everyone
 is everybody
 how s everyone
 how s everybody
+how is everyone
+how is everybody
+what s everyone
+what s everybody
+what is everyone
+what is everybody
 has everyone
 has everybody
 does everyone
 does everybody
-the whole group
+everyone listen
+everybody listen
+everyone answer
+everybody answer
+everyone reply
+everybody reply
+everyone tell me
+everybody tell me
+everyone calm down
+everybody calm down

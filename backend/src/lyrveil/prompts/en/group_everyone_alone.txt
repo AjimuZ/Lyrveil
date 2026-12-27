@@ -1,0 +1,16 @@
+# Words that call every member of a group in English only when their clause holds nothing else, or nothing but what
+# group_everyone_openers.txt lists before them (ADR 0120): "everyone, listen", "ok everybody". In any other place they
+# speak of somebody: "everyone called me today", "she invited everyone". One word or phrase per line.
+everyone
+everybody
+the whole group
+everyone ok
+everybody ok
+everyone okay
+everybody okay
+everyone ready
+everybody ready
+everyone awake
+everybody awake
+everyone here
+everybody here
