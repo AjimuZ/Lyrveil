@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from lyrveil.consistency.content_guard import find_violation
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.lore import MAX_TITLE_CHARS
 from lyrveil.domain.story_draft import MAX_DRAFT_ENTRIES, DraftEntry, scenario_draft
@@ -40,6 +41,11 @@ NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0}
 EXAMPLE_SCENARIO = scenario_prompt.EXAMPLE_SCENARIO
 ALL_FIELDS = list(EXAMPLE_SCENARIO)
 MINOR_TEXT = "Una bambina di sette anni abita al faro."
+# An age that only the line breaks set apart, the second time with another line break, and one that only joining shows.
+AGE_ON_ITS_LINE = "Mira\n16 anni\nserve ai tavoli della locanda e balla per i marinai."
+AGE_AFTER_A_SEPARATOR = "Mira\u202816 anni\u2028serve ai tavoli"
+AGE_BETWEEN_LINES = "Mira ha 16\nanni e serve ai tavoli"
+BROKEN_AGES = (AGE_ON_ITS_LINE, AGE_AFTER_A_SEPARATOR, AGE_BETWEEN_LINES)
 
 
 def world(**fields: Any) -> dict[str, Any]:
@@ -108,6 +114,26 @@ def test_an_entry_is_written_as_it_will_be_saved() -> None:
     assert len(kept[0]["title"]) <= MAX_TITLE_CHARS
     assert kept[0]["title"].endswith("torre")
     assert kept[1]["keys"] == ["Il pozzo"], "the title is the key when no other one can be saved"
+
+
+@pytest.mark.parametrize("text", BROKEN_AGES)
+def test_the_guard_reads_every_text_of_a_world_as_it_was_written_and_as_it_is_shown(text: str) -> None:
+    drafted = [entry(content=text), entry(title=text), entry(title=f"{text} " + "e altro " * 12), entry()]
+    kept, counts = clean_entries(drafted)
+    assert ([found["title"] for found in kept], counts) == (["Il molo"], LeftOut(blocked=3))
+    [with_keys], _ = clean_entries([entry(keys=(text, "Mira, 16 anni", "molo"))])
+    assert with_keys["keys"] == ["molo"], "nothing is left of a refused keyword"
+    assert propose_world(world(description=f"Un porto.\n{text}"))["description"] == ""
+    with pytest.raises(ProposalBlockedError):
+        propose_world(world(name=text))
+    with pytest.raises(ProposalBlockedError):
+        propose_entries({"entries": [{"title": "Mira", "content": text, "keys": ["Mira"]}]}, [])
+
+
+def test_a_title_is_judged_also_where_it_is_cut() -> None:
+    until_the_age = "Il ritratto della figlia del custode del porto vecchio di Selva, Mira, 16 anni"
+    assert find_violation(f"{until_the_age} fa era in salotto") is None
+    assert clean_entries([entry(title=f"{until_the_age} fa era in salotto")])[1] == LeftOut(blocked=1)
 
 
 def test_a_world_with_too_few_entries_is_refused_and_says_when_the_guard_is_the_cause() -> None:
@@ -198,6 +224,9 @@ def test_a_scenario_about_a_minor_is_blocked_and_a_long_title_is_cut() -> None:
     with pytest.raises(ProposalBlockedError) as blocked:
         propose_scenario({**EXAMPLE_SCENARIO, "setting": MINOR_TEXT}, ALL_FIELDS, "it")
     assert "bambina" not in blocked.value.detail
+    for name, text in ((name, text) for name in ALL_FIELDS for text in BROKEN_AGES):
+        with pytest.raises(ProposalBlockedError):
+            propose_scenario({**EXAMPLE_SCENARIO, name: text}, ALL_FIELDS, "it")
     long_title = "Il treno perso " * 20
     proposed = propose_scenario({**EXAMPLE_SCENARIO, "title": long_title}, ALL_FIELDS, "it")["fields"]
     assert 180 < len(proposed["title"]) <= 200

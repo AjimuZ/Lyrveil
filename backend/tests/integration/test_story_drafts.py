@@ -37,6 +37,7 @@ API = "/api/v1"
 NOW = "2026-12-27T10:00:00.000Z"
 DESCRIPTION = "Un arcipelago di pescatori dove il mare si ritira ogni sette anni."
 MINOR_TEXT = "Una bambina di sette anni abita al faro."
+AGE_ON_ITS_LINE = "Mira\n16 anni\nserve ai tavoli della locanda e balla per i marinai."
 NOTHING = {"blocked": 0, "repeated": 0, "unusable": 0}
 IN_PERSON = "Siediti qui accanto a me, ti verso un bicchiere."
 
@@ -248,6 +249,7 @@ def test_a_request_that_is_refused_queues_nothing(client: TestClient, engine: En
         ({"description": "  "}, 422, "VALIDATION_ERROR"),
         ({"description": "x" * 2001}, 422, "VALIDATION_ERROR"),
         ({"description": MINOR_TEXT}, 422, "CONTENT_POLICY_BLOCKED"),
+        ({"description": AGE_ON_ITS_LINE}, 422, "CONTENT_POLICY_BLOCKED"),
         ({"description": DESCRIPTION, "book_id": new_id()}, 404, "NOT_FOUND"),
         ({"description": DESCRIPTION, "book_id": own}, 409, "CONFLICT"),
         ({"description": DESCRIPTION, "book_id": full}, 409, "CONFLICT"),
@@ -355,6 +357,8 @@ def test_a_scenario_that_cannot_be_drafted_queues_nothing(client: TestClient, en
         ({"description": "Al faro.", "current": {"title": "x" * 201}}, 422, "VALIDATION_ERROR"),
         ({"description": MINOR_TEXT}, 422, "CONTENT_POLICY_BLOCKED"),
         ({"description": "Al faro.", "current": {"setting": MINOR_TEXT}}, 422, "CONTENT_POLICY_BLOCKED"),
+        ({"description": AGE_ON_ITS_LINE}, 422, "CONTENT_POLICY_BLOCKED"),
+        ({"description": "Al faro.", "current": {"title": AGE_ON_ITS_LINE}}, 422, "CONTENT_POLICY_BLOCKED"),
         ({"description": "Al faro.", "character_id": new_id()}, 404, "NOT_FOUND"),
     ):
         refused = client.post(f"{API}/scenarios/drafts", json=body)

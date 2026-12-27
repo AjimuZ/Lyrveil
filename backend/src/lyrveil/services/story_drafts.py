@@ -154,11 +154,23 @@ def _one_line(value: str, limit: int) -> str:
     return textwrap.shorten(line, limit, placeholder="").rstrip(" .,;:") or line[:limit]
 
 
+def _refused(text: str, *shown: str) -> bool:
+    """Whether the content guard refuses `text`, which the model wrote, in any of its readings: as it is, line by line,
+    joined in one line, or as `shown`, what a proposal keeps of it.
+
+    The guard knows an age by what stands around it, and a line break ends a sentence. So "16 anni" alone on its line is
+    an age that the joined text hides, and an age broken between two lines is one only in the joined text."""
+    readings = {text, "\n".join(text.splitlines()), " ".join(text.split()), *shown}
+    return any(find_violation(reading) is not None for reading in readings)
+
+
 def _usable_keys(candidates: Iterable[str]) -> list[str]:
     """Returns the keys that an entry of a world can be saved with. One that the content guard or `checked_keys`
-    refuses is left out. A comma ends a key, as it does where the user corrects them."""
+    refuses is left out. A comma ends a key, as it does where the user corrects them; the guard reads the whole first,
+    so that no part of a refused text is left."""
     usable: list[str] = []
-    for key in dict.fromkeys(" ".join(part.split()) for text in candidates for part in text.split(",")):
+    accepted = [text for text in candidates if not _refused(text)]
+    for key in dict.fromkeys(" ".join(part.split()) for text in accepted for part in text.split(",")):
         if not key or find_violation(key) is not None:
             continue
         try:
@@ -185,7 +197,7 @@ def clean_entries(
     for entry in drafted:
         title, content = _one_line(entry.title, MAX_TITLE_CHARS), " ".join(entry.content.split())
         name = normalize(title)
-        if find_violation(title) is not None or find_violation(content) is not None:
+        if _refused(entry.title, title) or _refused(entry.content):
             blocked += 1
         elif name and name in seen:
             repeated += 1
@@ -227,9 +239,9 @@ def propose_world(raw: dict[str, Any]) -> dict[str, Any]:
     name, description = _one_line(draft.name, MAX_BOOK_NAME_CHARS), " ".join(draft.description.split())
     if not name or "{{" in name:
         raise OutputRejectedError(_NO_NAME)
-    if find_violation(name) is not None:
+    if _refused(draft.name, name):
         raise ProposalBlockedError(_BLOCKED_NAME)
-    if len(description) > MAX_DESCRIPTION_CHARS or "{{" in description or find_violation(description) is not None:
+    if len(description) > MAX_DESCRIPTION_CHARS or "{{" in description or _refused(draft.description):
         description = ""
     entries = _entries_of(draft.entries, (), MIN_WORLD_ENTRIES, _FEW_IN_WORLD)
     return {"name": name, "description": description, **entries}
@@ -261,7 +273,7 @@ def propose_scenario(
             raise OutputRejectedError(f"Il campo «{label}» è vuoto.")
         if len(text) > limit:
             raise OutputRejectedError(f"Il campo «{label}» supera {limit} caratteri.")
-        if find_violation(text) is not None:
+        if _refused(drafted[name], text):
             raise ProposalBlockedError(f"Il campo «{label}» descrive un minore o un contenuto che l'app non consente.")
         rendered = text if name == "title" else render_text(text, *_SAMPLE_NAMES)
         if "{" in rendered or "}" in rendered:

@@ -53,6 +53,8 @@ def test_a_book_takes_its_defaults_and_its_limits() -> None:
     [
         pytest.param({"name": "Il regno delle bambine"}, "nome", id="name"),
         pytest.param({"name": "Mondo", "description": "Un regno di bambine."}, "descrizione", id="description"),
+        pytest.param({"name": "Mira\n16 anni"}, "nome", id="an age on the second line of a name"),
+        pytest.param({"name": "Mondo", "description": "Mira\n16 anni\nregina"}, "descrizione", id="an age on a line"),
     ],
 )
 def test_a_text_of_a_world_that_describes_a_minor_is_refused_without_quoting_it(
