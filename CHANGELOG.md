@@ -855,6 +855,8 @@ still not run.
   alone on its line passed, because the lines were joined before the check. The same holds for the direction that you
   write for a new version, for the text of **Ricorda questo** and for the photo that a character offers. Written, not yet
   run.
+  alone on its line passed, because the lines were joined before the check. A scenario for one character now checks the
+  card of the character again before the model reads it. Written, not yet run.
 - The first message of a chat that starts from a scenario holds the names, yours and the character's, where the scenario
   says `{{user}}` and `{{char}}` (P31.2). Before, the chat showed those words. Messages already there stay as they are.
   Written, not yet run.

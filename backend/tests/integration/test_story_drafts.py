@@ -349,7 +349,29 @@ async def test_only_the_empty_fields_are_written_in_the_voice_of_the_character(
     assert stored == character, "the draft goes with the character"
 
 
+def describe_as_a_minor(engine: Engine, character_id: str) -> None:
+    """Gives a stored card a text that no save accepts, like one from before a term of the content guard."""
+    change = text("UPDATE characters SET narrative_identity = :text WHERE id = :id")
+    write(engine, lambda connection: connection.execute(change, {"text": MINOR_TEXT, "id": character_id}))
+
+
+@pytest.mark.anyio
+async def test_the_card_of_the_character_is_checked_again_before_the_model_reads_it(
+    client: TestClient, engine: Engine, fake: FakeKobold
+) -> None:
+    character = add_character(engine)
+    ask_scenario(client, character_id=character)
+    describe_as_a_minor(engine, character)
+    finished = await run_draft(engine, fake)
+    assert (finished.status, finished.error_code) == (JobStatus.FAILED, "CONTENT_POLICY_BLOCKED")
+    assert "identity.narrative_identity" in str(finished.error_detail)
+    assert "bambina" not in str(finished.error_detail)
+    assert generations(fake) == []
+
+
 def test_a_scenario_that_cannot_be_drafted_queues_nothing(client: TestClient, engine: Engine) -> None:
+    refused_today = add_character(engine)
+    describe_as_a_minor(engine, refused_today)
     for body, status, code in (
         ({}, 422, "VALIDATION_ERROR"),
         ({"description": " ", "current": {"title": "  "}}, 422, "VALIDATION_ERROR"),
@@ -359,6 +381,7 @@ def test_a_scenario_that_cannot_be_drafted_queues_nothing(client: TestClient, en
         ({"description": "Al faro.", "current": {"setting": MINOR_TEXT}}, 422, "CONTENT_POLICY_BLOCKED"),
         ({"description": AGE_ON_ITS_LINE}, 422, "CONTENT_POLICY_BLOCKED"),
         ({"description": "Al faro.", "current": {"title": AGE_ON_ITS_LINE}}, 422, "CONTENT_POLICY_BLOCKED"),
+        ({"description": "Al faro.", "character_id": refused_today}, 422, "CONTENT_POLICY_BLOCKED"),
         ({"description": "Al faro.", "character_id": new_id()}, 404, "NOT_FOUND"),
     ):
         refused = client.post(f"{API}/scenarios/drafts", json=body)

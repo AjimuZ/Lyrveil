@@ -562,8 +562,8 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
   four texts of the form, `title`, `description`, `setting` and `opening_message`, blank where the text model has to
   write. It answers `202` with a `story_draft` job and writes nothing else.
   - `422 VALIDATION_ERROR` when no text is blank, when all four and the description are, and for a text over its limit;
-    `422 CONTENT_POLICY_BLOCKED` when one of them describes a minor; `404` for an unknown character; `409 CONFLICT` for
-    a full queue. No job is queued then.
+    `422 CONTENT_POLICY_BLOCKED` when one of them or the card of the character describes a minor; `404` for an unknown
+    character; `409 CONFLICT` for a full queue. No job is queued then.
   - The `result` of the job is `{"task": "scenario", "fields", "attempts"}`. `fields` holds the texts that were blank
     and no other, ready for `POST` or `PUT`. Each is written, within its limit and accepted by the content policy; the
     only braces in it are those of `{{char}}` and `{{user}}`, and a title has none.

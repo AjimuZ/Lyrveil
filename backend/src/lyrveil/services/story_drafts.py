@@ -7,9 +7,10 @@ the texts through the lore and scenario routes, which check them as if they had 
 saved, or that repeats another, is left out and counted, so that one bad entry does not cost the whole answer. No text
 of a scenario can be left out: when one could not be saved, the answer is refused.
 
-The content guard (ADR 0018) reads the description and the texts of the world or of the scenario before the job is
-queued and again before the model runs, and every text the model writes. A job that ended is deleted a day later,
-because it holds a story that the user may have deleted since. No description, prompt or generated text is ever logged.
+The content guard (ADR 0018) reads the description, the texts of the world or of the scenario and the character's card
+before the job is queued and again before the model runs, and every text the model writes. A job that ended is deleted
+a day later, because it holds a story that the user may have deleted since. No description, prompt or generated text is
+ever logged.
 """
 
 import textwrap
@@ -25,7 +26,7 @@ from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
 from lyrveil.consistency.checks import acts_in_person
-from lyrveil.consistency.content_guard import find_joined_violation, find_violation, normalize
+from lyrveil.consistency.content_guard import check_card, find_joined_violation, find_violation, normalize
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_placeholders import CHAR, USER, render_text
 from lyrveil.domain.errors import (
@@ -377,8 +378,8 @@ class StoryDraftService:
         deleted with the character. Nothing else is written.
 
         Raises ValidationFailedError when no field is blank, when all are and the description is blank too, and for a
-        text over its limit, ContentPolicyBlockedError when the content guard refuses the description or a field,
-        NotFoundError for an unknown character, and ConflictError for a full queue.
+        text over its limit, ContentPolicyBlockedError when the content guard refuses the description, a field or the
+        character's card, NotFoundError for an unknown character, and ConflictError for a full queue.
         """
         payload = {
             "task": SCENARIO_TASK,
@@ -510,9 +511,12 @@ class StoryDraftService:
 
     @staticmethod
     def _card(connection: Connection, character_id: str) -> CharacterCard:
+        """Returns the card that the model reads for a scenario. Raises as `start_scenario` says."""
         stored = character_repository.get_card(connection, character_id)
         if stored is None:
             raise NotFoundError(_NO_CHARACTER)
+        # Every save checks the card, but one stored before a term of the guard existed may fail.
+        check_card(stored.card)
         return stored.card
 
     @staticmethod
