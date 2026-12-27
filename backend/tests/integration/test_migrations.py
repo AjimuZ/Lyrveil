@@ -1446,14 +1446,15 @@ def test_the_story_draft_kind_is_accepted_and_a_downgrade_deletes_only_its_jobs(
     columns = "id, kind, status, stage, required_mode, priority, payload_json, attempt, max_attempts, created_at"
     insert = f"INSERT INTO generation_jobs ({columns}) VALUES (?, ?, 'queued', 'run', 'llm', 20, '{{}}', 0, 2, ?)"
     table = "SELECT sql FROM sqlite_master WHERE name = 'generation_jobs'"
-    pointers = "SELECT id, conversion_job_id FROM card_imports"
+    pointers = "SELECT id, job_id FROM scheduled_events"
     connection = open_database(database_path)
     try:
+        seed_chat(connection)
         connection.execute(insert, ("other", "character_draft", NOW))
         connection.execute(
-            "INSERT INTO card_imports (id, status, format, container, source_json, source_sha256, conversion_job_id, "
-            "created_at, expires_at) VALUES ('import', 'ready', 'chara_card_v2', 'json', '{}', 'h', 'other', ?, ?)",
-            (NOW, NOW),
+            "INSERT INTO scheduled_events (id, conversation_id, character_id, kind, due_at, created_by, job_id, "
+            "created_at, updated_at) VALUES ('event', 'v', 'c', 'follow_up', ?, 'scheduler', 'other', ?, ?)",
+            (NOW, NOW, NOW),
         )
         [(before,)] = connection.execute(table)
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
@@ -1468,7 +1469,7 @@ def test_the_story_draft_kind_is_accepted_and_a_downgrade_deletes_only_its_jobs(
         connection.execute(insert, ("story", "story_draft", NOW))
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
             connection.execute(insert, ("unknown", "story", NOW))
-        assert connection.execute(pointers).fetchall() == [("import", "other")]
+        assert connection.execute(pointers).fetchall() == [("event", "other")]
         assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
@@ -1479,7 +1480,7 @@ def test_the_story_draft_kind_is_accepted_and_a_downgrade_deletes_only_its_jobs(
     connection = open_database(database_path)
     try:
         assert connection.execute("SELECT id FROM generation_jobs").fetchall() == [("other",)]
-        assert connection.execute(pointers).fetchall() == [("import", "other")]
+        assert connection.execute(pointers).fetchall() == [("event", "other")]
         assert connection.execute(table).fetchall() == [(before,)]
         assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
     finally:
