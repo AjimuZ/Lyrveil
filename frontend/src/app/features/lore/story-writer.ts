@@ -5,6 +5,7 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  effect,
   inject,
   input,
   model,
@@ -39,6 +40,7 @@ export class StoryWriter {
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
   private readonly field = viewChild.required<ElementRef<HTMLTextAreaElement>>('field');
+  private readonly stopButton = viewChild<ElementRef<HTMLButtonElement>>('stopButton');
   protected readonly follower = inject(JobFollower);
 
   /** Starts the ids of the field and of its hint. */
@@ -58,6 +60,18 @@ export class StoryWriter {
   readonly written = output<StoryProposal>();
 
   protected readonly limit = MAX_DESCRIPTION_CHARS;
+
+  constructor() {
+    // The button that asks leaves the page when the wait starts, and **Ferma** when it ends, and each takes the focus
+    // with it. A proposal has a place of its own in the parent, which moves the focus there.
+    effect(() => {
+      if (this.follower.waiting()) {
+        this.catchFocus(() => this.stopButton()?.nativeElement.focus());
+      } else if (this.follower.failure() !== '') {
+        this.catchFocus(() => this.focusField());
+      }
+    });
+  }
 
   /** Moves the focus to the description. */
   focusField(): void {
@@ -87,5 +101,17 @@ export class StoryWriter {
 
   protected write(event: Event): void {
     this.text.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  /** Runs `focus` after the next render when nothing holds the focus by then: the user may be writing elsewhere. */
+  private catchFocus(focus: () => void): void {
+    afterNextRender(
+      () => {
+        if (document.activeElement === null || document.activeElement === document.body) {
+          focus();
+        }
+      },
+      { injector: this.injector },
+    );
   }
 }

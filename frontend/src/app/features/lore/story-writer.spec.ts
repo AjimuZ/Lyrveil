@@ -117,6 +117,30 @@ describe('StoryWriter', () => {
     expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('keeps the focus on what takes the place of the pressed button, unless the user is elsewhere', async () => {
+    fixture.componentRef.setInput('askable', true);
+    fixture.detectChanges();
+    const refuse = async (): Promise<void> => {
+      await pass(JOB_POLL_MS);
+      read().flush(job('failed', { error_code: 'INTERNAL', error_detail: 'Mondo non trovato.' }));
+      await pass(0);
+    };
+    button()?.focus();
+    await ask();
+    expect(document.activeElement).toBe(button());
+    expect(button()?.textContent?.trim()).toBe('Ferma');
+    await refuse();
+    expect(document.activeElement).toBe(field());
+
+    const elsewhere = document.body.appendChild(document.createElement('input'));
+    elsewhere.focus();
+    await ask();
+    expect(document.activeElement).toBe(elsewhere);
+    await refuse();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
   it('says that the model could not write, and lets the user ask again', async () => {
     fixture.componentRef.setInput('askable', true);
     // A route may take a request without a description, and the texts in another language.

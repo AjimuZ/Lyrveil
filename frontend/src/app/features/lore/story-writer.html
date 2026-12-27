@@ -26,7 +26,7 @@
         {{ 'story.queued' | t: { position: follower.job()?.queue_position ?? 1 } }}
       }
     </p>
-    <button type="button" class="ob-btn ob-btn--secondary" (click)="stop()">{{ 'story.stop' | t }}</button>
+    <button #stopButton type="button" class="ob-btn ob-btn--secondary" (click)="stop()">{{ 'story.stop' | t }}</button>
   } @else {
     <button type="button" class="ob-btn ob-btn--tonal" [disabled]="!askable()" (click)="ask()">{{ action() | t }}</button>
   }

@@ -28,11 +28,12 @@ still not run.
   0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello**, in the form of a
   scenario. It writes only the empty fields and changes none that you wrote, and for one character it follows who that
   is and how it writes. You correct the texts, and nothing is saved before **Salva scenario**. Written, not yet run.
-- The text model can write a world, or more entries for one, from a description in your words (P31.7, [ADR
-  0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello** in **Nuovo mondo**, and
-  **Aggiungi voci da una descrizione** in the page of a world. It proposes up to 8 entries with their keywords. You
-  correct, remove and add them, and nothing is saved before **Crea mondo** or **Salva**. The app asks before a proposal
-  is lost. Written, not yet run.
+- The text model can write a world, or more entries for one, from a description in your words (P31.7,
+  [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello** in **Nuovo mondo**,
+  and **Aggiungi voci da una descrizione** in the page of a world. It proposes up to 8 entries with their keywords, and
+  the form says what was left out. You correct, remove and add them, and nothing is saved before **Crea mondo** or
+  **Salva**. The app asks before a proposal is lost, and when the answer of a save does not arrive it looks whether the
+  entries are already there. Written, not yet run.
 - Start a group from a scenario (P33.5, [ADR 0120](docs/decisions/0120-larger-groups.md)). The character that the
   scenario was made for writes the first message, in any place of the group, or the first character when the scenario is
   for anybody, and all of them know whose story it is. For now only the API does it: the app follows. Written, not yet
@@ -42,12 +43,6 @@ still not run.
   reads nothing more; its messages and its memories stay. You can take a removal back until somebody writes, and the
   character that the chat started with always stays. For now only the API does it: the app follows. Written, not yet
   run.
-- The text model can write a world, or more entries for one, from a description in your words (P31.7,
-  [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Fallo scrivere al modello** in **Nuovo mondo**,
-  and **Aggiungi voci da una descrizione** in the page of a world. It proposes up to 8 entries with their keywords, and
-  the form says what was left out. You correct, remove and add them, and nothing is saved before **Crea mondo** or
-  **Salva**. The app asks before a proposal is lost, and when the answer of a save does not arrive it looks whether the
-  entries are already there. Written, not yet run.
 - Sound effects (P34, [ADR 0121](docs/decisions/0121-sound-effects.md)). In the open chat a short sound says that your
   message left, that a reply or a photo is there, or that something went wrong. A message in another chat has its own
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
@@ -861,8 +856,8 @@ still not run.
   alone on its line passed, because the lines were joined before the check. The same holds for the direction that you
   write for a new version, for the text of **Ricorda questo** and for the photo that a character offers. Written, not yet
   run.
-  alone on its line passed, because the lines were joined before the check. A scenario for one character now checks the
-  card of the character again before the model reads it. Written, not yet run.
+- When the text model writes a scenario for one character, the card of the character is checked again before the model
+  reads it (P31.7). Written, not yet run.
 - When a keyword of a lore entry is refused, the reason stays under its field while you correct it. Before, it moved
   above the form at the first change. Written, not yet run.
 - The first message of a chat that starts from a scenario holds the names, yours and the character's, where the scenario
