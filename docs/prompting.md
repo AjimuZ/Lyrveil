@@ -716,7 +716,8 @@ identity.
   Each reply is written after the one before it, so its transcript holds that one too.
 - **Fai parlare** (P33.3): the user makes one member write now. The prompt is that of any reply of the group, so it
   answers the user's newest message after what the others have written since, its own earlier answer included. At most
-  12 messages of characters follow one message of the user, because the budget never takes them from the history.
+  12 messages of characters follow one message of the user, because the budget gives up everything else before them. A
+  window of 4096 or 6144 tokens may have no room for twelve long ones, and then the oldest of them go.
 - **A character answers another one** (P33.3, `asked` in `turn_order.py`) when a reply names it in a sentence with a
   question mark, as in "E tu, Tessa?". A sentence that also names the user is a question for the user, and a quotation
   is nobody's. "Hai sentito Tessa?" brings an answer nobody needed: only the meaning would tell. The prompt says nothing

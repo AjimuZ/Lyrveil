@@ -249,8 +249,7 @@ async def test_the_budget_never_takes_the_messages_that_the_reply_answers() -> N
     history = (*ROUND[:3], written(4, None, long), written(5, GIULIA, "Ho capito."))
     assembly = await build(request(ELIO, history, [GIULIA]), window=1200)
     assert not assembly.fits
-    assert HISTORY_BELOW_FLOOR not in assembly.reductions
-    assert assembly.history_seqs == (4, 5)
+    assert assembly.history_seqs == (4,)
     # A private chat keeps its message apart from the history, which can then go to the last one.
     whole = await build(request(ELIO, history, [GIULIA]))
     assert whole.history_seqs == (1, 2, 3, 4, 5)
@@ -276,6 +275,26 @@ async def test_the_longest_round_fits_the_window_whole(family: TextTemplate) -> 
     assert assembly.fits
     assert assembly.reductions == ()
     assert assembly.history_seqs[-13:] == tuple(range(4, 17))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("family", FAMILIES)
+async def test_a_long_round_in_the_smallest_window_loses_its_oldest_replies(family: TextTemplate) -> None:
+    """T-GRP-15: a prompt longer than its window would lose the instructions at its start inside the runtime."""
+    writers = (GIULIA, ELIO, NINA)
+    round_ = [written(5 + turn, writers[turn % 3], ("parola " * 440).strip()) for turn in range(MAX_ROUND_REPLIES)]
+    wanted = request(ELIO, [*ROUND[:4], *round_], [GIULIA, NINA])
+    assembly = await build(wanted, family=family, window=4096)
+    assert assembly.fits
+    assert assembly.reductions[-1] == HISTORY_BELOW_FLOOR
+    # The message that the reply answers stays, with the newest replies to it, and nothing from before.
+    asked, *kept = assembly.history_seqs
+    assert asked == 4
+    assert kept == list(range(17 - len(kept), 17))
+    assert 0 < len(kept) < MAX_ROUND_REPLIES
+    # Where there is room the same round is whole.
+    whole = await build(wanted, family=family, window=8192)
+    assert (whole.fits, whole.history_seqs[-13:]) == (True, tuple(range(4, 17)))
 
 
 def test_a_reply_stops_at_the_names_of_everybody_else_and_is_compared_with_its_own_replies() -> None:

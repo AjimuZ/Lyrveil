@@ -41,8 +41,9 @@ from lyrveil.services.generation_record import (
     turn_record,
 )
 
-# The most messages of characters after one message of the user (ADR 0120). The prompt of a reply keeps all of them,
-# whatever they cost (lyrveil.context.builder), and with this many of the longest it still fits its window.
+# The most messages of characters after one message of the user (ADR 0120). The prompt of a reply gives up everything
+# else before them (lyrveil.context.builder): with this many it still holds them all in the usual windows, and in the
+# smallest ones, when they are long, it loses the oldest.
 MAX_ROUND_REPLIES = 12
 
 

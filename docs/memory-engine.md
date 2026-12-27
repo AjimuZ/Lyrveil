@@ -1199,8 +1199,9 @@ for a single system text.
   counts of what they removed cover the excess: the examples from the last, the oldest checkpoints, the lowest memories
   (a conflict group whole), the oldest turns down to the floor, the optional identity parts, the state details. One
   step is added after the documented list: turns below the floor, oldest first, because a prompt longer than the window
-  would lose its start, the global instructions, inside the runtime. A prompt still over is sent and logged as
-  `context_over_budget`.
+  would lose its start, the global instructions, inside the runtime. In a group the same step then takes, oldest first,
+  what characters wrote after the message that the reply answers ([Groups](prompting.md#groups)); the user's messages
+  from there on never go. A prompt still over is sent and logged as `context_over_budget`.
 - **Identity parts.** Block 2 never loses the name, age, gender, narrative identity, main traits and values. The
   optional parts go in this order: interests, background, the unlocked traits of relational style, temperament,
   humor, habits, fears, flaws, preferences and motivations, then biography, setting and occupation. A locked trait of any

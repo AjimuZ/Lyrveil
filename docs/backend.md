@@ -611,7 +611,7 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   which a voice note that calls others does not touch. On a reply that waits for a note, `chosen_after` says after which
   message the choice was made, so the words of the note call the others that they would have called written.
   `MAX_ROUND_REPLIES` (12) is the most messages of characters after the user's newest one, those that wait included: the
-  prompt keeps all of them whatever they cost.
+  prompt gives up everything else before them.
 - Since P33.3 a finished reply that asks another member something gets the answer of that one, once for each message of
   the user. Right after `message.completed`, `answer_question` in `services/rounds.py` reads the stored chat again and,
   when nothing forbids it, such as a voice note that still waits for its transcript, adds the empty reply with an

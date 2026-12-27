@@ -79,7 +79,8 @@ QUERY_TURNS = 2
 
 # The reductions as Assembly.reductions names them, in the documented order. The last is not in the documented list: it
 # applies only when everything before it is spent, because a prompt longer than the window would lose its start, the
-# global instructions, inside the runtime.
+# global instructions, inside the runtime. In a group it then takes, oldest first, what characters have written after
+# the first message that the reply answers: a long round does not fit the smallest windows (ADR 0120).
 QUOTES = "quotes"
 EXAMPLES = "examples"
 SUMMARIES = "summaries"
@@ -222,7 +223,7 @@ class ContextRequest:
     Their cards are stored texts too. A reply of a group has no `current` and no `dictation`: `history` holds every
     readable message before it, the ones it answers and those that other members wrote after them included, and
     `answered_from` is the number of the first message of the user that it answers. The budget never takes the user's
-    messages from that number on.
+    messages from that number on, and takes what characters wrote after it last of all.
     """
 
     character_id: str
@@ -815,7 +816,7 @@ class _Run:
     async def _fill(self, candidates: Sequence[Message], budget: int) -> tuple[list[Message], int]:
         """Returns the newest candidates whose turn costs fit `budget`, oldest first, and their total cost. Stops at the
         first one that does not fit, so the history stays contiguous. In a group what follows the first message that the
-        reply answers is kept whatever it costs, that message included."""
+        reply answers is kept whatever it costs, that message included: only HISTORY_BELOW_FLOOR takes some of it."""
         kept: list[Message] = []
         used = 0
         asked = next((index for index, message in enumerate(candidates) if self._is_asked(message)), len(candidates))
@@ -887,14 +888,15 @@ class _Run:
                 draft.memories.pop()
             return before - await self._tokens(memory_block(draft.memories))
         if name in (HISTORY, HISTORY_BELOW_FLOOR):
-            if not draft.history or self._is_asked(draft.history[0]):
+            oldest = next((place for place, item in enumerate(draft.history) if not self._is_asked(item)), None)
+            if oldest is None or (oldest > 0 and name == HISTORY):
                 return None
             costs = [await self._turn_cost(message) for message in draft.history]
             floor = HISTORY_FLOOR_TOKENS if name == HISTORY else 0
-            if sum(costs) - costs[0] < floor:
+            if sum(costs) - costs[oldest] < floor:
                 return None
-            del draft.history[0]
-            return costs[0]
+            del draft.history[oldest]
+            return costs[oldest]
         if name == IDENTITY:
             full = self._identity(draft)
             for key in OPTIONAL_IDENTITY:
