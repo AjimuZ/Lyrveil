@@ -543,6 +543,12 @@ provides its own `ConversationStore` and opens the chat named by the route.
   names that the title does not say, or from three characters on how many they are (**3 personaggi**). It is not part
   of the status region, so no screen reader hears it after every reply. Tests: T-GRP-21 in `chats.model.spec.ts`,
   `chat-avatar.spec.ts`, `conversation-store.spec.ts`, `conversation-screen.spec.ts` and `details.spec.ts`.
+- **Who came and who left (P33.6)** (`group-history.ts`). A line among the messages says **Hai aggiunto ‹nome›** or
+  **Hai rimosso ‹nome›**, in the look of a day separator, which it stands above. Its place comes from `joined_seq` and
+  `left_seq` of `members` and `past_members`: before the first loaded message with a higher number, or at the end. While
+  older messages are not loaded, a line that may belong among them waits for them. Who came and left while nobody wrote
+  has none, and neither has who was there from the start. No time is stored, so none is shown. The next message starts
+  a new run. Tests: T-GRP-21 in `group-history.spec.ts` and `conversation-screen.spec.ts`.
 - **A chat changed elsewhere (P33.6).** After `conversation.updated` for the open chat `ConversationStore` reads
   `GET /conversations/{id}` again: its characters, title, settings and offer follow another device, and the messages,
   which have events of their own, are not read. The page that makes a change receives its event too, mostly before the
@@ -722,9 +728,10 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **Not drawn:** the phone hero's **Altre azioni** menu (its items are the **Chat** tab's), and in **Messaggi spontanei** the messages the user plans
     (`scheduled_message`), which nothing creates yet, and adding or removing a time window.
 - **Long histories (P08.4)** (`virtual-window.ts`, `virtual-spacer.ts`, `conversation-screen.*`). History loads in
-  pages of 50 as the list is scrolled to its top. From 200 rows (messages and day separators) the list draws only the rows
-  within 800 px of the viewport, between two spacers; a row's height is measured once it has been drawn, and a row never
-  drawn is assumed to be 96 px (48 px for a day separator). While the screen follows the bottom the window is the
+  pages of 50 as the list is scrolled to its top. From 200 rows (messages, day separators and who came or left) the list
+  draws only the rows within 800 px of the viewport, between two spacers; a row's height is measured once it has been
+  drawn, and a row never drawn is assumed to be 96 px (48 px for a line). While the screen follows the bottom the
+  window is the
   bottom, an older page keeps the reader's place, and the chat's find bar (Ctrl+F) moves the window to a match before it
   scrolls there, then scrolls again while the rows around it are measured. A shorter list is drawn whole.
   Formatting the day and clock of a message is cached per message, so a

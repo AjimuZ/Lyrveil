@@ -532,6 +532,72 @@ describe('ConversationScreen', () => {
       ]);
     });
 
+    describe('who came and who left (T-GRP-21)', () => {
+      const mine = (id: string, seq: number, createdAt = now): Message => message(id, seq, createdAt, { author: 'user' });
+      const changed = (left: number, joined: number): Conversation => {
+        const [alba, dario] = (group.members ?? []) as [ChatMember, ChatMember];
+        const tessa = { character_id: 'ch3', first_name: 'Tessa', name: 'Tessa Riva', avatar_url: null, place: 2 };
+        return {
+          ...group,
+          title: 'Alba, Tessa',
+          members: [alba, { ...tessa, joined_seq: joined }],
+          past_members: [{ ...dario, joined_seq: 0, left_seq: left }],
+        };
+      };
+      /** Every row of the chat: the text of a line, or the id of a message. */
+      const rows = (): (string | undefined)[] =>
+        Array.from(root().querySelectorAll<HTMLElement>('ol.messages > li')).map((item) =>
+          item.classList.contains('message') ? item.dataset['row'] : item.textContent?.trim(),
+        );
+      const starts = (id: string): boolean | undefined => root().querySelector(`#msg-${id}`)?.classList.contains('start');
+
+      it('stands after the last message before it, over the next day, and starts a new run', async () => {
+        const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        await open([mine('u1', 1, yesterday), from('ch1', 'a1', 5), from('ch1', 'a2', 6)], changed(1, 5));
+        expect(rows()).toEqual(['Ieri', 'u1', 'Hai rimosso Dario', 'Oggi', 'a1', 'Hai aggiunto Tessa', 'a2']);
+        expect([starts('a1'), starts('a2')]).toEqual([true, true]);
+        expect(root().querySelectorAll('li.day')).toHaveLength(2);
+      });
+
+      it('finds its place where numbers are missing, and at the end of the chat', async () => {
+        await open([mine('u1', 1), mine('u4', 4)], changed(2, 9));
+        expect(rows()).toEqual(['Oggi', 'u1', 'Hai rimosso Dario', 'u4', 'Hai aggiunto Tessa']);
+        // What is sent then stands under the line, as the first of a run.
+        const field = root().querySelector<HTMLTextAreaElement>('#composer') as HTMLTextAreaElement;
+        field.value = 'Ciao Tessa';
+        field.dispatchEvent(new Event('input'));
+        await settle();
+        root().querySelector<HTMLButtonElement>('button[aria-label="Invia"]')?.click();
+        await settle();
+        expect(root().querySelector('li.pending')?.classList.contains('start')).toBe(true);
+      });
+
+      it('waits for the older messages it may stand among', async () => {
+        await open([mine('u5', 5), mine('u6', 6)], changed(2, 5), 5);
+        expect(rows()).toEqual(['Oggi', 'u5', 'Hai aggiunto Tessa', 'u6']);
+        Array.from(root().querySelectorAll<HTMLButtonElement>('button'))
+          .find((button) => button.textContent?.trim() === 'Mostra messaggi precedenti')
+          ?.click();
+        backend
+          .expectOne((request) => request.url.endsWith('/messages') && request.params.get('before_seq') === '5')
+          .flush({ items: [mine('u2', 2), mine('u4', 4)], next_before_seq: null });
+        await settle();
+        expect(rows()).toEqual(['Oggi', 'u2', 'Hai rimosso Dario', 'u4', 'u5', 'Hai aggiunto Tessa', 'u6']);
+      });
+
+      it('leaves the note of a chat without messages where it is', async () => {
+        await open([], changed(0, 0));
+        expect(rows()).toEqual([]);
+        expect(root().querySelector('ob-empty-state')).not.toBeNull();
+      });
+
+      it('is told also when every message was deleted', async () => {
+        await open([], changed(3, 3));
+        expect(rows()).toEqual(['Hai rimosso Dario', 'Hai aggiunto Tessa']);
+        expect(root().querySelector('ob-empty-state')).not.toBeNull();
+      });
+    });
+
     it('asks no other version of who has left, whose versions can still be compared (T-GRP-21)', async () => {
       const [alba, dario] = (group.members ?? []) as [ChatMember, ChatMember];
       const chiara: ChatMember = { character_id: 'ch3', first_name: 'Chiara', name: 'Chiara Riva', avatar_url: null };

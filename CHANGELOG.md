@@ -17,6 +17,8 @@ still not run.
 
 ### Added
 
+- The messages of a group say who came and who left (P33.6, [ADR 0120](docs/decisions/0120-larger-groups.md)): **Hai
+  aggiunto Tessa** and **Hai rimosso Dario** stand where it happened. Written, not yet run.
 - An open chat and the chat list follow at once what you change on another device (P33.6, [ADR
   0120](docs/decisions/0120-larger-groups.md)): who is in a group, how the chat works, a pin or an archived chat.
   Written, not yet run.

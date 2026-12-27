@@ -59,7 +59,7 @@
             {{ (store.loadingOlder() ? 'conv.olderLoading' : 'conv.older') | t }}
           </button>
         }
-        @if (rows().length === 0 && pending().length === 0) {
+        @if (store.messages().length === 0 && pending().length === 0) {
           <ob-empty-state icon="message-square-more" [message]="'conv.empty' | t" />
         }
         <div class="log" role="log" aria-live="off" [attr.aria-label]="'conv.log' | t">
@@ -68,8 +68,8 @@
               <li [lyrSpace]="spaceBefore()"></li>
             }
             @for (row of shownRows(); track row.key) {
-              @if (row.kind === 'day') {
-                <li class="day" [attr.data-row]="row.key"><span>{{ row.label }}</span></li>
+              @if (row.kind !== 'message') {
+                <li class="line" [class.day]="row.kind === 'day'" [attr.data-row]="row.key"><span>{{ row.label }}</span></li>
               } @else {
                 @let edit = editing();
                 @let editingThis = edit !== null && edit.id === row.message.id;

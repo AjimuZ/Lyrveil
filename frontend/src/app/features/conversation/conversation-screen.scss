@@ -118,8 +118,10 @@
   list-style: none;
 }
 
-.day {
+// The day of the messages under it, or who came to the group and who left it.
+.line {
   align-self: center;
+  max-width: 100%;
   margin: var(--ob-sp-3) 0 var(--ob-sp-1);
 
   span {
@@ -131,6 +133,8 @@
     color: var(--ob-text-2);
     font-size: var(--ob-fs-meta);
     font-weight: var(--ob-fw-medium);
+    text-align: center;
+    overflow-wrap: anywhere;
     backdrop-filter: blur(10px);
   }
 }

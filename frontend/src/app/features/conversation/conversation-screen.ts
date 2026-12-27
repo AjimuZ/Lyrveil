@@ -47,6 +47,7 @@ import { ConversationDetails } from './details/conversation-details';
 import { ConversationDetailsStore } from './details/conversation-details-store';
 import { DirectionDialog } from './direction-dialog';
 import { loadDraft, saveDraft } from './draft-storage';
+import { memberChanges } from './group-history';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
 import { LanguageNotice } from './language-notice';
 import { startsGroup } from './message-group';
@@ -84,7 +85,7 @@ const BOTTOM_SLACK_PX = 80;
 const TOP_SLACK_PX = 40;
 
 /**
- * From this many rows (messages and day separators) the list is virtual: only the rows near the viewport are in the
+ * From this many rows (messages, day separators and who came or left) the list is virtual: only the rows near the viewport are in the
  * DOM, and two spacers stand in for the others. A shorter list is drawn whole, which keeps every row reachable by
  * assistive technology and by the browser's own find.
  */
@@ -93,7 +94,7 @@ export const VIRTUAL_FROM = 200;
 const OVERSCAN_PX = 800;
 /** The height assumed for a row that was never drawn; a row replaces it with its real height once it has been. */
 const ESTIMATE_MESSAGE_PX = 96;
-const ESTIMATE_DAY_PX = 48;
+const ESTIMATE_LINE_PX = 48;
 
 /** How many message numbers before a match are loaded with it, so that it is read in its context. */
 const FIND_CONTEXT = 20;
@@ -178,8 +179,9 @@ export interface MessageRow {
   readonly offersModel: boolean;
 }
 
-export interface DayRow {
-  readonly kind: 'day';
+/** A line between the messages: the day of those under it, or a character that came to the group or left it there. */
+export interface LineRow {
+  readonly kind: 'day' | 'member';
   readonly key: string;
   readonly label: string;
 }
@@ -352,8 +354,15 @@ export class ConversationScreen {
     () => (this.downloads.profiles() ?? []).find((model) => model.task === 'transcription' && model.state !== 'verified') ?? null,
   );
 
-  /** Day separators and messages in display order. */
-  protected readonly rows = computed<readonly (DayRow | MessageRow)[]>(() => {
+  /** Who came to the group and who left it, in the order of the messages. */
+  private readonly memberChanges = computed(() => memberChanges(this.store.conversation()));
+
+  /**
+   * The messages in display order, with the day separators and the lines of who came and who left. One of those stands
+   * after the message it follows and before the separator of the next day. While older messages are not loaded, one that
+   * may belong among them is left out until they are.
+   */
+  protected readonly rows = computed<readonly (LineRow | MessageRow)[]>(() => {
     const messages = this.store.messages();
     const streams = this.store.streams();
     const latestReply = this.store.latestReply();
@@ -364,7 +373,20 @@ export class ConversationScreen {
     const transcriptionMissing = this.transcriptionMissing();
     const locale = this.translator.locale();
     const now = new Date();
-    const rows: (DayRow | MessageRow)[] = [];
+    const rows: (LineRow | MessageRow)[] = [];
+    const changes = this.memberChanges();
+    let told = 0;
+    /** Adds the lines that stand before the message numbered `seq`, and tells whether there was any. */
+    const addChanges = (seq: number): boolean => {
+      const before = rows.length;
+      for (let change = changes[told]; change !== undefined && change.seq < seq; change = changes[++told]) {
+        if (this.store.hasLoaded(change.seq)) {
+          const text = change.joined ? 'conv.group.added' : 'conv.group.removed';
+          rows.push({ kind: 'member', key: change.key, label: this.translator.t(text, { name: change.name }) });
+        }
+      }
+      return rows.length > before;
+    };
     // The simulated read state follows the live events too, so it does not wait for a reload: the same rule as the
     // server's (lyrveil.persistence.messages), a later character message that is streaming or finished.
     const answeredUpTo = messages.reduce(
@@ -374,13 +396,14 @@ export class ConversationScreen {
     let currentDay = '';
     let previous: Message | undefined;
     messages.forEach((message, index) => {
+      const changed = addChanges(message.seq);
       const { day, clock } = this.labelsOf(message, locale);
       const newDay = day !== '' && day !== currentDay;
       if (newDay) {
         currentDay = day;
         rows.push({ kind: 'day', key: `day-${day}`, label: this.dayLabel(message.created_at, now, locale) });
       }
-      const groupStart = startsGroup(previous, message, newDay);
+      const groupStart = startsGroup(previous, message, newDay || changed);
       previous = message;
       const mine = message.author === 'user';
       const author = this.store.characterOf(message);
@@ -436,6 +459,7 @@ export class ConversationScreen {
         offersModel: noText === 'conv.voice.noText.noModel' && transcriptionMissing !== null,
       });
     });
+    addChanges(Infinity);
     return rows;
   });
 
@@ -479,8 +503,11 @@ export class ConversationScreen {
       percent: entry.voice === undefined ? 0 : Math.round(entry.voice.sent * 100),
     })),
   );
-  /** The first pending message starts a run unless the newest loaded message is the user's too. */
-  protected readonly pendingStartsGroup = computed(() => this.store.messages().at(-1)?.author !== 'user');
+  /** The first pending message starts a run unless the last row is a message of the user too. */
+  protected readonly pendingStartsGroup = computed(() => {
+    const last = this.rows().at(-1);
+    return last?.kind !== 'message' || !last.mine;
+  });
 
   /** The selected message's row while it is still in the list, and the actions the selection bar offers for it. */
   private readonly selectedRow = computed(() => {
@@ -1277,11 +1304,11 @@ export class ConversationScreen {
   }
 
   /** The height a row takes in the list: what was measured when it was drawn, or an estimate before. */
-  private heightOf(row: DayRow | MessageRow | undefined): number {
+  private heightOf(row: LineRow | MessageRow | undefined): number {
     if (row === undefined) {
       return 0;
     }
-    return this.heights.get(row.key) ?? (row.kind === 'day' ? ESTIMATE_DAY_PX : ESTIMATE_MESSAGE_PX);
+    return this.heights.get(row.key) ?? (row.kind === 'message' ? ESTIMATE_MESSAGE_PX : ESTIMATE_LINE_PX);
   }
 
   /** The height of the whole list, drawn or not, as `virtualWindow` counts it. */
