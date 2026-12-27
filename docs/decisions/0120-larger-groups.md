@@ -29,6 +29,8 @@ in the group, scenarios). The owner asked for groups with more characters on 202
 - **Characters can be added and removed.**
   - Who is added has read the chat and does not claim to remember it: its memories and its relationship start then. No
     message from before is ever extracted for it, not even when it is edited later.
+  - In a chat that shares its memories, who is added brings those of its other chats with the same persona, and they
+    read what it learns here. The app says so before.
   - Who is removed keeps its memories and reads nothing more. Its messages keep its name. It does not come back to the
     same group, except to undo a removal before anybody has written.
   - The character that the chat started with stays, because the chat takes its language and its place from it. A group

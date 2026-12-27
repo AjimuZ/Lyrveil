@@ -396,6 +396,19 @@ def is_note_waiting(connection: Connection, conversation_id: str) -> bool:
     return row is not None
 
 
+def is_producing(connection: Connection, conversation_id: str) -> bool:
+    """Tells whether a message of the conversation, not deleted, is still to come: a reply or a photo that waits or is
+    being made, or a voice note without its transcript."""
+    row = connection.execute(
+        text(
+            "SELECT 1 FROM messages AS m WHERE m.conversation_id = :id AND m.deleted_at IS NULL "
+            "AND m.status IN ('queued', 'streaming') LIMIT 1"
+        ),
+        {"id": conversation_id},
+    ).first()
+    return row is not None
+
+
 def count_replies_after(connection: Connection, conversation_id: str, seq: int) -> int:
     """Returns how many messages of characters numbered above `seq` a prompt holds, or will hold: those that
     `prompt_messages` selects, and those that are still being produced."""

@@ -293,6 +293,15 @@ changed.
   domani": Tessa answers, and nobody answers Tessa. Decides whether these answers are too many, too few or right, so
   whether they stay on by themselves from three characters
   ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-16](testing.md#group-chats)).
+- [ ] **Add a character to a long group, then remove another one**, once the details of the chat can do it
+  ([P33.6](roadmap.md#p33-larger-groups)). In a group with more than 50 messages tell something about yourself, let the
+  others answer, then add a character. Ask that one "ti ricordi cosa ti ho detto di me?": it may know it from what it
+  read, and it does not say that it was there. Write ten more messages, wait 20 minutes, and open the **Memory Studio**
+  of that character: every memory comes from a message written after it came. Correct an old message, wait, and look
+  again: nothing new from before. Then remove one of the others and write ten messages. The ones who stay do not write
+  to who left as if they were still reading, nobody writes in its place, and its memories have grown no more. Decides
+  whether the two lines of the prompt about who came and who left are enough
+  ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-17 and T-GRP-18](testing.md#group-chats)).
 
 ### Text models
 

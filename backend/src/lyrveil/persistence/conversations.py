@@ -386,11 +386,11 @@ def mark_read(connection: Connection, conversation_id: str, up_to_seq: int) -> N
 
 
 def update(connection: Connection, conversation_id: str, now: str, **columns: object) -> None:
-    """Sets the given columns of the conversation and its `updated_at`. Column names come from the service, never from
-    a request."""
-    assignments = ", ".join(f"{name} = :{name}" for name in columns)
+    """Sets the given columns of the conversation, none at all included, and its `updated_at`. Column names come from
+    the service, never from a request."""
+    assignments = "".join(f"{name} = :{name}, " for name in columns)
     connection.execute(
-        text(f"UPDATE conversations SET {assignments}, updated_at = :now WHERE id = :id"),
+        text(f"UPDATE conversations SET {assignments}updated_at = :now WHERE id = :id"),
         {**columns, "now": now, "id": conversation_id},
     )
 

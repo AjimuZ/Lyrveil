@@ -580,6 +580,8 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | `GET /conversations/{id}` | Details and current state summary. |
 | `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`, and in a group `group_reply_mode` and `group_cross_replies`. |
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
+| `POST /conversations/{id}/members` | Body `{"character_id": "..."}`. Adds a character to a group (P33.4, see below). |
+| `DELETE /conversations/{id}/members/{character_id}` | Removes a character from a group (P33.4, see below). |
 | `POST /conversations/{id}/read` | Body `{"up_to_seq": 42}`. Marks the chat read up to that message number. Delivered in P07.6 (see below). |
 | `GET /conversations/{id}/search?q=` | Search in one chat: the `seq` of every message that contains `q`. |
 | `GET /conversations/{id}/export?language=` | The chat as a Markdown file for reading (P25.16). |
@@ -664,8 +666,7 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 - Since P23.9 `other_character_ids` starts a group: the characters after `character_id`, in their order, since P33.2 up
   to five, so six in all (`MAX_MEMBERS`, [ADR 0120](decisions/0120-larger-groups.md)). `404 NOT_FOUND` for an unknown
   character, `409 CONFLICT` for an archived one, and `422 VALIDATION_ERROR` for too many, for somebody twice, for a
-  group with a `scenario_id`, and when two in the chat have the same first name, the user's persona included. No route
-  changes the characters of a chat yet.
+  group with a `scenario_id`, and when two in the chat have the same first name, the user's persona included.
 - Since P23.9 a conversation holds `members`, the characters in it in their order, each `{"character_id", "first_name",
   "name", "avatar_url"}`: one, or more in a group, where the first is also `character_id`. `last_message.character_id`
   is the member that wrote it, null for the user, and `activity_character_id` the one that `activity` is about: who
@@ -678,7 +679,33 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   ([Groups](prompting.md#groups)). `group_cross_replies` says whether a character answers another one that asks it
   something, once for each message of the user (P33.3). A conversation gives what is in force: the choice of the user,
   or `all` and `false` with two characters and `some` and `true` from three. `null` in `PATCH` goes back to that rule.
-  In a chat with one character both are null, and `PATCH` answers `409 CONFLICT`.
+  In a chat with one character both are null, and `PATCH` answers `409 CONFLICT`. Since P33.4
+  `group_reply_mode_chosen` and `group_cross_replies_chosen` tell whose value it is: true for a choice of the user, also
+  one that the rule would give, and false while the number of characters decides and in a chat with one character. A
+  choice stays when characters come and go.
+- Since P33.4 characters are added to a group and removed from it ([ADR 0120](decisions/0120-larger-groups.md)). Both
+  routes answer with the whole conversation as it is then, `POST` with `201` and `DELETE` with `200`, and both publish
+  [`conversation.updated`](#event-websocket). A title that was made of the names follows who is there, and one that the
+  user wrote stays. A refusal changes nothing, and its `detail` is the sentence to show:
+
+  | Code | `POST .../members` | `DELETE .../members/{character_id}` |
+  | --- | --- | --- |
+  | `404 NOT_FOUND` | An unknown or deleted chat, an unknown character | An unknown or deleted chat, a character that is not in it now |
+  | `409 CONFLICT` | An archived chat or character, a chat with one character, a character that is there already, one that left before other messages, a message still to come | An archived chat, the character that the chat started with (`character_id`), one of the last two, a message still to come |
+  | `422 VALIDATION_ERROR` | Six characters are there already, or the first name is that of somebody there, of one that left or of the user's persona, whatever the case and the accents; a body without `character_id` | |
+
+  - A character that left comes back only while nobody has written since: `POST` then undoes the removal, and its
+    `place` and its two numbers are those of before. Later it is `409` for good.
+  - **A message still to come** is any message of the chat that is `queued` or `streaming`: a reply, a photo, a new
+    version, or a voice note without its transcript. A client that has the newest messages knows it without asking.
+  - **Who came and who left.** `members` and `past_members` hold all of them, and `joined_seq` and `left_seq` say where:
+    the character came right after the message with the number `joined_seq`, and left right after `left_seq`. Numbers
+    can be missing between two messages, so its line goes before the first message with a larger number, or at the end.
+    There is no line for a `joined_seq` of 0, and none when the two numbers are the same, because nobody wrote in
+    between. No time is kept: the day is that of the messages around the line.
+  - In a chat with `shares_memory` a new character brings what it remembers of its other chats that share their memories
+    with the same persona, and those read what it learns here ([Shared memory](memory-engine.md#shared-memory)). The app
+    says so before it adds one.
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
 - Since P22.6 a message has `job_id`: the queued or running job that produces it while it is `queued` or `streaming`,
@@ -812,7 +839,10 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   the transcript like the others. `404` for a deleted chat and for a character that is not in it. `409` for an archived
   chat, for one with a single character, before the user has written anything, while that character writes a new version
   of its reply, when 12 messages of characters already follow the user's newest one, and for a full queue; nothing is
-  saved then.
+  saved then. No field says who can speak now, because it changes with every message and a client that has the newest
+  ones knows it: every character of `members`, once there is a message of the user, while fewer than 12 messages of
+  characters follow the newest one. A failed or deleted message counts on neither side, and one that is queued or being
+  written counts.
 - **A message** has the same fields here and in the `message.*` events. `character_id` is the character that wrote it,
   null for the user.
 - **History** returns the newest `limit` messages below `before_seq` (default: the newest), oldest first inside the page,
@@ -1672,7 +1702,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `message.failed` | `message_id`, `error_code` | Reply failed. |
 | `message.updated`, `message.deleted` | `message` or `message_id` | Edit, variant change, deletion. Since P06.3 the backend publishes `message.deleted` with `message_id` for the placeholder of a cancelled job, and `message.updated` for a cancelled regeneration. Since P24.5 both also tell what became of a [voice note](#voice-messages), and `message.updated` can carry a message that the client does not have yet. Since P24.7 `message.updated` also tells that a message of the character has its sound, or got none. |
 | `message.read` | `conversation_id`, `up_to_seq` | Simulated read state. |
-| `conversation.updated` | Chat list row | Any list-visible change. |
+| `conversation.updated` | `conversation_id` | The chat changed by a request: its characters, or anything that `PATCH /conversations/{id}` takes. Since P33.4, once for each request that was accepted. The client reads the chat again. A new chat, a deleted one, a read mark and a new message do not send it. |
 | `image.progress` | `job_id`, `message_id`, `phase`, `value`, `max` | Prompt, waiting, loading, sampling, saving. |
 | `image.completed` | `image`, `message_id` | File stored and linked. |
 | `image.proposed` | `proposal` | The character offers a photo ([Contextual mode](image-generation.md#contextual-mode)). Published since P30. |

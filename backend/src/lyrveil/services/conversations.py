@@ -65,6 +65,14 @@ _TWICE = "Lo stesso personaggio non può stare due volte in un gruppo."
 _SAME_NAME = "In un gruppo ognuno deve avere un nome diverso, anche tu: dal nome si capisce chi scrive."
 _NO_SCENARIO = "Uno scenario si può iniziare con un solo personaggio."
 _ONLY_GROUPS = "Vale solo per le chat di gruppo."
+_ARCHIVED = "La conversazione è archiviata."
+_STAYS_PRIVATE = "Una chat con un solo personaggio non diventa un gruppo: iniziane uno da «Nuova conversazione»."
+_ALREADY_IN = "È già nel gruppo."
+_NOT_BACK = "Ha già fatto parte di questo gruppo: per riaverlo inizia un gruppo nuovo."
+_NOT_IN = "Questo personaggio non è nel gruppo."
+_FIRST_STAYS = "La chat è nata con questo personaggio: può uscire solo chi si è aggiunto."
+_LAST_TWO = "In un gruppo restano almeno due personaggi: per parlare con uno solo inizia una nuova chat."
+_STILL_WRITING = "Aspetta che finiscano di rispondere, poi puoi cambiare chi c'è nel gruppo."
 
 
 def _checked_note(note: str | None) -> str:
@@ -99,14 +107,31 @@ def _find_member(connection: Connection, character_id: str) -> CharacterRef:
     return character
 
 
+def _your_names(persona_name: str) -> set[str]:
+    """Returns the names that no member of a group may have as its first name, because they are the user's: the whole
+    name of the persona and its first word."""
+    return {fold(persona_name), *fold(persona_name).split()[:1]}
+
+
 def _check_names(connection: Connection, members: Sequence[CharacterRef], persona_id: str) -> None:
     """Raises ValidationFailedError when two in the group, the user included, have the same first name: every line of
     its transcript opens with a name, and a message calls a member by it (ADR 0090)."""
     persona = persona_repository.get(connection, persona_id)
     assert persona is not None, "the persona of a new chat was just read"
     names = [fold(member.first_name) for member in members]
-    yours = {fold(persona.name), *fold(persona.name).split()[:1]}
-    if len(set(names)) < len(names) or not yours.isdisjoint(names):
+    if len(set(names)) < len(names) or not _your_names(persona.name).isdisjoint(names):
+        raise ValidationFailedError(_SAME_NAME)
+
+
+def _check_joins(conversation: Conversation, character: CharacterRef) -> None:
+    """Raises ConflictError when `character` is in the group already, and ValidationFailedError when there is no room
+    or its first name is somebody else's: of the user, of a member, or of one that left, whose messages keep it."""
+    if character.id in conversation.member_ids:
+        raise ConflictError(_ALREADY_IN)
+    if len(conversation.members) >= MAX_MEMBERS:
+        raise ValidationFailedError(_TOO_MANY)
+    taken = {fold(member.first_name) for member in conversation.everyone if member.character_id != character.id}
+    if fold(character.first_name) in taken | _your_names(conversation.persona_name or ""):
         raise ValidationFailedError(_SAME_NAME)
 
 
@@ -217,9 +242,9 @@ class ConversationService:
         conversations; each one has its own history, so none reads another's. With `shares_memory` it and the others of
         the same character and persona that have it too read each other's memories (ADR 0079).
 
-        `others` are the ids of the other characters of a group, in their order after the first (ADR 0090). They never
-        change. A group has no scenario, at most MAX_MEMBERS characters, and a different first name for everybody in it,
-        the user included; else ValidationFailedError.
+        `others` are the ids of the other characters of a group, in their order after the first (ADR 0090). add_member
+        and remove_member change them later. A group has no scenario, at most MAX_MEMBERS characters, and a different
+        first name for everybody in it, the user included; else ValidationFailedError.
 
         With a `scenario_id` the conversation stores a copy of the scenario (Scenario.snapshot) and a copy of its world
         links (ADR 0049), and a non-empty opening message becomes its first message, written by the character, with
@@ -376,6 +401,78 @@ class ConversationService:
             return _opened(connection, updated, self._clock())
 
         return write(self._engine, work)
+
+    def add_member(self, conversation_id: str, character_id: str) -> Conversation:
+        """Puts one more character in a group and returns the conversation (ADR 0120). It comes after the last message:
+        it reads the older ones, and none of them ever becomes a memory of its own. In a chat that shares its memories
+        it brings what it remembers of its other chats that share them with the same persona.
+
+        One that left comes back only while nobody has written since, as if it had never left. A title made of the names
+        follows who is there.
+
+        Raises NotFoundError for a missing or deleted conversation and for an unknown character, ConflictError for an
+        archived conversation, one with a single character, an archived character, one that is there already or that
+        left before other messages, and while a message is still to come (persistence.messages.is_producing), and
+        ValidationFailedError for one over MAX_MEMBERS and for a first name that somebody has, or had, in the group.
+        Nothing changes then.
+        """
+        now = to_utc_text(self._clock())
+
+        def change(connection: Connection, conversation: Conversation) -> None:
+            if not conversation.is_group:
+                raise ConflictError(_STAYS_PRIVATE)
+            _check_joins(conversation, _find_member(connection, character_id))
+            if message_repository.is_producing(connection, conversation_id):
+                raise ConflictError(_STILL_WRITING)
+            if not repository.add_member(connection, conversation_id, character_id):
+                raise ConflictError(_NOT_BACK)
+
+        return write(self._engine, lambda connection: self._change_members(connection, conversation_id, change, now))
+
+    def remove_member(self, conversation_id: str, character_id: str) -> Conversation:
+        """Takes a character out of a group and returns the conversation (ADR 0120). Its messages stay under its name,
+        and so do its memories; it reads and writes nothing more there. A title made of the names follows who is there.
+
+        Raises NotFoundError for a missing or deleted conversation and for a character that is not there now, and
+        ConflictError for an archived conversation, the character that the chat started with, one of the last two, and
+        while a message is still to come. Nothing changes then.
+        """
+        now = to_utc_text(self._clock())
+
+        def change(connection: Connection, conversation: Conversation) -> None:
+            if character_id not in conversation.member_ids:
+                raise NotFoundError(_NOT_IN)
+            if character_id == conversation.character_id:
+                raise ConflictError(_FIRST_STAYS)
+            if len(conversation.members) <= 2:
+                raise ConflictError(_LAST_TWO)
+            if message_repository.is_producing(connection, conversation_id):
+                raise ConflictError(_STILL_WRITING)
+            repository.remove_member(connection, conversation_id, character_id)
+
+        return write(self._engine, lambda connection: self._change_members(connection, conversation_id, change, now))
+
+    def _change_members(
+        self,
+        connection: Connection,
+        conversation_id: str,
+        change: Callable[[Connection, Conversation], None],
+        now: str,
+    ) -> Conversation:
+        """Runs `change`, which adds or removes a member or raises, on the active chat and returns it as it is then."""
+        current = repository.get(connection, conversation_id)
+        if current is None or current.status is ConversationStatus.DELETED:
+            raise NotFoundError(_NO_CHAT)
+        if current.status is ConversationStatus.ARCHIVED:
+            raise ConflictError(_ARCHIVED)
+        change(connection, current)
+        changed = repository.get(connection, conversation_id)
+        assert changed is not None
+        named = {"title": changed.default_title} if current.title == current.default_title else {}
+        repository.update(connection, conversation_id, now, **named)
+        updated = repository.get(connection, conversation_id)
+        assert updated is not None
+        return _opened(connection, updated, self._clock())
 
     def mark_read(self, conversation_id: str, up_to_seq: int) -> Conversation:
         """Records that the user has read the chat up to message number `up_to_seq` and returns the conversation with

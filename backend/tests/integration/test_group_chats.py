@@ -1,6 +1,7 @@
 """A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: how it starts, who is in it, who wrote last
 and who writes now, and what nobody does in it without being asked. Then up to six characters, and who answers in the
-group by the choice of the user (T-GRP-13; ADR 0120), and the route that makes one of them write (T-GRP-15)."""
+group by the choice of the user (T-GRP-13; ADR 0120), the route that makes one of them write (T-GRP-15), and those that
+add and remove characters (T-GRP-18)."""
 
 from pathlib import Path
 from typing import Any
@@ -162,6 +163,177 @@ def test_a_chat_tells_who_came_later_and_who_left(client: TestClient, engine: En
         assert places(chat, "past_members") == [(SECOND, 1, 0, 3)]
 
 
+def members_path(group: Group) -> str:
+    return f"{API}/conversations/{group.conversation_id}/members"
+
+
+def names(chat: dict[str, Any], key: str = "members") -> list[tuple[str, int, int | None]]:
+    """Returns the first name of each character with the numbers between which it was there."""
+    return [(who["first_name"], who["joined_seq"], who["left_seq"]) for who in chat[key]]
+
+
+def answered(group: Group, content: str) -> None:
+    """Sends a message of the user and ends every reply to it."""
+    for reply in group.send(content):
+        group.finish(reply, "Bene.")
+
+
+def test_characters_are_added_and_removed(client: TestClient, engine: Engine) -> None:
+    """T-GRP-18: each stays where it came and where it left, and the title made of names follows who is there."""
+    group = Group(engine)
+    path, tessa = members_path(group), add_character(engine, "Tessa")
+    client.patch(f"{API}/conversations/{group.conversation_id}", json={"title": None})
+    answered(group, "Come va?")
+
+    added = client.post(path, json={"character_id": tessa})
+    assert added.status_code == 201, added.text
+    chat = added.json()
+    assert (chat["title"], chat["group_reply_mode"], chat["group_cross_replies"]) == (
+        "Dario, Chiara, Tessa",
+        "some",
+        True,
+    )
+    assert names(chat) == [("Dario", 0, None), ("Chiara", 0, None), ("Tessa", 3, None)]
+    # She is called like the others from now on, and her chat is listed with her.
+    [hers] = group.send("Tessa, ci sei?")
+    assert hers.character_id == tessa
+    group.finish(hers, "Eccomi.")
+    assert listed(client, character_id=tessa) == [group.conversation_id]
+
+    removed = client.delete(f"{path}/{SECOND}")
+    assert removed.status_code == 200, removed.text
+    chat = removed.json()
+    assert (chat["title"], chat["group_reply_mode"]) == ("Dario, Tessa", "all")
+    assert (names(chat), names(chat, "past_members")) == ([("Dario", 0, None), ("Tessa", 3, None)], [("Chiara", 0, 5)])
+    assert listed(client, character_id=SECOND) == []
+    assert listed(client, character_id=SECOND, include_past="true") == [group.conversation_id]
+    # Nobody has that name any more, so everybody who is there answers.
+    assert [reply.character_id for reply in group.send("Chiara, e tu?")] == [group.first, tessa]
+    assert client.get(f"{API}/conversations/{group.conversation_id}").json()["members"] == chat["members"]
+
+
+def test_a_title_of_the_user_stays_when_the_group_changes(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    client.patch(f"{API}/conversations/{group.conversation_id}", json={"title": "Il giro del lago"})
+    tessa = add_character(engine, "Tessa")
+    assert client.post(members_path(group), json={"character_id": tessa}).json()["title"] == "Il giro del lago"
+    assert client.delete(f"{members_path(group)}/{SECOND}").json()["title"] == "Il giro del lago"
+
+
+def test_a_removal_is_undone_until_somebody_writes(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    path, tessa = members_path(group), group.join("Tessa")
+    answered(group, "Come va?")
+    before = client.get(f"{API}/conversations/{group.conversation_id}").json()["members"]
+
+    assert client.delete(f"{path}/{tessa}").status_code == 200
+    back = client.post(path, json={"character_id": tessa})
+    assert (back.status_code, back.json()["members"], back.json()["past_members"]) == (201, before, [])
+
+    assert client.delete(f"{path}/{tessa}").status_code == 200
+    answered(group, "Siamo rimasti in due.")
+    refused = client.post(path, json={"character_id": tessa})
+    assert (refused.status_code, refused.json()["code"]) == (409, "CONFLICT")
+    assert refused.json()["detail"].startswith("Ha già fatto parte di questo gruppo")
+    assert names(row(client), "past_members") == [("Tessa", 0, 3)]
+
+
+def test_a_character_that_cannot_come_or_go_changes_nothing(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    path, tessa = members_path(group), group.join("Tessa")
+    answered(group, "Come va?")
+    client.delete(f"{path}/{tessa}")
+    write(engine, lambda connection: connection.execute(text("UPDATE user_personas SET name = 'Marco Neri'")))
+    ids = {
+        "first": group.first,
+        "second": SECOND,
+        "namesake": add_character(engine, "CHIARA", last_name="Bianchi"),
+        # Her messages are still in the transcript under that name.
+        "gone": add_character(engine, "Tessa", last_name="Altra"),
+        "yours": add_character(engine, "Marco"),
+        "archived": add_character(engine, "Dora", status="archived"),
+    }
+    before = row(client)
+    for who, status in (
+        ("second", 409),
+        ("namesake", 422),
+        ("gone", 422),
+        ("yours", 422),
+        ("archived", 409),
+        ("nobody", 404),
+    ):
+        answer = client.post(path, json={"character_id": ids.get(who, who)})
+        assert answer.status_code == status, who
+    # The first one stays, and so do the last two.
+    for who, status in (("first", 409), ("second", 409), ("gone", 404), ("nobody", 404)):
+        assert client.delete(f"{path}/{ids.get(who, who)}").status_code == status, who
+    assert client.post(path, json={}).status_code == 422
+    assert client.post(f"{API}/conversations/nobody/members", json={"character_id": SECOND}).status_code == 404
+    assert row(client) == before
+
+
+def test_a_full_group_an_archived_one_and_a_private_chat_take_nobody(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    others = [group.join(name) for name in ("Elio", "Fulvia", "Gino", "Ida")]
+    nerea = add_character(engine, "Nerea")
+    full = client.post(members_path(group), json={"character_id": nerea})
+    assert (full.status_code, full.json()["code"]) == (422, "VALIDATION_ERROR")
+    assert client.delete(f"{members_path(group)}/{others[0]}").status_code == 200
+    # The place of who left is free for somebody else, although nobody takes its number.
+    added = client.post(members_path(group), json={"character_id": nerea}).json()
+    assert [member["place"] for member in added["members"]] == [0, 1, 3, 4, 5, 6]
+
+    client.patch(f"{API}/conversations/{group.conversation_id}", json={"archived": True})
+    assert client.delete(f"{members_path(group)}/{nerea}").status_code == 409
+    alone = client.post(f"{API}/conversations", json={"character_id": nerea}).json()
+    assert client.post(f"{API}/conversations/{alone['id']}/members", json={"character_id": SECOND}).status_code == 409
+    assert client.delete(f"{API}/conversations/{alone['id']}/members/{nerea}").status_code == 409
+
+
+def test_nobody_comes_or_goes_while_a_message_is_still_to_come(client: TestClient, engine: Engine) -> None:
+    """The numbers between which a character was there are final only when no message can still take one of them."""
+    group = Group(engine)
+    path, tessa, nerea = members_path(group), group.join("Tessa"), add_character(engine, "Nerea")
+    first, second = group.send("Come va?")
+
+    def refused() -> bool:
+        answers = (client.post(path, json={"character_id": nerea}), client.delete(f"{path}/{tessa}"))
+        return [(answer.status_code, answer.json()["code"]) for answer in answers] == [(409, "CONFLICT")] * 2
+
+    assert refused()
+    group.finish(first, "Bene.")
+    assert refused(), "the other one still writes"
+    group.finish(second, "Anche io.")
+    write(engine, lambda c: message_repository.update_message(c, first.id, status=MessageStatus.STREAMING.value))
+    assert refused(), "a new version is being written"
+    write(engine, lambda c: message_repository.update_message(c, first.id, status=MessageStatus.COMPLETE.value))
+    assert client.post(path, json={"character_id": nerea}).status_code == 201
+    assert client.delete(f"{path}/{tessa}").status_code == 200
+
+
+def test_every_change_of_a_chat_is_announced_and_a_refused_one_never(settings: Settings, engine: Engine) -> None:
+    """T-GRP-18: another open page reads the chat again."""
+    upgrade_to_head(engine)
+    app = create_app(settings, engine)
+    client = TestClient(app, base_url="http://localhost:4200")
+    group = Group(engine)
+    path, tessa = members_path(group), add_character(engine, "Tessa")
+    chat = f"{API}/conversations/{group.conversation_id}"
+
+    assert client.patch(chat, json={"group_reply_mode": "some"}).status_code == 200
+    assert client.post(path, json={"character_id": tessa}).status_code == 201
+    assert client.delete(f"{path}/{tessa}").status_code == 200
+    assert client.post(path, json={"character_id": SECOND}).status_code == 409
+    assert client.delete(f"{path}/{group.first}").status_code == 409
+    assert client.patch(chat, json={"persona_id": "altra"}).status_code == 422
+
+    events = app.state.events.missed(0, app.state.boot_id)
+    assert events is not None
+    assert [(event.type, event.data) for event in events] == [
+        ("conversation.updated", {"conversation_id": group.conversation_id})
+    ] * 3
+
+
 def test_a_group_without_a_title_has_the_names_of_its_members(client: TestClient, engine: Engine) -> None:
     group = Group(engine)
     renamed = client.patch(f"{API}/conversations/{group.conversation_id}", json={"title": "  "}).json()
@@ -175,17 +347,25 @@ def test_the_user_chooses_who_answers_in_a_group(client: TestClient, engine: Eng
     def chosen(chat: dict[str, Any]) -> tuple[str | None, bool | None]:
         return chat["group_reply_mode"], chat["group_cross_replies"]
 
+    def by_the_user(chat: dict[str, Any]) -> tuple[bool, bool]:
+        return chat["group_reply_mode_chosen"], chat["group_cross_replies_chosen"]
+
     # Until the user chooses, the number of characters does.
     assert chosen(client.get(path).json()) == ("all", False)
+    assert by_the_user(client.get(path).json()) == (False, False)
+    # A choice that is what the rule says is a choice all the same: it stays when the group changes.
+    assert by_the_user(client.patch(path, json={"group_reply_mode": "all"}).json()) == (True, False)
     assert chosen(client.patch(path, json={"group_reply_mode": "some"}).json()) == ("some", False)
     assert chosen(client.patch(path, json={"group_cross_replies": True}).json()) == ("some", True)
-    assert chosen(row(client)) == ("some", True)
+    assert (chosen(row(client)), by_the_user(row(client))) == (("some", True), (True, True))
     assert chosen(client.patch(path, json={"group_reply_mode": None, "group_cross_replies": None}).json()) == (
         "all",
         False,
     )
     for wrong in ({"group_reply_mode": "called"}, {"group_cross_replies": "forse"}):
         assert client.patch(path, json=wrong).status_code == 422
+
+    assert by_the_user(client.get(path).json()) == (False, False)
 
     tessa = group.join("Tessa")
     assert chosen(client.get(path).json()) == ("some", True)
@@ -219,6 +399,7 @@ def test_the_user_makes_one_character_of_a_group_write(client: TestClient, engin
 def test_a_chat_with_one_character_has_no_choice_of_the_groups(client: TestClient, engine: Engine) -> None:
     chat = client.post(f"{API}/conversations", json={"character_id": add_character(engine)}).json()
     assert (chat["group_reply_mode"], chat["group_cross_replies"]) == (None, None)
+    assert (chat["group_reply_mode_chosen"], chat["group_cross_replies_chosen"]) == (False, False)
     path = f"{API}/conversations/{chat['id']}"
     for change in ({"group_reply_mode": "all"}, {"group_cross_replies": None}):
         refused = client.patch(path, json={"title": "Altro", **change})
