@@ -4,14 +4,12 @@
 //   At the opening question the words are kept, also over a reload. The model that writes the card is told them, and
 //   they go into its card before the portrait is asked for. In **Aspetto** they fill a stored character, except for
 //   what it locks, and the free tags that stay are named.
-// The fake text model writes no card and the fake ComfyUI depends on the mode switch, so the browser's side of the
-// connection plays both jobs, as in `character-creator.spec.mjs`. The readings, the create and the save are real.
-import { crc32, deflateSync } from 'node:zlib';
-
+// The jobs of the two models are played (`playModels`). The readings, the create and the save are real.
 import { expect, test } from '@playwright/test';
 
 import { axeViolations } from '../support/axe.mjs';
 import { uniqueName } from '../support/chats.mjs';
+import { answerTo, playModels, png, save } from '../support/creator.mjs';
 
 const READ = {
   hair: 'Capelli castani, lunghi, mossi.',
@@ -21,33 +19,6 @@ const READ = {
 };
 const WORDS = Object.values(READ).join(' ');
 const KEPT = `Nella scheda metterò: ${WORDS}`;
-
-function chunk(type, data) {
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const head = Buffer.alloc(4);
-  head.writeUInt32BE(data.length);
-  const tail = Buffer.alloc(4);
-  tail.writeUInt32BE(crc32(body));
-  return Buffer.concat([head, body, tail]);
-}
-
-/** A grey PNG of 64 by 96 pixels. */
-function png() {
-  const [width, height] = [64, 96];
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // RGB
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 0x9a)]);
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
 
 const choose = (page) => page.getByRole('button', { name: "Ricava l'aspetto da un'immagine" });
 const state = (page) => page.getByTestId('look-state');
@@ -61,48 +32,6 @@ async function pickPicture(page) {
   await dialog.setFiles({ name: 'disegno.png', mimeType: 'image/png', buffer: png() });
 }
 
-/** Plays the text model and the image model for the page. Returns the bodies of the cards and portraits it asks for. */
-async function playModels(page, card) {
-  const [drafts, portraits] = [[], []];
-  const queued = (id, kind) => ({ id, kind, status: 'queued', queue_position: 1 });
-  const ended = { status: 'completed', queue_position: 0, stage: 'render', attempt: 1, max_attempts: 2 };
-  const drafted = {
-    card,
-    proposed_fields: ['identity.first_name', 'identity.age', 'visual.hair'],
-    character_id: null,
-    attempts: 1,
-    tags_error: null,
-  };
-  await page.route('**/api/v1/characters/drafts', async (route) => {
-    drafts.push(route.request().postDataJSON());
-    await route.fulfill({ status: 202, json: queued('scheda', 'character_draft') });
-  });
-  await page.route('**/api/v1/characters/portraits', async (route) => {
-    portraits.push(route.request().postDataJSON());
-    await route.fulfill({ status: 202, json: queued('ritratto', 'image_request') });
-  });
-  await page.route('**/api/v1/characters/portraits/*', (route) => route.fulfill({ status: 204 }));
-  await page.route('**/api/v1/jobs/scheda', (route) =>
-    route.fulfill({ json: { ...queued('scheda', 'character_draft'), ...ended, result: drafted } }),
-  );
-  await page.route('**/api/v1/jobs/ritratto', (route) =>
-    route.fulfill({ json: { ...queued('ritratto', 'image_request'), ...ended, result: { seed: 1 } } }),
-  );
-  await page.route('**/media/portraits/**', (route) => route.fulfill({ body: png(), contentType: 'image/png' }));
-  return { drafts, portraits };
-}
-
-/** The answer to the request that `method` makes for `path` while `act` runs. */
-async function answerTo(page, method, path, act) {
-  const answered = page.waitForResponse(
-    (response) => response.request().method() === method && new URL(response.url()).pathname === path,
-  );
-  await act();
-  return (await answered).json();
-}
-
-const save = (page) => page.getByRole('button', { name: 'Salva personaggio' }).click();
-
 test('the look of a picture goes into the card that a description gives (T-CHR-25)', async ({ page }) => {
   const name = uniqueName('Livia');
   // The card as the server fills it in: read from a character created through the API.
@@ -114,7 +43,7 @@ test('the look of a picture goes into the card that a description gives (T-CHR-2
   });
   expect(model.status()).toBe(201);
   const { card } = await (await page.request.get(`/api/v1/characters/${(await model.json()).id}`)).json();
-  const { drafts, portraits } = await playModels(page, card);
+  const { drafts, portraits } = await playModels(page, { card });
 
   await page.goto('/characters/new');
   await expect(choose(page)).toBeVisible();

@@ -22,7 +22,7 @@ receives generated messages and images.
 | R-PRD-03 | Each character has its own identity, personality, memory, communication style, look and narrative continuity. |
 | R-PRD-04 | Characters can evolve through conversations and stay coherent and independent. |
 | R-PRD-05 | The application really works, runs fully in Docker and needs no external AI service. |
-| R-PRD-06 | The application does not use SillyTavern as a base. Its architecture, interface and character format are its own: since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) it reads no Character Card. Any reused code respects its license. |
+| R-PRD-06 | The application does not use SillyTavern as a base. Its architecture, interface and character format are its own: since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) it imports no Character Card, which can only start a new character (R-CHR-17). Any reused code respects its license. |
 
 ### Non-goals for version 1.0
 

@@ -1055,8 +1055,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   `tests/e2e/specs/look-from-picture.spec.mjs`, which [passed on
   2026-12-26](verification/2026-12-26-look-from-a-picture.md). The card of another application (T-CHR-30) has
   `ai-card.model.spec.ts`, `ai-card-start.spec.ts`, `ai-card-panel.spec.ts`, `ai-card-outcome.spec.ts`,
-  `ai-card-extras.spec.ts`, `ai-card-saved.spec.ts` and cases in `character-creator-screen.spec.ts`, which wait for
-  GitHub.
+  `ai-card-extras.spec.ts`, `ai-card-saved.spec.ts`, cases in `character-creator-screen.spec.ts` and
+  `tests/e2e/specs/ai-card.spec.mjs`, which wait for GitHub.
 
 Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
 reduced to Lyrveil's own format on 2026-12-17 by
