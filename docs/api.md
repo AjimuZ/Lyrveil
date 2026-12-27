@@ -473,8 +473,8 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
   `404`.
 - Since P31.4 `POST` alone also takes `world_ids`: the worlds linked to the new scenario, in the same transaction, which
   every chat that starts from it copies. The same id twice is one link; an unknown world is `404`, an archived one and
-  a character's own book are `409`, and nothing is created then. A `PUT` that has the field is
-  `422 VALIDATION_ERROR`: the links of a scenario that exists change through [Lore](#lore-planned).
+  a character's own book are `409`, and nothing is created then. A `PUT` that has the field is `422`, as for any
+  unknown field: the links of a scenario that exists change through [Lore](#lore-planned).
 - `GET` takes `status` (default `active`), `character_id` (the scenarios for that character and those for any
   character) and `q` (every word must appear in the title, description, setting or opening message; case and accents
   ignored). Newest change first.

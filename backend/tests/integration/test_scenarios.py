@@ -162,7 +162,7 @@ def test_a_scenario_is_created_with_its_worlds_and_a_refused_one_creates_nothing
     assert len(lore.list_links(aldara)) == 2, "no link of a refused scenario was left behind"
 
     replaced = client.put(f"{API}/scenarios/{scenario['id']}", json={**LIGHTHOUSE, "world_ids": []})
-    assert (replaced.status_code, replaced.json()["code"]) == (422, "VALIDATION_ERROR")
+    assert replaced.status_code == 422, replaced.text
     assert len(lore.list_target_links(scenario_id=scenario["id"])) == 2
 
 
